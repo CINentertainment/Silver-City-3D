@@ -1,0 +1,259 @@
+# Silver City 3D · Build 0.34.0 · Gameplay Completion
+
+- Active campaign, challenge, and Field Operation battles now checkpoint automatically. Reopen the same build at the same address or file path and choose Resume battle. Practice remains isolated from campaign saves.
+- Added Episode unlock requirements, replayable rescue guidance, a first-clear path to squad supplies, and Field Command guidance through the authorization-log decision and both aftermath Episodes.
+- Clearing Lower Section Rescue recruits Dove, a field medic. Clearing Service Line recruits Gannet, a shield defender. Existing saves receive these reserves when the relevant clears are recorded. Existing promotions are retained.
+- Added a Field Supplies drill, practice-only weapon switching, Spirit and weapon filters in Squad, and difficulty and enemy-roster previews in Field Operations.
+- Attack highlighting, previews, and execution now share eligibility checks. Veteran and Commander enemies weigh expected retaliation and finishing opportunities when choosing a normal attack.
+- Base Camp displays current facility bonuses. Expedition status explains when reserved recruits return.
+
+# Silver City 3D · Build 0.33.0 · Lower Section Recruits
+
+- Added 30 playable recruits, for 38 total across the starting squad, story unlock, and banner.
+- Added five rarity tiers, listed banner odds, and ten duplicate promotion ranks per recruit. Existing recruits start at three stars and retain their prior unpromoted combat stats.
+- Added 25 skills, including healing, concealment, two-activation Root, counter-safe attacks, and displacement combinations.
+- Added Carbine, Crossbow, Greatsword, and Staff with distinct stats, meshes, and attack poses.
+- Added recruit biographies, hairstyle and uniform variations, three Armory outfits, the Prism Wake weapon effect, and filters for browsing recruits.
+
+# Silver City 3D · Build 0.32.0 · Visual Overhaul
+
+- Reworked battlefield lighting, distance backdrops, metal paving, water and fire surfaces, and unit selection rings.
+- Updated squad geometry, costume detailing, and weapons. Added armored enemy silhouettes and distinct Annex Commander armor.
+- Added weapon-specific attack poses, projectile effects, impact sparks, and defeat animations to on-map battles.
+- Restyled the desktop interface and added 3D previews of the current Base Camp and both rooms.
+
+# Silver City 3D · Build 0.31.0
+
+- Added a six-plot Base Camp with buildable and upgradeable facilities.
+- Added Workshop fabrication that completes after a campaign or Field Operations win.
+- Added two rooms with independently saved decoration layouts.
+
+# Silver City 3D · Build 0.30.0
+
+- Added an interactive return visit to the reopened freight yard after Annex Commander.
+- Talk to the rescued crew and decide what to do with the authorization log. Your confirmed decision unlocks Open Corridor or Order Trace.
+
+# Silver City 3D · Build 0.29.0
+
+- Added the Annex Commander battle after North Control Annex.
+- Disable both shield relays, escape marked pulse tiles, and attack during the recovery window.
+- Added shield beams, amber emergency lighting, and pulse markers in 3D and Grid view.
+
+# Silver City 3D · Build 0.28.0
+
+- Added North Control Annex after Freight Yard Ambush.
+- Recover the authorization log and extract before lockdown via the west exit or the console-controlled service exit.
+- Added the observation deck, directional cover, and animated lockdown shutters.
+
+# Silver City 3D · Build 0.27.0
+
+- Added +10 HIT for elevated attacks at a distance on Freight Yard Ambush.
+- Added +12 AVO from directional cover, flank readouts, and terrain modifiers in counter forecasts.
+- Marked raised catwalk edges, stairs, and cover faces in 3D and Grid view.
+
+# Silver City 3D · Build 0.26.0
+
+- Added Freight Yard Ambush after East Freight Exchange.
+- Added a loading lane, a maintenance bypass with an animated cargo gate, and difficulty-based reinforcement waves.
+
+# Silver City 3D · Build 0.25.0
+
+- Added an enemy threat overlay and a destination forecast for planned moves.
+- Added initiative labels and kept inspected units marked in the timeline.
+- Moved live mission progress beside the battlefield.
+
+# Silver City 3D · Build 0.24.0
+
+- Expanded the desktop battlefield and kept the command panel in view.
+- Added movement, action, and counter status beside the active unit.
+- Moved the target's HP, attack forecast, and retaliation into one decision panel.
+
+# Silver City 3D · Build 0.23.0
+
+- Prioritized continuing a briefing or resuming a suspended battle.
+- Added supply readiness, Field Operations, and save status to Field Command.
+- Kept the selected briefing and difficulty when visiting the Armory or squad supplies.
+
+# Silver City 3D · Build 0.22.0
+
+- Added optional player accounts and cloud checkpoints for the hosted game.
+- Sync campaign progress and suspended battles across devices. Concurrent changes require a save choice.
+- Kept guest progress separate from each account profile.
+
+# Silver City 3D · Build 0.21.0
+
+- Added the CIN Studios web edition under `web/silver-city/play/`.
+- Added a web entry point to import existing campaign backups. Browser-local saves and battle suspend/resume work at the hosted address.
+- The build command generates both the web edition and the standalone game.
+
+# Silver City 3D · Build 0.20.0
+
+- Added Echoes Below, an optional rescue mission unlocked by claiming the Lower Pump Gallery expedition.
+- Added a flooded 3D pump station with catwalks, service stairs, a raised control room, and a powered lift.
+- Added four rescue windows and the Pump Station Field Jacket as a first-clear Armory reward.
+
+# Silver City 3D · Build 0.19.1
+
+- Added expedition field reports with team names, recovered supplies, and Lower Section discoveries.
+- Added Hidden Freight Spur and Lower Pump Gallery, plus one-time route rewards including the Salvage Spark weapon effect.
+- Added quick redeploy from the last report when the original team is still in reserve.
+
+# Silver City 3D · Build 0.19.0
+
+- Added three expedition routes for one or two reserve recruits after Episode 1.
+- Campaign and Field Operations victories advance expeditions. Returning recruits are ready to deploy immediately.
+- Claim recovered supplies and Credits in Expeditions. A second recruit increases the bonus-find chance from 25% to 50%.
+
+# Silver City 3D · Build 0.18.2
+
+- Added a squad supply overview in Campaign, Squad, and Field Operations.
+- Save carried supplies as restock targets and refill from shared stock. See which items could not be filled.
+- Open a recruit’s supplies from the overview and return to the selected mission.
+
+# Silver City 3D · Build 0.18.1
+
+- Added battlefield zoom, pan, and centering on the active unit.
+- Movement now previews the route in 3D and Grid view before confirmation.
+- Improved tile hover and selected-target outlines and faded walls that obscure active or selected units.
+
+# Silver City 3D · Build 0.18.0
+
+- Added distinct on-map sword, lance, gun, and hammer animation timing and poses.
+- Added dodge and guard reactions and timed counter follow-ups.
+- Added Normal and Fast playback plus Short enemy turns. Settings persist in the browser.
+- Added a readable latest-exchange summary in 3D and Grid view, including with reduced motion.
+
+# Silver City 3D · Build 0.17.1
+
+- Added distinct 3D models for Vey, Cairn, Sable, and Lumen, including previews in Summons.
+- Grouped hit chance, damage, and the defender’s counter forecast before confirmation.
+- Added battle shortcuts and an end-activation confirmation when a recruit can still act.
+
+# Silver City 3D · Build 0.17.0
+
+- Rebuilt the four core recruits with shaped low-poly hair, layered clothing, armor, boots, and more distinct weapons.
+- Gave Nightwatch an asymmetric coat and silver shoulder armor on the upgraded models.
+- Added drag-to-rotate, zoom, and reset controls in the Armory.
+- Improved active-unit, selected-tile, and objective-carrier markers. Battle camera angle and Grid view now persist in the browser.
+
+# Silver City 3D · Build 0.16.0
+
+- Added Episode 10, East Freight Exchange, after Signal Origin.
+- Added a freight yard, service stairs, and dispatch office with a lockdown alarm.
+- Recover the dispatch record and reach extraction before the difficulty-based deadline.
+
+# Silver City 3D · Build 0.15.0
+
+- Added Episode 9, Signal Origin, after The Transfer Station.
+- Start a trace at either access panel, then defend the relay for the required full rounds.
+- Added a 3D switching room, trace progress, and a mission recap.
+
+# Silver City 3D · Build 0.14.1
+
+- Added a campaign readiness panel with recruit levels, available branch upgrades, and carried healing supplies.
+- Added mission-specific prep guidance, including difficulty-adjusted hold times and extraction rules.
+- Added a Field Operations shortcut from prep or defeat with a saved return point for the same episode and difficulty.
+
+# Silver City 3D · Build 0.14.0
+
+- Added Recruit, Agent, Veteran, and Commander to campaign episodes, Field Operations, and Counterpressure.
+- Difficulty changes enemy stats and selected objective timings. Higher Field Operations difficulties pay more rewards.
+- The Archive shows cleared difficulties and each run’s setting. Legacy campaign clears default to Agent, and Standard operation records and bonuses carry forward.
+
+# Silver City 3D · Build 0.13.0
+
+- Added three repeatable Field Operations, each with Standard and Veteran difficulty.
+- Wins award deployed recruits levels and branch progress, plus Credits and shared supplies. Each difficulty has a first-clear bonus.
+- Recruit levels now grant up to six max HP and two Attack through level seven.
+
+# Silver City 3D · Build 0.12.0
+
+- Added Episode 8, The Transfer Station, after Second Signal.
+- Added a 3D cargo floor, control booth, and south maintenance corridor.
+- Retrieve the station log and extract with its carrier. Recover the log if the carrier falls.
+
+# Silver City 3D · Build 0.11.1
+
+- Select an active recruit in Field Command to inspect and rotate their 3D model.
+- Preview the equipped weapon effect, or open the Armory directly for that recruit.
+- Weapon previews show a still frame when reduced motion is enabled.
+
+# Silver City 3D · Build 0.11.0
+
+- Rebuilt Field Command around a 3D command room and the active deployment squad.
+- Added the next operation briefing and available side quests to the home screen.
+- Added both currency balances to the main navigation.
+
+# Silver City 3D · Build 0.10.1
+
+- Gave the pump station 3D machinery, pipework, and a service gate that opens visibly when restored.
+- Marked the extraction tile and added Len’s activation and extraction status to the battle panel.
+- Added a 3D extraction recap to the Second Signal results.
+
+# Silver City 3D · Build 0.10.0
+
+- Added Episode 7, Second Signal, after Last Light.
+- Restore exit controls and escort the caller out of the pump service station.
+
+# Silver City 3D · Build 0.9.1
+
+- Added a skippable epilogue after Last Light.
+- Replay it from the Last Light entry in the After-Action Archive.
+
+# Silver City 3D · Build 0.9.0
+
+- Added short squad radio exchanges throughout all six campaign episodes.
+- Last Light’s closing exchange reflects crew and squad boarding totals.
+
+# Silver City 3D · Build 0.8.6
+
+- Added the After-Action Archive with the last five completed runs per operation.
+- Compare the latest run to the best clear and review squad branches and rewards.
+
+# Silver City 3D · Build 0.8.5
+
+- Suspend and resume one campaign or Counterpressure battle in the same browser.
+- Resume restores the saved turn and battlefield state. Clear or abandon to remove the checkpoint.
+
+# Silver City 3D · Build 0.8.4
+
+- Extended Tactical Recon, formation swaps, and opening initiative to every campaign briefing.
+- Added mission-specific map markers and a return path from Squad preparation.
+- Both annex search sites use the same marker. Last Light recon marks the opening console.
+
+# Silver City 3D · Build 0.8.3
+
+- Swap occupied starting tiles on both relay briefings and preview opening initiative.
+- Reset to default positions in prep or retry using the deployed formation.
+
+# Silver City 3D · Build 0.8.2
+
+- Added Tactical Recon to Relay Under Siege and Counterpressure briefings.
+- Inspect starting enemies and check current squad positions before deploying.
+- Open Squad preparation from Recon and return directly to the briefing.
+
+# Silver City 3D · Build 0.8.1
+
+- Added three Squad preset slots for deployment, weapon branches and tiers, skills, and support.
+- Preview changes and carry-limit warnings before applying. Presets leave supplies in place.
+
+# Silver City 3D · Build 0.8.0
+
+- Added Counterpressure under Challenge Operations after the campaign relay clear.
+- Added a separate best record and the full-integrity Relay Crest effect.
+
+# Silver City 3D · Build 0.7.0
+
+- Added three resettable Training Grounds drills for counters, cover, and damage over time.
+- Practice uses a copy of your selected recruit’s loadout and leaves campaign saves untouched.
+
+# Silver City 3D · Build 0.6.2
+
+- Clicking an unavailable destination explains why movement failed and keeps
+  the previous tile selection. Selecting another tile clears the old message.
+- The Episode 1 tip now explains when a recruit can still reposition after
+  acting.
+- The Save backup screen reports if the browser cannot start an export.
+
+This build includes all six episodes. These changes came from an internal
+review. Small-group feedback and live browser checks are pending.

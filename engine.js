@@ -1,0 +1,2346 @@
+(function (root) {
+  'use strict';
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const map = [
+    '###########',
+    '#....#...V#',
+    '#....#....#',
+    '#..~......#',
+    '#....###..#',
+    '#..C.#....#',
+    '#.........#',
+    '###########'
+  ];
+  const items = {
+    Medkit: { description: 'Restore 9 HP', heal: 9 },
+    Dressing: { description: 'Clear all Burn turns', clear: 'burn' },
+    Antidote: { description: 'Clear all Poison turns', clear: 'poison' },
+    'Relay Patch': { description: 'Restore 1 integrity to an adjacent damaged relay', relay: true },
+    'Trauma Kit': { description: 'Restore up to 12 HP to a wounded crew member', heal: 12, crewOnly: true },
+    'Smoke Canister': { description: 'Give an ally +25 AVO until the end of their next activation', smoke: true }
+  };
+  const branchPerks = {
+    Sword: 'Hold the Line · Guard gives +5 Defense instead of +3.',
+    Daggers: 'Slip Past · Move through enemy tiles. End on an open tile.',
+    Gun: 'Overwatch · Spend an action to take one shot at an enemy that ends a move in range before your next activation.'
+  };
+  const weapons = {
+    Sword:   { attack: 7, defense: 4, speed: 0, dex: 0, move: 3, hit: 81, avo: 7, crit: 8, range: [1, 1] },
+    Daggers: { attack: 4, defense: 0, speed: 5, dex: 4, move: 4, hit: 79, avo: 19, crit: 13, range: [1, 1] },
+    Gun:     { attack: 5, defense: 1, speed: 2, dex: 2, move: 3, hit: 87, avo: 8, crit: 19, range: [2, 4] },
+    Lance:   { attack: 6, defense: 3, speed: 0, dex: 0, move: 3, hit: 81, avo: 7, crit: 7, range: [1, 2] },
+    Shield:  { attack: 4, defense: 6, speed: -1, dex: 0, move: 3, hit: 83, avo: 6, crit: 4, range: [1, 1] },
+    Axe:     { attack: 8, defense: 2, speed: -1, dex: 0, move: 3, hit: 73, avo: 5, crit: 12, range: [1, 1] },
+    Hammer:  { attack: 9, defense: 4, speed: -2, dex: 0, move: 3, hit: 73, avo: 5, crit: 7, range: [1, 1] },
+    Carbine: { attack: 5, defense: 1, speed: 3, dex: 2, move: 4, hit: 84, avo: 9, crit: 11, range: [1, 3] },
+    Crossbow: { attack: 7, defense: 0, speed: 0, dex: 1, move: 3, hit: 90, avo: 7, crit: 12, range: [2, 4] },
+    Greatsword: { attack: 9, defense: 3, speed: -2, dex: 0, move: 3, hit: 76, avo: 7, crit: 11, range: [1, 2] },
+    Staff: { attack: 3, defense: 2, speed: 1, dex: 3, move: 3, hit: 88, avo: 10, crit: 5, range: [1, 2] },
+    Railgun: { attack: 9, defense: 0, speed: -3, dex: 0, move: 3, hit: 82, avo: 5, crit: 15, range: [3, 5] }
+  };
+  const skills = {
+    'Cinder Cut': { range: [1, 2], power: 1, effect: ['burn', 2], cd: 2, description: 'Burn +2' },
+    'Ember Dash': { range: [1, 1], power: 0, cd: 2, safe: true, reposition: true, description: 'Avoid counters and refresh movement after a hit' },
+    'Flare Shot': { range: [2, 4], power: 0, effect: ['burn', 1], cd: 2, description: 'Burn +1' },
+    'Whiteout': { range: [1, 3], power: -2, effect: ['stun', 1], cd: 3, description: 'Stun through next activation' },
+    'Frost Pin': { range: [1, 3], power: 0, effect: ['root', 1], cd: 2, description: 'Root through next activation' },
+    'Cold Wake': { range: [1, 3], power: 0, effect: ['slow', 1], cd: 2, description: '−4 Speed next round' },
+    'Spore Dart': { range: [1, 3], power: -1, effect: ['poison', 2], cd: 2, description: 'Poison +2' },
+    'Thorn Snare': { range: [1, 2], power: 0, effect: ['root', 1], cd: 2, description: 'Root through next activation' },
+    'Clearwater': { range: [0, 2], clear: true, cd: 2, description: 'Clear all Burn and Poison on an ally' },
+    'Fault Line': { range: [1, 2], power: 1, push: true, cd: 2, description: 'Push target one tile if clear' },
+    'Stone Break': { range: [1, 1], power: 3, cd: 2, description: 'Heavy direct damage' },
+    'Dust Burst': { range: [1, 3], power: 0, effect: ['slow', 1], cd: 2, description: '−4 Speed next round' }
+  };
+  // Existing effects, plus ally-targeted healing and concealment.
+  Object.assign(skills, {
+    'Hot Bolt': { range:[1,3], power:-1, effect:['burn',2], cd:2, description:'Burn +2 at short range' },
+    'Static Tap': { range:[1,2], power:-1, effect:['slow',1], cd:1, description:'−4 Speed next round' },
+    'Signal Veil': { range:[0,3], smoke:true, cd:3, description:'Give an ally +25 AVO through their next activation' },
+    'Field Mend': { range:[0,2], heal:6, cd:2, description:'Restore up to 6 HP to an ally' },
+    'Triage Bloom': { range:[0,2], heal:5, clear:true, cd:3, description:'Restore up to 5 HP and clear Burn and Poison' },
+    'Heel Check': { range:[1,1], power:0, effect:['root',1], cd:1, description:'Root through next activation' },
+    'Rime Jab': { range:[1,2], power:1, effect:['slow',1], cd:2, description:'−4 Speed next round' },
+    'Short Circuit': { range:[1,2], power:-2, effect:['stun',1], cd:3, description:'Stun through next activation' },
+    'Bitter Bolt': { range:[2,4], power:-1, effect:['poison',2], cd:2, description:'Poison +2 at range' },
+    'Kiln Swing': { range:[1,2], power:2, effect:['burn',1], cd:2, description:'Heavy hit and Burn +1' },
+    'Glaze Shot': { range:[2,4], power:0, effect:['root',1], cd:3, description:'Root through next activation' },
+    'Shield Ram': { range:[1,1], power:0, push:true, safe:true, cd:2, description:'Push one tile and avoid counters' },
+    'Brace Signal': { range:[0,1], smoke:true, clear:true, cd:3, description:'Clear Burn and Poison and give +25 AVO' },
+    'Slipstream': { range:[1,2], power:-2, safe:true, reposition:true, cd:2, description:'Avoid counters and refresh movement after a hit' },
+    'Gatefall': { range:[1,1], power:4, push:true, cd:3, description:'Heavy hit and push one tile' },
+    'Venom Thread': { range:[1,2], power:0, effect:['poison',3], cd:3, description:'Poison +3' },
+    'Needle Frost': { range:[2,3], power:1, effect:['slow',1], safe:true, cd:3, description:'Slow next round and avoid counters' },
+    'Piercing Drive': { range:[1,3], power:2, safe:true, cd:3, description:'Heavy hit that avoids counters' },
+    'Arc Lance': { range:[2,5], power:0, effect:['slow',1], cd:2, description:'Long-range hit and slow next round' },
+    'Afterburn': { range:[1,2], power:1, effect:['burn',2], reposition:true, cd:3, description:'Burn +2 and refresh movement after a hit' },
+    'Entangle': { range:[1,3], power:-2, effect:['root',2], cd:3, description:'Root for two activations' },
+    'Linebreaker': { range:[1,2], power:2, push:true, effect:['slow',1], cd:3, description:'Push one tile and slow next round' },
+    'Storm Verdict': { range:[1,3], power:2, effect:['stun',1], cd:4, description:'Heavy hit and Stun through next activation' },
+    'Still Point': { range:[1,3], power:2, effect:['root',2], cd:4, description:'Heavy hit and Root for two activations' },
+    'Ember Crown': { range:[1,2], power:2, effect:['burn',3], cd:4, description:'Heavy hit and Burn +3' }
+  });
+  const isAid = skill => Boolean(skill?.clear || skill?.heal || skill?.smoke);
+  const traits = {
+    'Steady Hand': { hit: 6, description: '+6 HIT' },
+    'Quick Step': { avo: 5, description: '+5 AVO' },
+    'Keen Eye': { crit: 5, description: '+5 crit' },
+    'Rescue Bond': { defense: 2, description: '+2 Defense. Earn by clearing the rescue with Rook deployed.' }
+  };
+  const recruits = [
+    { id: 'rook', name: 'Rook', spirit: 'Fire', hp: 25, attack: 4, speed: 7, dex: 2, branches: ['Sword', 'Daggers', 'Gun'], learning: ['Cinder Cut', 'Ember Dash', 'Flare Shot'], x: 1, y: 2 },
+    { id: 'iven', name: 'Iven', spirit: 'Ice', hp: 23, attack: 3, speed: 8, dex: 2, branches: ['Lance', 'Shield', 'Gun'], learning: ['Whiteout', 'Frost Pin', 'Cold Wake'], x: 1, y: 3 },
+    { id: 'nera', name: 'Nera', spirit: 'Bloom', hp: 22, attack: 3, speed: 7, dex: 3, branches: ['Gun', 'Daggers', 'Lance'], learning: ['Spore Dart', 'Thorn Snare', 'Clearwater'], x: 2, y: 2 },
+    { id: 'tarn', name: 'Tarn', spirit: 'Stone', hp: 28, attack: 4, speed: 5, dex: 1, branches: ['Hammer', 'Axe', 'Railgun'], learning: ['Fault Line', 'Stone Break', 'Dust Burst'], x: 2, y: 3 }
+  ];
+  const technician = { id: 'vey', name: 'Vey', spirit: 'Spark', technician: true, hp: 23, attack: 3,
+    speed: 6, dex: 2, branches: ['Shield', 'Gun', 'Hammer'], learning: ['Clearwater'], x: 1, y: 2 };
+  const deploymentLimit = 4;
+  const summonPool = [
+    { id: 'cairn', name: 'Cairn', spirit: 'Stone', hp: 27, attack: 3, speed: 5, dex: 1,
+      branches: ['Hammer', 'Shield', 'Lance'], learning: ['Fault Line', 'Stone Break', 'Dust Burst'] },
+    { id: 'sable', name: 'Sable', spirit: 'Fire', hp: 22, attack: 4, speed: 8, dex: 2,
+      branches: ['Daggers', 'Sword', 'Gun'], learning: ['Ember Dash', 'Cinder Cut', 'Flare Shot'] },
+    { id: 'lumen', name: 'Lumen', spirit: 'Bloom', hp: 23, attack: 3, speed: 6, dex: 3,
+      branches: ['Gun', 'Lance', 'Shield'], learning: ['Clearwater', 'Thorn Snare', 'Spore Dart'] }
+  ];
+  // HP, Attack, Speed and Dexterity define the base profile for each primary weapon.
+  const recruitProfiles = {
+    Crossbow:[22,3,6,3], Carbine:[23,3,7,2], Staff:[22,2,6,4],
+    Axe:[27,4,5,2], Lance:[25,3,6,2], Daggers:[21,3,8,3],
+    Greatsword:[26,4,5,2], Shield:[28,3,5,1], Railgun:[23,4,6,3],
+    Sword:[24,4,7,2], Hammer:[28,4,4,1]
+  };
+  const appearances = ['#b37c62','#e6b397','#98614e','#bf906c','#78503e','#d2a28a'];
+  const recruitExpansion = [
+    ['ashby','Ashby',1,'Fire','Crossbow','Daggers/Sword','Hot Bolt/Ember Dash/Flare Shot','Patient trapper who counts every bolt twice.','hood','#7c4549'],
+    ['brass','Brass',1,'Spark','Carbine','Gun/Shield','Static Tap/Signal Veil/Flare Shot','Talks through repairs as if the equipment can hear.','crop','#786342'],
+    ['dove','Dove',1,'Bloom','Staff','Gun/Lance','Field Mend/Clearwater/Thorn Snare','A night-shift medic with an unexpectedly sharp sense of humor.','braid','#5e647e'],
+    ['flint','Flint',1,'Stone','Axe','Hammer/Shield','Heel Check/Fault Line/Stone Break','Never takes credit for work the crew did together.','crest','#696270'],
+    ['morrow','Morrow',1,'Ice','Lance','Crossbow/Shield','Rime Jab/Frost Pin/Cold Wake','Keeps a pocket journal of routes nobody else remembers.','hood','#3b647b'],
+    ['piper','Piper',1,'Spark','Daggers','Carbine/Crossbow','Short Circuit/Signal Veil/Static Tap','Bets on everything, including which door is unlocked.','crest','#80634d'],
+    ['briar','Briar',2,'Bloom','Crossbow','Staff/Gun','Bitter Bolt/Thorn Snare/Field Mend','Greets every stray cat by the same name.','braid','#656445'],
+    ['cinder','Cinder',2,'Fire','Greatsword','Axe/Sword','Kiln Swing/Hot Bolt/Cinder Cut','Laughs when plans go wrong and starts drawing up another.','crop','#804635'],
+    ['fable','Fable',2,'Ice','Carbine','Crossbow/Lance','Glaze Shot/Rime Jab/Cold Wake','Tells tall stories but gives uncannily accurate directions.','braid','#516384'],
+    ['gannet','Gannet',2,'Stone','Shield','Hammer/Crossbow','Shield Ram/Heel Check/Brace Signal','Stands between arguments before they become fights.','hood','#79684e'],
+    ['hush','Hush',2,'Spark','Daggers','Staff/Carbine','Short Circuit/Slipstream/Static Tap','Says little on comms and writes elaborate thank-you notes.','hood','#66607e'],
+    ['maris','Maris',2,'Bloom','Staff','Lance/Shield','Triage Bloom/Field Mend/Clearwater','Insists everyone eats before the mission briefing.','crest','#53746d'],
+    ['alden','Alden',3,'Stone','Greatsword','Shield/Hammer','Gatefall/Kiln Swing/Brace Signal','A former scaffold foreman who measures everything by eye.','crop','#826c54'],
+    ['clove','Clove',3,'Bloom','Daggers','Crossbow/Staff','Venom Thread/Bitter Bolt/Slipstream','Remembers birthdays and forgets rank on purpose.','braid','#795469'],
+    ['freya','Freya',3,'Ice','Crossbow','Carbine/Gun','Glaze Shot/Needle Frost/Rime Jab','A meticulous spotter who can find a joke in any report.','crest','#525f8d'],
+    ['keel','Keel',3,'Stone','Lance','Shield/Axe','Shield Ram/Piercing Drive/Dust Burst','Breaks awkward silences with weather predictions.','hood','#706648'],
+    ['nova','Nova',3,'Spark','Railgun','Carbine/Staff','Arc Lance/Static Tap/Short Circuit','Speaks faster when excited and slower when scared.','crop','#867447'],
+    ['serein','Serein',3,'Fire','Sword','Carbine/Greatsword','Afterburn/Hot Bolt/Slipstream','An old courier who expects doors to have two exits.','braid','#854955'],
+    ['cobalt','Cobalt',4,'Ice','Railgun','Crossbow/Lance','Needle Frost/Glaze Shot/Whiteout','Refuses to boast about a shot until the crew is home.','hood','#436486'],
+    ['dahlia','Dahlia',4,'Bloom','Staff','Crossbow/Shield','Triage Bloom/Venom Thread/Entangle','A blunt field botanist who takes failing equipment personally.','braid','#72566c'],
+    ['ferris','Ferris',4,'Stone','Hammer','Greatsword/Shield','Gatefall/Linebreaker/Shield Ram','Takes the longest jobs and leaves quiet notes for the next shift.','crop','#725a46'],
+    ['kestrel','Kestrel',4,'Spark','Carbine','Daggers/Railgun','Arc Lance/Slipstream/Signal Veil','Never gambles on a teammate and never turns down a race.','crest','#7f7041'],
+    ['oriel','Oriel',4,'Fire','Greatsword','Sword/Axe','Afterburn/Kiln Swing/Linebreaker','Keeps spare gloves on hand for rookies in the cold.','braid','#8a5040'],
+    ['vesper','Vesper',4,'Ice','Lance','Shield/Staff','Needle Frost/Brace Signal/Piercing Drive','Speaks softly and makes decisions quickly.','hood','#585981'],
+    ['aurelia','Aurelia',5,'Spark','Railgun','Staff/Carbine','Arc Lance/Storm Verdict/Signal Veil','A calm dispatcher who can cut through panic on a crowded channel.','crest','#938051'],
+    ['bront','Bront',5,'Stone','Greatsword','Hammer/Shield','Gatefall/Linebreaker/Brace Signal','Folds paper animals for the people he extracts.','crop','#83725c'],
+    ['eir','Eir',5,'Ice','Lance','Crossbow/Railgun','Still Point/Needle Frost/Piercing Drive','Demands clean exits, written plans, and very strong tea.','braid','#496686'],
+    ['lyric','Lyric',5,'Bloom','Staff','Daggers/Crossbow','Triage Bloom/Entangle/Venom Thread','Remembers patients by the songs they request.','hood','#725976'],
+    ['sirocco','Sirocco',5,'Fire','Daggers','Greatsword/Carbine','Afterburn/Ember Crown/Slipstream','Treats a bad situation like a puzzle and hates leaving one unfinished.','crest','#984f44'],
+    ['solan','Solan',5,'Spark','Shield','Carbine/Staff','Storm Verdict/Shield Ram/Signal Veil','A steady rescue lead who takes the last seat on every transport.','crop','#687685']
+  ].map(([id, name, stars, spirit, primary, alternate, moves, bio, hair, uniform], index) => {
+    const [hp, attack, speed, dex] = recruitProfiles[primary];
+    return { id, name, stars, spirit, hp: hp + index % 3, attack,
+      speed: speed + Number(index % 4 === 0), dex: dex + Number(index % 4 === 1),
+      branches: [primary, ...alternate.split('/')],
+      learning: [...moves.split('/'), { Fire:'Cinder Cut', Ice:'Cold Wake', Bloom:'Clearwater', Stone:'Dust Burst', Spark:'Static Tap' }[spirit]].filter((move, i, all) => all.indexOf(move) === i),
+      bio, appearance: { hair, uniform, skin: appearances[index % appearances.length] } };
+  });
+  summonPool.push(...recruitExpansion);
+  const campaignRecruits = { rescue: 'dove', service: 'gannet', missing: 'vey' };
+  const promotionMax = 10;
+  const bannerOdds = [22, 28, 28, 16, 6];
+  const starsOf = unit => unit.stars ?? 3;
+  const bannerRoster = profile => [...summonPool, ...recruits, ...(profile.units.vey ? [technician] : [])];
+  const starGrowth = unit => starsOf(unit) - 3;
+  const promotionOf = unit => Number.isInteger(unit?.promotion) ?
+    Math.max(0, Math.min(promotionMax, unit.promotion)) : 0;
+
+  const cosmetics = {
+    signalweave: { name: 'Signalweave Coat', slot: 'outfit', cost: 45, colors: ['#b892df','#3d3158','#775fa4'] },
+    copperfield: { name: 'Copperfield Armor', slot: 'outfit', cost: 45, colors: ['#d69d66','#513b39','#987050'] },
+    harborblue: { name: 'Harbor Blue Uniform', slot: 'outfit', cost: 45, colors: ['#83b2cd','#253c57','#507492'] },
+    prismwake: { name: 'Prism Wake', slot: 'effect', cost: 35, colors: ['#f1a4d5','#6a3d7a','#ab77da'] },
+    pumpjacket: { name: 'Pump Station Field Jacket', slot: 'outfit', mission: 'echoes', colors: ['#648884', '#263b42', '#3d625e'] },
+    salvagespark: { name: 'Salvage Spark', slot: 'effect', expedition: true, colors: ['#ffc47e', '#8c4b49', '#ed8056'] },
+    relaycrest: { name: 'Relay Crest', slot: 'effect', challenge: true, colors: ['#a8f6dc', '#3e9486', '#74cdb6'] },
+    nightwatch: { name: 'Nightwatch', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#8770bd', '#342452', '#554174'] },
+    silverline: { name: 'Silverline', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#dce5f3', '#77869c', '#a8b6ce'] },
+    cinder: { name: 'Cinder Patrol', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#ca9569', '#5c322b', '#915943'] },
+    violetflare: { name: 'Violet Flare', slot: 'effect', cost: 40, price: '$2.99', colors: ['#e5b3ff', '#8055a9', '#b57bdd'] },
+    frostglow: { name: 'Frostglow', slot: 'effect', cost: 40, price: '$2.99', colors: ['#b2fcff', '#3b879a', '#78d9e1'] },
+    goldtrace: { name: 'Gold Trace', slot: 'effect', cost: 40, price: '$2.99', colors: ['#ffe19a', '#9b632e', '#d99d55'] }
+  };
+
+  function unlockCosmetic(profile, id) {
+    if (!Object.hasOwn(cosmetics, id) || profile.cosmeticsOwned.includes(id)) return false;
+    const item = cosmetics[id];
+    if (item.challenge || item.expedition || item.mission || profile.styleTokens < item.cost) return false;
+    profile.styleTokens -= item.cost;
+    profile.cosmeticsOwned.push(id);
+    return true;
+  }
+
+  function equipCosmetic(profile, recruit, slot, id) {
+    if (!Object.hasOwn(profile.units, recruit) || !['outfit', 'effect'].includes(slot)) return false;
+    if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== slot)) return false;
+    const unit = profile.units[recruit];
+    unit.cosmetics ??= {};
+    unit.cosmetics[slot] = id;
+    return true;
+  }
+
+  function saveLook(profile, recruit, slot, look) {
+    const unit = Object.hasOwn(profile.units, recruit) && profile.units[recruit];
+    if (!unit || !['1', '2'].includes(slot)) return false;
+    for (const type of ['outfit', 'effect']) {
+      const id = look[type];
+      if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== type)) return false;
+    }
+    unit.looks ??= {};
+    unit.looks[slot] = { outfit: look.outfit || '', effect: look.effect || '' };
+    return true;
+  }
+
+  function applyLook(profile, recruit, slot) {
+    if (!['1', '2'].includes(slot)) return false;
+    const look = profile.units[recruit]?.looks?.[slot];
+    if (!look || !saveLook(profile, recruit, slot, look)) return false;
+    profile.units[recruit].cosmetics = { ...look };
+    return true;
+  }
+
+  const summonPrice = 100;
+  const duplicateCredits = 35;
+  const supplyShop = { Medkit: 20, Dressing: 12, Antidote: 12, 'Relay Patch': 30,
+    'Trauma Kit': 30, 'Smoke Canister': 25 };
+  const contracts = [
+    { id: 'fast-rescue', title: 'Against the Clock', episode: 'rescue', reward: 60,
+      description: 'Replay Lower Section Rescue and clear within four rounds.', met: recap => recap.rounds <= 4 },
+    { id: 'signal', title: 'Signal Intact', episode: 'siege', reward: 80,
+      description: 'Replay Relay Under Siege and finish with all six relay integrity.', met: recap => recap.relayIntegrity === 6 },
+    { id: 'headcount', title: 'Full Headcount', episode: 'missing', reward: 100,
+      description: 'Replay The Missing Crew and extract both crew members.', met: recap => recap.crewExtracted === 2 }
+  ];
+  const enemies = [
+    { id: 'watch', name: 'Gate Watch', branch: 'Sword', hp: 18, attack: 1, speed: 6, dex: 1, x: 5, y: 3 },
+    { id: 'shot', name: 'Ash Marksman', branch: 'Gun', hp: 16, attack: 1, speed: 5, dex: 1, x: 8, y: 3, aiSkill: 'Flare Shot' },
+    { id: 'jail', name: 'Vault Warden', branch: 'Lance', hp: 21, attack: 2, speed: 4, dex: 1, x: 8, y: 2 }
+  ];
+  const episodes = {
+    rescue: {
+      title: 'Lower Section Rescue', location: 'Maintenance vault', map, enemies,
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: '“The relay sealed us in when the line blew. We can hear boots outside the vault.”',
+      objective: 'Reach the vault relay and interact to release the crew.',
+      route: 'Take the central breach or circle through the south service passage.',
+      victory: 'Crew rescued', debrief: '“The door moved. We see your lights. We’re coming out.”'
+    },
+    service: {
+      title: 'Service Line', requires: 'rescue', location: 'Freight lift',
+      map: [
+        '###########',
+        '#...#....L#',
+        '#...#..C..#',
+        '#.........#',
+        '#.###.##..#',
+        '#..C...#..#',
+        '#.~..P....#',
+        '###########'
+      ],
+      enemies: [
+        { id: 'runner', name: 'Line Runner', branch: 'Daggers', hp: 16, attack: 1, speed: 5, dex: 1, x: 4, y: 5 },
+        { id: 'sentry', name: 'Freight Sentry', branch: 'Gun', hp: 18, attack: 1, speed: 5, dex: 1, x: 8, y: 3 },
+        { id: 'warden', name: 'Lift Guard', branch: 'Shield', hp: 21, attack: 2, speed: 5, dex: 1, x: 8, y: 2 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Dressing' },
+      briefing: '“We made it out of the vault. The freight lift is dead. Power it from the south junction and we’ll follow your signal up.”',
+      objective: 'Restore power at the south junction, then extract from the freight lift.',
+      route: 'The central lane is exposed. The south passage leads to the power junction.',
+      victory: 'Extraction complete', debrief: '“The lift is moving. Everyone from the vault is aboard.”'
+    },
+    siege: {
+      title: 'Relay Under Siege', requires: 'service', location: 'Evacuation platform',
+      map: [
+        '###########',
+        '#....#....#',
+        '#...C.....#',
+        '#..R..###.#',
+        '#.....###.#',
+        '#...C.....#',
+        '#....#....#',
+        '###########'
+      ],
+      deploy: { rook: { x: 3, y: 2 }, iven: { x: 4, y: 3 }, nera: { x: 2, y: 3 }, tarn: { x: 4, y: 4 } },
+      defense: { x: 3, y: 3, integrity: 6, rounds: 3 },
+      enemies: [
+        { id: 'striker', name: 'North Striker', branch: 'Sword', hp: 19, attack: 2, speed: 6, dex: 1, x: 7, y: 2 },
+        { id: 'gunner', name: 'North Gunner', branch: 'Gun', hp: 17, attack: 2, speed: 4, dex: 2, x: 9, y: 2 },
+        { id: 'saboteur', name: 'South Saboteur', branch: 'Daggers', hp: 17, attack: 2, speed: 5, dex: 2, x: 7, y: 5 },
+        { id: 'breaker', name: 'South Breaker', branch: 'Hammer', hp: 23, attack: 2, speed: 4, dex: 1, x: 9, y: 5 }
+      ],
+      pickup: { x: 2, y: 5, item: 'Medkit' },
+      briefing: '“We’re off the lift. Keep that relay alive until we get the last crew through.”',
+      objective: 'Keep the evacuation relay online for three full rounds.',
+      route: 'Enemy units can spend their action to damage the relay from its tile or an adjacent tile.',
+      victory: 'Evacuation secured', debrief: '“Last crew is through. You can pull back.”'
+    },
+    missing: {
+      title: 'The Missing Crew', requires: 'siege', location: 'Maintenance Annex',
+      map: [
+        '###########',
+        '#...#...S.#',
+        '#...##....#',
+        '#X........#',
+        '#.#####...#',
+        '#..C.C..S.#',
+        '#..C......#',
+        '###########'
+      ],
+      escort: { site: { x: 8, y: 5 }, count: 2 },
+      enemies: [
+        { id: 'annex-sentry', name: 'Annex Sentry', branch: 'Gun', hp: 19, attack: 2, speed: 4, dex: 2, x: 6, y: 3 },
+        { id: 'annex-runner', name: 'Annex Runner', branch: 'Daggers', hp: 17, attack: 1, speed: 5, dex: 2, x: 9, y: 2 },
+        { id: 'annex-guard', name: 'Annex Guard', branch: 'Shield', hp: 21, attack: 1, speed: 4, dex: 1, x: 9, y: 6 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: '“We’re two short. Check the north office and the south workshop before we close the platform.”',
+      objective: 'Search the annex and escort at least one crew member to extraction.',
+      route: 'The central lane is direct and exposed. The south corridor offers cover on the longer route back.',
+      victory: 'Crew extracted', debrief: '“Extraction confirmed. We’ll take the crew from here.”'
+    },
+    blackout: {
+      title: 'Blackout Junction', requires: 'missing', location: 'Distribution Junction',
+      map: [
+        '###########',
+        '#..a.#...J#',
+        '#....A.C..#',
+        '#....#....#',
+        '#....#....#',
+        '#..b.B.C..#',
+        '#.........#',
+        '###########'
+      ],
+      gates: {
+        A: { name: 'North', x: 5, y: 2 },
+        B: { name: 'South', x: 5, y: 5 }
+      },
+      enemies: [
+        { id: 'junction-sapper', name: 'Gate Saboteur', sabotage: true, branch: 'Daggers', hp: 18, attack: 2, speed: 4, dex: 2, x: 7, y: 3 },
+        { id: 'junction-sentry', name: 'Junction Sentry', branch: 'Gun', hp: 20, attack: 2, speed: 5, dex: 2, x: 8, y: 2 },
+        { id: 'junction-guard', name: 'Crossing Guard', branch: 'Shield', hp: 23, attack: 2, speed: 4, dex: 1, x: 8, y: 5 }
+      ],
+      pickup: { x: 3, y: 4, item: 'Medkit' },
+      briefing: '“The junction is still dark. Feed both breaker lines, then bring the control station online.”',
+      objective: 'Activate both breakers in either order, then interact with the control station.',
+      route: 'Each breaker opens its gate for both sides. The south bypass stays open. Vey can repair sabotaged gates.',
+      victory: 'Junction restored', debrief: '“Power is back. We have a route through the junction.”'
+    },
+    lastlight: {
+      title: 'Last Light', requires: 'blackout', location: 'Departure Platform',
+      map: [
+        '###########',
+        '#....#...F#',
+        '#..C.#....#',
+        '#.........#',
+        '#.....#R.X#',
+        '#..C..#C..#',
+        '#.........#',
+        '###########'
+      ],
+      departure: { x: 7, y: 4, rounds: 2, integrity: 5, crew: [{ x: 8, y: 2 }, { x: 9, y: 2 }] },
+      enemies: [
+        { id: 'platform-pursuer', name: 'Platform Pursuer', branch: 'Sword', hp: 19, attack: 2, speed: 6, dex: 1, x: 5, y: 3 },
+        { id: 'platform-marksman', name: 'Platform Marksman', branch: 'Gun', hp: 17, attack: 1, speed: 4, dex: 1, x: 6, y: 6 },
+        { id: 'platform-raider', name: 'Platform Raider', branch: 'Daggers', hp: 18, attack: 1, speed: 5, dex: 2, x: 3, y: 6 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Smoke Canister' },
+      briefing: '“Last transport is waiting at the platform. Clear the path and open the boarding lane from the far console.”',
+      objective: 'Open the platform, protect the signal while the crew boards, then get your squad aboard.',
+      route: 'The center lane is direct. The south approach gives you another route into the platform.',
+      victory: 'Last transport away', debrief: '“We’re through. The Lower Section sealed behind us. Everyone who reached the transport is safe.”'
+      },
+    secondsignal: {
+      title: 'Second Signal', requires: 'lastlight', location: 'Pump Service Station',
+      map: [
+        '###########',
+        '#....#....#',
+        '#..C.#..a.#',
+        '#.........#',
+        '##.##..C..#',
+        '#XA....#..#',
+        '##..~.....#',
+        '###########'
+      ],
+      gates: { A: { name: 'Service exit', x: 2, y: 5 } },
+      escort: { count: 1, caller: { x: 9, y: 2, name: 'Len' } },
+      enemies: [
+        { id: 'pump-sentry', name: 'Pump Sentry', branch: 'Gun', hp: 18, attack: 1, speed: 5, dex: 1, x: 6, y: 3 },
+        { id: 'station-watch', name: 'Station Watch', branch: 'Shield', hp: 22, attack: 1, speed: 4, dex: 1, x: 8, y: 4 },
+        { id: 'service-runner', name: 'Service Runner', branch: 'Daggers', hp: 16, attack: 1, speed: 5, dex: 1, x: 5, y: 6 }
+      ],
+      pickup: { x: 4, y: 5, item: 'Medkit' },
+      briefing: '“Dispatch traced the call to the pump service station. The caller can reach us by radio, but the service exit won’t open.”',
+      objective: 'Restore the service exit at the station console, then escort the caller to extraction.',
+      route: 'The central corridor reaches the console. The southwest exit stays shut until the controls are restored.',
+      victory: 'Caller extracted',
+      debrief: '“Len, pump maintenance. That was me on the radio. A pressure trip sealed the station, and the exit stayed latched after the pumps stopped. I could reach the radio from the booth. That was about it.”'
+    },
+    transfer: {
+      title: 'The Transfer Station', requires: 'secondsignal', location: 'Lower Section transfer station',
+      map: [
+        '###########',
+        '#X#########',
+        '#....#..D.#',
+        '#..C...C..#',
+        '###.#####.#',
+        '###.#####.#',
+        '###.......#',
+        '###########'
+      ],
+      stationLog: { x: 8, y: 2 },
+      enemies: [
+        { id: 'cargo-watch', name: 'Cargo Watch', branch: 'Shield', hp: 23, attack: 1, speed: 4, dex: 1, x: 5, y: 3 },
+        { id: 'booth-sentry', name: 'Booth Sentry', branch: 'Gun', hp: 18, attack: 2, speed: 5, dex: 1, x: 7, y: 2 },
+        { id: 'maintenance-patrol', name: 'Maintenance Patrol', branch: 'Daggers', hp: 17, attack: 1, speed: 5, dex: 1, x: 6, y: 6 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Smoke Canister' },
+      briefing: '“The transfer station keeps a copy of every gate command. The log should tell us why the pump exit stayed shut.”',
+      objective: 'Use Interact at the booth to collect the station log. End the carrier’s activation on extraction.',
+      route: 'Cross the cargo floor or follow the longer south maintenance corridor around to the booth. If the carrier falls, recover the log with Interact.',
+      victory: 'Station log extracted',
+      debrief: '“The pressure trip stopped the pumps, but the exit stayed locked because of a remote hold. The command came through the transfer station. The originating terminal is missing from this copy.”'
+    },
+    signalorigin: {
+      title: 'Signal Origin', requires: 'transfer', location: 'Lower Section switching room',
+      map: [
+        '###########',
+        '#.........#',
+        '#...N#C...#',
+        '#..#..R...#',
+        '#..#..#...#',
+        '#...T.C...#',
+        '#.........#',
+        '###########'
+      ],
+      tracePanels: { N: 'north access panel', T: 'south access panel' },
+      defense: { x: 6, y: 3, integrity: 7, rounds: 3 },
+      enemies: [
+        { id: 'switch-guard', name: 'Switch Guard', branch: 'Shield', hp: 22, attack: 2, speed: 4, dex: 1, x: 8, y: 3 },
+        { id: 'line-sentry', name: 'Line Sentry', branch: 'Gun', hp: 17, attack: 1, speed: 4, dex: 1, x: 8, y: 1 },
+        { id: 'conduit-patrol', name: 'Conduit Patrol', branch: 'Daggers', hp: 17, attack: 1, speed: 5, dex: 1, x: 8, y: 6 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Relay Patch' },
+      briefing: '“The transfer log points to a switching room. Power the trace from either access panel and keep the relay alive until it identifies the sending terminal.”',
+      objective: 'Power the trace from either access panel, then protect the relay.',
+      route: 'The north panel opens into the relay approach. The longer south route has a spare Relay Patch and cover near the chamber.',
+      victory: 'Signal origin confirmed',
+      debrief: '“The hold order came from an old dispatch terminal at the East Freight Exchange. The trace gives us a terminal, but the command carried no operator name.”'
+    },
+    exchange: {
+      title: 'East Freight Exchange', requires: 'signalorigin', location: 'East Freight Exchange',
+      map: [
+        '###########',
+        '#..C###OOO#',
+        '#....##OOD#',
+        '#X.....OOO#',
+        '#..##.###U#',
+        '#..C#.###C#',
+        '#.........#',
+        '###########'
+      ],
+      stationLog: { x: 9, y: 2 },
+      cargoName: 'dispatch record',
+      lockdown: { recruit: 7, agent: 6, veteran: 5, commander: 4 },
+      enemies: [
+        { id: 'lane-warden', name: 'Lane Warden', branch: 'Shield', hp: 24, attack: 2, speed: 4, dex: 1, x: 6, y: 3 },
+        { id: 'dispatch-watch', name: 'Dispatch Watch', branch: 'Gun', hp: 19, attack: 2, speed: 5, dex: 1, x: 8, y: 2 },
+        { id: 'stair-patrol', name: 'Stair Patrol', branch: 'Daggers', hp: 18, attack: 1, speed: 4, dex: 1, x: 8, y: 6 }
+      ],
+      pickup: { x: 9, y: 5, item: 'Smoke Canister' },
+      briefing: '“We found the terminal that sent the order. The moment you enter dispatch, the exchange starts sealing its exits. Get the dispatch record out before it locks down.”',
+      objective: 'Enter dispatch, recover the dispatch record, and extract before lockdown.',
+      route: 'The loading lane is direct and exposed. The south service stairs approach dispatch from behind cover. Extraction is at the west end of the loading lane.',
+      victory: 'Dispatch record secured',
+      debrief: '“The authorization came from the Lower Section Transit Authority, North Control Annex. The terminal here only relayed it. We have the authorization site now.”'
+    },
+    echoes: {
+      title: 'Echoes Below', expedition: 'gallery', location: 'Lower Pump Gallery',
+      map: [
+        '###########',
+        '#..WW#KKPK#',
+        '#..WW#KKKK#',
+        '#X........#',
+        '#..WWWW.C.#',
+        '#..C...#US#',
+        '#.........#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 2 }, iven: { x: 2, y: 3 }, nera: { x: 1, y: 2 }, tarn: { x: 2, y: 4 } },
+      escort: { site: { x: 9, y: 5 }, count: 2 },
+      rescueWindow: { recruit: 10, agent: 9, veteran: 8, commander: 7 },
+      cosmetic: 'pumpjacket',
+      enemies: [
+        { id: 'pump-watch', name: 'Catwalk Watch', branch: 'Sword', hp: 19, attack: 2, speed: 5, dex: 1, x: 6, y: 3 },
+        { id: 'pump-sentry', name: 'Control Room Sentry', branch: 'Gun', hp: 17, attack: 2, speed: 4, dex: 1, x: 8, y: 2 },
+        { id: 'pump-patrol', name: 'Service Patrol', branch: 'Lance', hp: 20, attack: 2, speed: 4, dex: 1, x: 6, y: 6 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: '“We followed the gallery signal. Two maintenance workers are stranded past the pumps. Bring the lift online before you open their shelter.”',
+      objective: 'Restore lift power in the control room, search the maintenance shelter, and escort both workers to the lift.',
+      route: 'Take the center catwalk to the control room. The south service stairs approach the shelter.',
+      victory: 'Maintenance crew evacuated',
+      debrief: '“Both workers made it onto the lift. We can finally shut the pumps down from the surface.”'
+    },
+    freightyard: {
+      title: 'Freight Yard Ambush', requires: 'exchange', location: 'Lower Section freight yard',
+      map: [
+        '###########',
+        '#..UaAKKKK#',
+        '#...##..S.#',
+        '#...####..#',
+        '#X.C..C...#',
+        '#...##..C.#',
+        '#..C...CEE#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 1, y: 3 }, nera: { x: 2, y: 4 }, tarn: { x: 2, y: 5 } },
+      escort: { site: { x: 8, y: 2 }, count: 2, requireAll: true },
+      gates: { A: { name: 'Cargo', x: 5, y: 1 } },
+      coverFacings: { '3,4': 'east', '6,4': 'east', '8,5': 'north', '3,6': 'east', '7,6': 'north' },
+      reinforcements: { veteran: { round: 5, count: 1 }, commander: { round: 4, count: 2 } },
+      enemies: [
+        { id: 'yard-gunner', name: 'Lane Gunner', branch: 'Gun', hp: 17, attack: 2, speed: 5, dex: 1, x: 6, y: 4 },
+        { id: 'yard-guard', name: 'Container Guard', branch: 'Shield', hp: 22, attack: 2, speed: 4, dex: 1, x: 7, y: 5 },
+        { id: 'yard-watch', name: 'Freight Watch', branch: 'Sword', hp: 18, attack: 2, speed: 5, dex: 1, x: 9, y: 3 }
+      ],
+      pickup: { x: 3, y: 6, item: 'Medkit' },
+      briefing: 'A stranded freight crew is sheltering behind the east stacks. Clear a route and get both workers out.',
+      objective: 'Reach the crew shelter and escort both workers to the dispatch exit.',
+      route: 'Cross the loading lane or use the north maintenance catwalk. The west console raises the cargo gate.',
+      victory: 'Freight crew extracted',
+      debrief: 'Both workers made it to dispatch. The yard is clear for evacuation.'
+    },
+    northannex: {
+      title: 'North Control Annex', requires: 'freightyard', location: 'North Control Annex',
+      map: [
+        '###########',
+        '#..UKKKK..#',
+        '#.#.#..#D.#',
+        '#....T.C..#',
+        '#X.CB.....#',
+        '#...##C#a##',
+        '#....C..AH#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 1, y: 3 }, nera: { x: 2, y: 4 }, tarn: { x: 2, y: 5 } },
+      stationLog: { x: 8, y: 2 },
+      cargoName: 'authorization log',
+      logLockdown: { recruit: 7, agent: 6, veteran: 5, commander: 4 },
+      gates: { A: { name: 'Service exit', x: 8, y: 6 }, B: { name: 'Main floor shutter', x: 4, y: 4 },
+        T: { name: 'Records shutter', x: 5, y: 3 } },
+      shutters: { B: 2, T: 1 },
+      serviceExit: 'A',
+      highGroundTiles: 'K',
+      coverFacings: { '7,3': 'west', '3,4': 'east', '6,5': 'north', '5,6': 'east' },
+      enemies: [
+        { id: 'annex-observer', name: 'Deck Observer', branch: 'Gun', hp: 18, attack: 2, speed: 5, dex: 1, x: 7, y: 1 },
+        { id: 'annex-warden', name: 'Records Warden', branch: 'Shield', hp: 23, attack: 2, speed: 4, dex: 1, x: 7, y: 3 },
+        { id: 'annex-response', name: 'Response Officer', branch: 'Sword', hp: 19, attack: 2, speed: 5, dex: 1, x: 6, y: 5 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: 'The freight dispatch record points here. Take the original authorization log and get it out before the Annex seals.',
+      objective: 'Recover the authorization log and extract its carrier.',
+      route: 'Approach via the observation deck or records floor. An ally can open the southeast service exit at its console.',
+      victory: 'Authorization log extracted',
+      debrief: 'We have the original authorization. The dispatch terminal was following an order issued from this Annex.'
+    },
+    annexcommander: {
+      title: 'Annex Commander', requires: 'northannex', location: 'Annex command chamber',
+      map: [
+        '###########',
+        '#..UKKKN..#',
+        '#....##...#',
+        '#..C......#',
+        '#.C.....C.#',
+        '#....##...#',
+        '#......T..#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 2, y: 2 }, nera: { x: 2, y: 4 }, tarn: { x: 2, y: 5 } },
+      highGroundTiles: 'KN',
+      coverFacings: { '3,3': 'east', '2,4': 'east', '8,4': 'east' },
+      commander: { id: 'annex-command', relays: { N: 'Upper deck', T: 'Control floor' },
+        pulse: { recruit: 4, agent: 6, veteran: 8, commander: 10 } },
+      enemies: [
+        { id: 'annex-command', name: 'Annex Commander', branch: 'Lance', hp: 32, attack: 2, speed: 4, dex: 1, x: 8, y: 3 },
+        { id: 'annex-aide', name: 'Relay Guard', branch: 'Sword', hp: 15, attack: 1, speed: 4, dex: 1, x: 6, y: 4 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: 'The authorization log led us to the officer who signed the lockdown. Two relays are feeding a shield around the commander.',
+      objective: 'Disable both shield relays, then defeat the Annex Commander.',
+      route: 'Split the squad between the upper observation deck and the south control floor. Leave marked tiles before the next pulse.',
+      victory: 'Annex Commander defeated',
+      debrief: 'The command chamber is secure. The lockdown order ends here.'
+    },
+    civilevac: {
+      title: 'Open Corridor', requires: 'annexcommander', aftermath: 'broadcast', location: 'Freight overflow lane',
+      map: [
+        '###########',
+        '#.........#',
+        '#..###..S.#',
+        '#.........#',
+        '#X..C.....#',
+        '#...##.C..#',
+        '#.........#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 1, y: 3 }, nera: { x: 2, y: 4 }, tarn: { x: 2, y: 5 } },
+      escort: { site: { x: 8, y: 2 }, count: 2, requireAll: true },
+      enemies: [
+        { id: 'corridor-holdout', name: 'Yard Holdout', branch: 'Sword', hp: 15, attack: 1, speed: 4, dex: 1, x: 6, y: 4 },
+        { id: 'corridor-watch', name: 'Lane Watch', branch: 'Gun', hp: 14, attack: 1, speed: 4, dex: 1, x: 7, y: 6 }
+      ],
+      pickup: { x: 3, y: 6, item: 'Medkit' },
+      briefing: 'The broadcast reached the overflow lane. Two evacuees took shelter near the east stacks and are waiting for an escort.',
+      objective: 'Find both evacuees and escort them to west dispatch.',
+      route: 'Use Interact at the east shelter. End each evacuee’s activation on the west exit.',
+      victory: 'Civilian corridor cleared',
+      debrief: 'Both evacuees are through. Dispatch is passing their route to the next shift.'
+    },
+    ordertrace: {
+      title: 'Order Trace', requires: 'annexcommander', aftermath: 'command', location: 'Freight dispatch annex',
+      map: [
+        '###########',
+        '#......Q..#',
+        '#...##....#',
+        '#...C.....#',
+        '#....##...#',
+        '#...C.....#',
+        '#......Q..#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 1, y: 3 }, nera: { x: 2, y: 4 }, tarn: { x: 2, y: 5 } },
+      sweep: true,
+      enemies: [
+        { id: 'trace-holdout', name: 'Dispatch Holdout', branch: 'Sword', hp: 16, attack: 1, speed: 4, dex: 1, x: 7, y: 3 },
+        { id: 'trace-watch', name: 'Records Watch', branch: 'Gun', hp: 15, attack: 1, speed: 4, dex: 1, x: 8, y: 5 }
+      ],
+      pickup: { x: 3, y: 5, item: 'Medkit' },
+      briefing: 'Field Command matched the log to two dispatch bays. Search both and clear the patrol before the remaining orders leave the yard.',
+      objective: 'Search both dispatch bays and defeat the remaining patrol.',
+      route: 'The bays sit on opposite sides of the dispatch annex. Either can be searched first.',
+      victory: 'Dispatch annex secured',
+      debrief: 'Both dispatch bays are secure. Field Command can now trace the remaining closure orders.'
+    }
+  };
+  const relayChallenge = {
+    ...episodes.siege,
+    id: 'relaychallenge',
+    title: 'Relay Under Siege · Counterpressure',
+    objective: 'Hold the relay for three full rounds. Finish at 6/6 integrity to earn Relay Crest.',
+    briefing: '“They’ve reached both approaches. Keep the signal alive until the crew gets through.”',
+    victory: 'Challenge cleared',
+    enemies: [
+      { id: 'north-vanguard', name: 'North Vanguard', branch: 'Lance', hp: 22, attack: 2, speed: 5, dex: 1, x: 4, y: 1 },
+      { id: 'north-support', name: 'North Support', branch: 'Gun', hp: 18, attack: 1, speed: 4, dex: 2, x: 7, y: 2 },
+      { id: 'south-flanker', name: 'South Flanker', branch: 'Daggers', hp: 17, attack: 2, speed: 5, dex: 2, x: 4, y: 6 },
+      { id: 'south-guard', name: 'South Guard', branch: 'Shield', hp: 23, attack: 1, speed: 3, dex: 1, x: 6, y: 5 }
+    ]
+  };
+  const operationTemplates = {
+    supply: {
+      title: 'Supply Run', location: 'Freight depot',
+      map: ['###########', '#X........#', '#...C..D..#', '#.........#',
+        '###.###...#', '#.........#', '#....C....#', '###########'],
+      stationLog: { x: 7, y: 2 }, cargoName: 'supply crate',
+      objective: 'Recover the supply crate and end its carrier’s turn on extraction.',
+      enemies: [
+        { id: 'depot-guard', name: 'Depot Guard', branch: 'Sword', hp: 14, attack: 0, speed: 3, dex: 1, x: 6, y: 2 },
+        { id: 'depot-lookout', name: 'Depot Lookout', branch: 'Gun', hp: 13, attack: 0, speed: 3, dex: 1, x: 8, y: 4 },
+        { id: 'depot-reserve', name: 'Depot Reserve', branch: 'Lance', hp: 15, attack: 1, speed: 3, dex: 1, x: 8, y: 1 }
+      ],
+      rewards: { credits: 12, supplies: ['Medkit', 'Dressing', 'Smoke Canister'] },
+      victory: 'Supply crate extracted'
+    },
+    relay: {
+      title: 'Relay Watch', location: 'Evacuation relay',
+      map: episodes.siege.map, deploy: episodes.siege.deploy,
+      defense: { ...episodes.siege.defense, rounds: 2 },
+      objective: 'Keep the relay intact for two full rounds.',
+      enemies: episodes.siege.enemies.slice(0, 3).map(enemy => ({ ...enemy, hp: 14, attack: 0 })),
+      rewards: { credits: 28, supplies: ['Relay Patch'] },
+      victory: 'Relay secured'
+    },
+    sweep: {
+      title: 'Maintenance Sweep', location: 'Service bays',
+      map: ['###########', '#....Q....#', '#..C.##...#', '#.........#',
+        '#....##...#', '#...C....Q#', '#.........#', '###########'],
+      sweep: true,
+      objective: 'Defeat the patrol and use Interact to search both maintenance bays.',
+      enemies: [
+        { id: 'bay-guard', name: 'Bay Guard', branch: 'Lance', hp: 14, attack: 0, speed: 3, dex: 1, x: 6, y: 3 },
+        { id: 'bay-patrol', name: 'Bay Patrol', branch: 'Daggers', hp: 13, attack: 0, speed: 4, dex: 1, x: 7, y: 5 },
+        { id: 'bay-reserve', name: 'Bay Reserve', branch: 'Gun', hp: 15, attack: 1, speed: 3, dex: 1, x: 9, y: 6 }
+      ],
+      rewards: { credits: 18, supplies: ['Dressing', 'Trauma Kit'] },
+      victory: 'Maintenance bays secured'
+    }
+  };
+  const difficulties = {
+    recruit: { label: 'Recruit', hp: 0.75, attack: -2, speed: -1, rounds: -1, crewHP: 4 },
+    agent: { label: 'Agent', hp: 1, attack: 0, speed: 0, rounds: 0, crewHP: 0 },
+    veteran: { label: 'Veteran', hp: 1.25, attack: 2, speed: 1, rounds: 1, crewHP: 0 },
+    commander: { label: 'Commander', hp: 1.5, attack: 4, speed: 2, rounds: 2, crewHP: -2 }
+  };
+
+  function scaledEnemy(enemy, rules) {
+    return { ...enemy, hp: Math.max(1, Math.round(enemy.hp * rules.hp)),
+      attack: enemy.attack + rules.attack, speed: Math.max(0, enemy.speed + rules.speed) };
+  }
+
+  const operationRewards = {
+    recruit: { levels: 1, credits: -6, extra: [] },
+    agent: { levels: 1, credits: 0, extra: [] },
+    veteran: { levels: 2, credits: 18, extra: ['Medkit'] },
+    commander: { levels: 3, credits: 32, extra: ['Medkit', 'Trauma Kit'] }
+  };
+  const operations = Object.fromEntries(Object.entries(operationTemplates).flatMap(([key, template]) =>
+    Object.keys(difficulties).map(difficulty => {
+      const advanced = ['veteran', 'commander'].includes(difficulty);
+      // Preserve the Standard identifier used by older saves.
+      const id = 'field-' + key + '-' + (difficulty === 'agent' ? 'standard' : difficulty);
+      const label = difficulties[difficulty].label;
+      const reward = operationRewards[difficulty];
+      const baseEnemies = advanced ? template.enemies.map(enemy =>
+        ({ ...enemy, hp: enemy.hp + 7, attack: enemy.attack + 2, speed: enemy.speed + 2 })) : template.enemies.slice(0, 2);
+      const enemies = ['recruit', 'commander'].includes(difficulty) ?
+        baseEnemies.map(enemy => scaledEnemy(enemy, difficulty === 'commander' ?
+          { hp: 1.2, attack: 2, speed: 1 } : difficulties.recruit)) : baseEnemies;
+      const rounds = { recruit: 2, agent: 2, veteran: 3, commander: 4 }[difficulty];
+      return [id, {
+        ...template, id, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
+        rewards: { levels: reward.levels, credits: template.rewards.credits + reward.credits,
+          supplies: [...template.rewards.supplies, ...reward.extra] },
+        objective: template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' : template.objective,
+        defense: template.defense && { ...template.defense, rounds },
+        debrief: '“Operation complete. Recovered supplies are in the shared stockpile.”'
+      }];
+    })));
+  const training = {
+    title: 'Training Grounds', location: 'Practice floor',
+    map: ['###########', '#.........#', '#.........#', '#.........#',
+      '#.........#', '#...C.....#', '#.........#', '###########']
+  };
+  const drills = {
+    counter: { title: 'Counterattack', objective: 'Attack the sparring partner and check the forecast for a possible counter. Counters refresh at the start of each round. For ranged branches, move into weapon range first.' },
+    cover: { title: 'Cover', objective: 'Compare the forecasts for the two identical targets. The south target gains Avoid from cover. Back up or reposition if your branch has a minimum range.' },
+    supplies: { title: 'Field Supplies', objective: 'Choose Use item and select your recruit. Try Medkit to restore HP or Dressing to clear Burn. Reset the drill to try the other item.' },
+    status: { title: 'Burn and Poison', objective: 'Inspect both targets, then end activations to watch Burn and Poison tick in the field log. Both start with two turns of their condition.' }
+  };
+  const missionFor = id => id === 'training' ? training : id === relayChallenge.id ? relayChallenge : operations[id] ?? episodes[id];
+
+  function difficultyMission(id, difficulty = 'agent') {
+    const mission = missionFor(id);
+    if (operations[id] || id === 'training' || !Object.hasOwn(difficulties, difficulty) || difficulty === 'agent') return mission;
+    const rules = difficulties[difficulty];
+    const defense = mission.defense && { ...mission.defense, rounds: Math.max(2, mission.defense.rounds + rules.rounds) };
+    const departure = mission.departure && { ...mission.departure, rounds: Math.max(1, mission.departure.rounds + rules.rounds) };
+    const objective = mission.tracePanels ? 'Power the trace from either access panel, then protect the relay for ' +
+      defense.rounds + ' full rounds.' : defense ? 'Hold the relay for ' + defense.rounds + ' full rounds.' +
+      (id === relayChallenge.id ? ' Finish at 6/6 integrity to earn Relay Crest.' : '') : mission.objective;
+    return { ...mission, defense, departure, objective, enemies: mission.enemies.map(enemy => scaledEnemy(enemy, rules)) };
+  }
+
+  const battleDifficulty = state => operations[state.episode]?.difficulty ??
+    (Object.hasOwn(difficulties, state.difficulty) ? state.difficulty : 'agent');
+
+  const battleMission = state => difficultyMission(state.episode, battleDifficulty(state));
+
+  const episodeClears = (profile, id) => profile.clears?.[id] ?? (id === 'rescue' ? profile.wins ?? 0 : 0);
+  const aftermathRoutes = {
+    broadcast: { episode: 'civilevac', label: 'Broadcast the log', detail: 'Warn the Lower Section and escort two evacuees through the overflow lane.' },
+    command: { episode: 'ordertrace', label: 'Send to Field Command', detail: 'Give Field Command the log and search two dispatch bays for outstanding orders.' }
+  };
+
+  function chooseAftermath(profile, route) {
+    if (!episodeClears(profile, 'annexcommander') || profile.annexAftermath || !Object.hasOwn(aftermathRoutes, route)) return null;
+    return { ...profile, annexAftermath: route };
+  }
+
+  function episodeUnlocked(profile, id) {
+    if (!Object.hasOwn(episodes, id)) return false;
+    const mission = episodes[id];
+    if (mission.aftermath && profile.annexAftermath !== mission.aftermath) return false;
+    return mission.expedition ? expeditionUnlocked(profile) && profile.expeditionClears?.[mission.expedition] > 0 :
+      !mission.requires || episodeClears(profile, mission.requires) > 0;
+  }
+  const supports = {
+    vale: { name: 'Vale', role: 'Quartermaster' },
+    mira: { name: 'Mira', role: 'Medic' }
+  };
+  const point = (x, y) => x + ',' + y;
+  const adjacent = (a, b) => distance(a, b) === 1;
+  const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const tile = (x, y, episode = 'rescue') => missionFor(episode).map[y]?.[x] ?? '#';
+  function blocked(x, y, episode, state, sight = false) {
+    const symbol = tile(x, y, episode);
+    return symbol === '#' || (!sight && symbol === 'W') || Boolean(missionFor(episode)?.gates?.[symbol] && state?.gates?.[symbol] !== 'open');
+  }
+
+  const clamp = value => Math.max(0, Math.min(100, value));
+  const active = state => state.units.find(unit => unit.id === state.order[state.index]);
+  const live = state => state.units.filter(unit => unit.hp > 0 && !unit.extracted);
+  const unitAt = (state, x, y) => live(state).find(unit => unit.x === x && unit.y === y);
+  function addLog(state, line) {
+    state.log.unshift(line);
+    if (state.log.length > 120) state.log.length = 120;
+  }
+  const capacity = (profile, id) => 5 + Number(profile.support === 'vale' && profile.extra === id);
+  const supportText = (profile, id) => id === 'vale'
+    ? 'Assign +1 carried item slot to one field unit.'
+    : '+' + (3 + profile.supports.mira.level) + ' max HP for all field units' +
+      (profile.supports.mira.level >= 3 ? '. Restore 2 HP after Guard.' : '. At level 3, Guard also restores 2 HP.');
+
+  function newProfile() {
+    return updateRoster({
+      stock: ['Medkit', 'Medkit', 'Medkit', 'Dressing', 'Dressing', 'Antidote'],
+      support: 'vale', extra: 'rook', wins: 0, supports: { vale: { level: 1 }, mira: { level: 1 } },
+      units: Object.fromEntries(recruits.map(unit => [unit.id, recruitLoadout(unit, true)]))
+    });
+  }
+
+  function recruitLoadout(unit, deployed) {
+    return {
+      deployed, branch: unit.branches[0], tier: 1, level: 1, promotion: 0, progress: {},
+      skills: unit.learning.slice(0, 3), traits: ['Steady Hand'], unlocked: ['Steady Hand', 'Quick Step', 'Keen Eye'], items: []
+    };
+  }
+
+  function updateRoster(profile) {
+    profile.credits ??= 120 + 60 * Object.keys(episodes).filter(id => episodeClears(profile, id) > 0).length;
+    profile.contracts ??= {};
+    profile.styleTokens ??= 60 + 15 * Object.keys(episodes).filter(id => episodeClears(profile, id) > 0).length;
+    profile.cosmeticsOwned ??= [];
+    if (!profile.fieldKitsIssued) {
+      profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
+      profile.fieldKitsIssued = true;
+    }
+    for (const [episode, id] of Object.entries(campaignRecruits)) {
+      if (episodeClears(profile, episode) > 0 && !profile.units[id]) {
+        const recruit = id === technician.id ? technician : summonPool.find(unit => unit.id === id);
+        profile.units[id] = recruitLoadout(recruit, false);
+      }
+    }
+    for (const unit of Object.values(profile.units)) unit.promotion = promotionOf(unit);
+    return profile;
+  }
+
+  const roster = profile => [...recruits, technician, ...summonPool].filter(unit => profile.units[unit.id]);
+
+  function summon(profile, rng = Math.random) {
+    if (profile.credits < summonPrice) return null;
+    let roll = rng() * 100;
+    const stars = bannerOdds.findIndex(chance => (roll -= chance) < 0) + 1 || 5;
+    const candidates = bannerRoster(profile).filter(unit => starsOf(unit) === stars);
+    const unit = candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))];
+    const loadout = profile.units[unit.id];
+    profile.credits -= summonPrice;
+    if (!loadout) {
+      profile.units[unit.id] = recruitLoadout(unit, false);
+      return { unit, duplicate: false, promotion: 0 };
+    }
+    const previous = promotionOf(loadout);
+    loadout.promotion = Math.min(promotionMax, previous + 1);
+    const capped = previous === promotionMax;
+    if (capped) profile.credits += duplicateCredits;
+    return { unit, duplicate: true, promotion: loadout.promotion, capped };
+  }
+
+  function buySupply(profile, name) {
+    if (!Object.hasOwn(supplyShop, name) || profile.credits < supplyShop[name]) return false;
+    profile.credits -= supplyShop[name];
+    profile.stock.push(name);
+    return true;
+  }
+
+  const expeditions = {
+    freight: {
+      title: 'Freight Depot Salvage', clears: 2, items: ['Medkit', 'Dressing'], bonus: 'Smoke Canister', credits: 0,
+      report: 'A grease-stained shift chart shows a spur that never made it onto the city maps.',
+      discovery: 'spur', styleTokens: 15
+    },
+    tunnels: {
+      title: 'Maintenance Tunnels', clears: 2, items: ['Relay Patch', 'Medkit'], bonus: 'Dressing', credits: 0,
+      report: 'Behind a sealed hatch, old paint marks point down to a second pump gallery.',
+      discovery: 'gallery', styleTokens: 15
+    },
+    outpost: {
+      title: 'Abandoned Outpost', clears: 3, items: [], bonus: 'Trauma Kit', credits: 45,
+      report: 'The night watch left a hand-drawn map to a freight spur under the old checkpoint.',
+      discovery: 'spur', styleTokens: 20
+    },
+    spur: {
+      title: 'Hidden Freight Spur', clears: 3, items: ['Smoke Canister', 'Medkit'], bonus: 'Trauma Kit', credits: 25,
+      report: 'The crew found a dead freight winch and a crate tucked behind its counterweight.',
+      cosmetic: 'salvagespark'
+    },
+    gallery: {
+      title: 'Lower Pump Gallery', clears: 3, items: ['Relay Patch', 'Trauma Kit'], bonus: 'Medkit', credits: 20,
+      report: 'A distress call repeats from the maintenance shelter. Two workers are stranded beyond the pumps.',
+      styleTokens: 25
+    }
+  };
+
+  const expeditionUnlocked = profile => episodeClears(profile, 'rescue') > 0;
+  const expeditionLeads = id => Object.keys(expeditions).filter(route => expeditions[route].discovery === id);
+  const expeditionRouteUnlocked = (profile, id) => {
+    if (typeof id !== 'string' || !Object.hasOwn(expeditions, id) || !expeditionUnlocked(profile)) return false;
+    const leads = expeditionLeads(id);
+    return leads.length === 0 || leads.some(route => profile.expeditionClears?.[route] > 0);
+  };
+
+  const expeditionAway = (profile, id) => profile.expedition?.remaining > 0 &&
+    profile.expedition.team.includes(id);
+
+  function validExpedition(profile, expedition) {
+    if (!expedition || !expeditionRouteUnlocked(profile, expedition.route)) return false;
+    const route = expeditions[expedition.route];
+    const { team, remaining, bonus } = expedition;
+    const rosterIds = new Set(roster(profile).map(unit => unit.id));
+    return Array.isArray(team) && team.length >= 1 && team.length <= 2 &&
+      new Set(team).size === team.length && Number.isInteger(remaining) && remaining >= 0 &&
+      remaining <= route.clears && typeof bonus === 'boolean' &&
+      team.every(id => rosterIds.has(id) && (remaining === 0 || !profile.units[id].deployed));
+  }
+
+  function sendExpedition(profile, route, team, rng = Math.random) {
+    if (profile.expedition || !expeditionRouteUnlocked(profile, route)) return false;
+    const job = { route, team, remaining: expeditions[route].clears, bonus: false };
+    if (!validExpedition(profile, job)) return false;
+    profile.expedition = { ...job, team: [...team], bonus: rng() < team.length * 0.25 };
+    return true;
+  }
+
+  function expeditionReport(profile, job) {
+    const route = expeditions[job.route];
+    const firstClear = !profile.expeditionClears?.[job.route];
+    return {
+      route: job.route,
+      team: [...job.team],
+      items: [...route.items, ...(job.bonus ? [route.bonus] : [])],
+      credits: route.credits,
+      discovery: route.discovery && !expeditionRouteUnlocked(profile, route.discovery) ? route.discovery : '',
+      styleTokens: firstClear ? route.styleTokens ?? 0 : 0,
+      cosmetic: firstClear ? route.cosmetic ?? '' : ''
+    };
+  }
+
+  function claimExpedition(profile) {
+    const job = profile.expedition;
+    if (!job || job.remaining !== 0) return null;
+    const report = expeditionReport(profile, job);
+    profile.stock.push(...report.items);
+    profile.credits += report.credits;
+    profile.styleTokens += report.styleTokens;
+    if (report.cosmetic && !profile.cosmeticsOwned.includes(report.cosmetic)) {
+      profile.cosmeticsOwned.push(report.cosmetic);
+    }
+    profile.expeditionClears ??= {};
+    profile.expeditionClears[job.route] = (profile.expeditionClears[job.route] ?? 0) + 1;
+    profile.lastExpeditionReport = report;
+    delete profile.expedition;
+    return report;
+  }
+
+  function canRedeployExpedition(profile) {
+    const report = profile.lastExpeditionReport;
+    return !profile.expedition && Boolean(report && validExpedition(profile, {
+      route: report.route, team: report.team, remaining: expeditions[report.route].clears, bonus: false
+    }));
+  }
+
+  function redeployExpedition(profile, rng = Math.random) {
+    if (!canRedeployExpedition(profile)) return false;
+    const { route, team } = profile.lastExpeditionReport;
+    return sendExpedition(profile, route, team, rng);
+  }
+
+  function setDeployment(profile, id, deployed) {
+    const loadout = profile.units[id];
+    if (!loadout || (deployed && expeditionAway(profile, id))) return false;
+    if (deployed && !loadout.deployed &&
+        roster(profile).filter(unit => profile.units[unit.id].deployed).length >= deploymentLimit) return false;
+    loadout.deployed = deployed;
+    return true;
+  }
+
+  function transfer(profile, id, item, takeBack = false) {
+    const carried = profile.units[id].items;
+    const source = takeBack ? carried : profile.stock;
+    const destination = takeBack ? profile.stock : carried;
+    const index = source.indexOf(item);
+    if (index < 0 || (!takeBack && carried.length >= capacity(profile, id))) return false;
+    destination.push(source.splice(index, 1)[0]);
+    return true;
+  }
+
+  function captureSupplyPlan(profile) {
+    return Object.fromEntries(roster(profile).filter(unit => profile.units[unit.id].deployed)
+      .map(unit => [unit.id, [...profile.units[unit.id].items]]));
+  }
+
+  function restockSquad(profile) {
+    const report = [];
+    for (const { id, name } of roster(profile)) {
+      const loadout = profile.units[id];
+      const desired = profile.supplyPlan?.[id];
+      if (!loadout.deployed || !Array.isArray(desired)) continue;
+      const existing = [...loadout.items];
+      const added = [];
+      const missing = [];
+      for (const item of desired) {
+        const packed = existing.indexOf(item);
+        if (packed !== -1) {
+          existing.splice(packed, 1);
+        } else if (transfer(profile, id, item)) {
+          added.push(item);
+        } else {
+          const reason = loadout.items.length >= capacity(profile, id) ? 'no free slots' : 'out of stock';
+          missing.push({ item, reason });
+        }
+      }
+      report.push({ name, added, missing });
+    }
+    return report;
+  }
+
+  function tierUnlocked(unit, branch) {
+    return unit.level >= 2 && (unit.progress[branch] ?? 0) >= 1;
+  }
+
+  const presetSlots = ['1', '2', '3'];
+
+  function captureSquad(profile) {
+    const units = Object.fromEntries(roster(profile).filter(unit => profile.units[unit.id].deployed)
+      .map(({ id }) => {
+        const { branch, tier, skills } = profile.units[id];
+        return [id, { branch, tier, skills: [...skills] }];
+      }));
+    return { units, support: profile.support, extra: profile.extra };
+  }
+
+  function validSquadPreset(profile, preset) {
+    if (!preset || typeof preset.support !== 'string' || !Object.hasOwn(supports, preset.support) ||
+        typeof preset.extra !== 'string' || !Object.hasOwn(profile.units, preset.extra) ||
+        !preset.units || typeof preset.units !== 'object' || Array.isArray(preset.units)) return false;
+    const ids = Object.keys(preset.units);
+    if (!ids.length || ids.length > deploymentLimit) return false;
+    const available = new Map(roster(profile).map(unit => [unit.id, unit]));
+    return ids.every(id => {
+      const recruit = available.get(id);
+      const loadout = preset.units[id];
+      return recruit && loadout && recruit.branches.includes(loadout.branch) &&
+        (loadout.tier === 1 || (loadout.tier === 2 && tierUnlocked(profile.units[id], loadout.branch))) &&
+        Array.isArray(loadout.skills) && loadout.skills.length <= 3 &&
+        new Set(loadout.skills).size === loadout.skills.length &&
+        loadout.skills.every(name => recruit.learning.includes(name));
+    });
+  }
+
+  function applySquadPreset(profile, preset) {
+    if (!validSquadPreset(profile, preset) ||
+        Object.keys(preset.units).some(id => expeditionAway(profile, id))) return null;
+    const candidate = copy(profile);
+    candidate.support = preset.support;
+    candidate.extra = preset.extra;
+    for (const { id } of roster(candidate)) {
+      const unit = candidate.units[id];
+      const loadout = Object.hasOwn(preset.units, id) ? preset.units[id] : null;
+      unit.deployed = Boolean(loadout);
+      if (loadout) Object.assign(unit, { branch: loadout.branch, tier: loadout.tier, skills: [...loadout.skills] });
+    }
+    return candidate;
+  }
+
+  const levelGrowth = level => Math.min(6, Math.max(0, (level ?? 1) - 1));
+
+  const maxRecruitHP = (unit, loadout) =>
+    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout);
+
+  function stats(unit) {
+    if (unit.civilian) return { attack: 0, defense: 1, speed: 4 - (unit.status.slow ? 4 : 0),
+      dex: 0, move: 3, hit: 0, avo: 8 + (unit.status.smoke ? 25 : 0), crit: 0, range: [0, 0] };
+    const weapon = weapons[unit.branch];
+    const bonus = name => unit.traits.reduce((sum, trait) => sum + (traits[trait][name] ?? 0), 0);
+    const growth = starGrowth(unit);
+    const promotion = promotionOf(unit);
+    return {
+      attack: unit.attack + growth + Math.floor(promotion / 3) + weapon.attack + (unit.tier === 2 ? 1 : 0) + Math.floor(levelGrowth(unit.level) / 3),
+      defense: weapon.defense + Math.floor(promotion / 5) + bonus('defense') + (unit.guard ? guardBonus(unit) : 0),
+      speed: unit.speed + weapon.speed - (unit.status.slow ? 4 : 0),
+      dex: unit.dex + weapon.dex,
+      move: weapon.move, hit: weapon.hit + Math.max(0, growth) * 2 + 2 * (unit.dex + weapon.dex) + bonus('hit'),
+      avo: weapon.avo + bonus('avo') + (unit.status.smoke ? 25 : 0) + (!missionFor(unit.episode ?? 'rescue')?.coverFacings && tile(unit.x, unit.y, unit.episode) === 'C' ? 12 : 0),
+      crit: weapon.crit + bonus('crit'), range: weapon.range
+    };
+  }
+
+  function combatant(data, loadout, side, cap, hpBonus = 0) {
+    const maxHP = maxRecruitHP(data, loadout) + hpBonus;
+    return {
+      ...data, ...copy(loadout), side, cap, maxHP, hp: maxHP,
+      traits: [...(loadout.traits ?? [])], items: [...(loadout.items ?? [])], status: {},
+      cooldowns: {}, counter: true, resistant: false, guard: false
+    };
+  }
+
+  function start(profile, episode = 'rescue', formation, difficulty = 'agent') {
+    if (!episodeUnlocked(profile, episode)) return null;
+    return createBattle(profile, episode, undefined, formation, difficulty);
+  }
+
+  const operationsUnlocked = profile => episodeClears(profile, 'rescue') > 0;
+
+  function startOperation(profile, id, formation) {
+    return operationsUnlocked(profile) && Object.hasOwn(operations, id) ?
+      createBattle(profile, id, undefined, formation) : null;
+  }
+
+  const challengeUnlocked = profile => episodeClears(profile, 'siege') > 0;
+
+  function startChallenge(profile, formation, difficulty = 'agent') {
+    return challengeUnlocked(profile) ? createBattle(profile, relayChallenge.id, undefined, formation, difficulty) : null;
+  }
+
+  function startTraining(profile, drill, recruitId, branch) {
+    const recruit = roster(profile).find(unit => unit.id === recruitId);
+    if (!Object.hasOwn(drills, drill) || !recruit || expeditionAway(profile, recruitId)) return null;
+    if (branch && !recruit.branches.includes(branch)) return null;
+    return createBattle(profile, 'training', { drill, recruitId, branch });
+  }
+
+  function deploymentPositions(profile, mission, formation) {
+    const vacancies = recruits.filter(unit => !profile.units[unit.id].deployed);
+    const defaults = roster(profile).filter(unit => profile.units[unit.id].deployed).map(unit => {
+      const slot = recruits.includes(unit) ? unit : vacancies.shift();
+      if (!slot) return null;
+      const { x, y } = mission.deploy?.[slot.id] ?? slot;
+      return { ...unit, x, y };
+    }).filter(Boolean);
+    if (!Array.isArray(formation) || formation.length !== defaults.length ||
+        new Set(formation).size !== defaults.length || !formation.every(id => defaults.some(unit => unit.id === id))) return defaults;
+    return defaults.map(({ x, y }, index) => ({
+      ...defaults.find(unit => unit.id === formation[index]), x, y
+    }));
+  }
+
+  function compareInitiative(a, b) {
+    return stats(b).speed - stats(a).speed || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+  }
+
+  function openingInitiative(profile, mission) {
+    return [
+      ...deploymentPositions(profile, mission).map(unit => combatant(unit, profile.units[unit.id], 'ally', 0)),
+      ...mission.enemies.map(unit => combatant(unit, { branch: unit.branch }, 'enemy', 0))
+    ].sort(compareInitiative).map(unit => ({ id: unit.id, name: unit.name, speed: stats(unit).speed }));
+  }
+
+  const campFacilities = {
+    clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
+    workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks an engineering kit.' },
+    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear.' }
+  };
+  const campRecipes = {
+    medical: { label: 'Medical kit', level: 1, stock: ['Medkit', 'Dressing'] },
+    engineering: { label: 'Engineering kit', level: 2, stock: ['Relay Patch', 'Smoke Canister'] }
+  };
+  const rooms = { quarters: 'Personal quarters', lounge: 'Squad lounge' };
+  const roomDecor = {
+    bed: { label: 'Bunk', icon: '▰', color: '#9f87b8' },
+    rug: { label: 'Rug', icon: '▧', color: '#b66658' },
+    table: { label: 'Table', icon: '▤', color: '#aa804f' },
+    chair: { label: 'Chair', icon: '⌑', color: '#bd946c' },
+    plant: { label: 'Planter', icon: '♧', color: '#85ac93' },
+    lamp: { label: 'Work lamp', icon: '◉', color: '#d9af69' },
+    shelf: { label: 'Bookcase', icon: '▥', color: '#aa7e62' },
+    banner: { label: 'Squad banner', icon: '⚑', color: '#b189d1' }
+  };
+  const campPlots = 6;
+  const roomPlots = 12;
+  const campLevel = (profile, id) => profile.camp?.facilities?.[id]?.level ?? 0;
+  const validPlot = (plot, size) => Number.isInteger(plot) && plot >= 0 && plot < size;
+  const layoutObject = value => value && typeof value === 'object' && !Array.isArray(value);
+
+  function validCamp(camp) {
+    if (!layoutObject(camp) || !layoutObject(camp.facilities)) return false;
+    const buildings = Object.entries(camp.facilities);
+    const plots = buildings.map(([, building]) => building?.plot);
+    if (new Set(plots).size !== plots.length ||
+        !buildings.every(([id, building]) => Object.hasOwn(campFacilities, id) &&
+          validPlot(building?.plot, campPlots) && [1, 2].includes(building.level))) return false;
+    const job = camp.job;
+    return job === undefined || (typeof job?.recipe === 'string' && Object.hasOwn(campRecipes, job.recipe) &&
+      (camp.facilities.workshop?.level ?? 0) >= campRecipes[job.recipe].level && [0, 1].includes(job.remaining));
+  }
+
+  function validRooms(layout) {
+    return layoutObject(layout) && Object.entries(layout).every(([room, plots]) => Object.hasOwn(rooms, room) &&
+      layoutObject(plots) && Object.entries(plots).every(([index, item]) =>
+        String(Number(index)) === index && validPlot(Number(index), roomPlots) &&
+        typeof item === 'string' && Object.hasOwn(roomDecor, item)));
+  }
+
+  function placeFacility(profile, id, plot) {
+    if (!Object.hasOwn(campFacilities, id) || !validPlot(plot, campPlots)) return false;
+    const facilities = profile.camp?.facilities ?? {};
+    if (Object.entries(facilities).some(([other, building]) => other !== id && building.plot === plot)) return false;
+    const level = campLevel(profile, id);
+    const cost = level ? 0 : campFacilities[id].cost;
+    if (profile.credits < cost) return false;
+    profile.camp ??= { facilities: {} };
+    profile.camp.facilities[id] = { plot, level: level || 1 };
+    profile.credits -= cost;
+    return true;
+  }
+
+  function upgradeFacility(profile, id) {
+    const facility = campFacilities[id];
+    if (!Object.hasOwn(campFacilities, id) || campLevel(profile, id) !== 1 || profile.credits < facility.upgrade) return false;
+    profile.camp.facilities[id].level++;
+    profile.credits -= facility.upgrade;
+    return true;
+  }
+
+  function queueCampJob(profile, recipe) {
+    if (!Object.hasOwn(campRecipes, recipe) || profile.camp?.job ||
+        campLevel(profile, 'workshop') < campRecipes[recipe].level) return false;
+    profile.camp.job = { recipe, remaining: 1 };
+    return true;
+  }
+
+  function claimCampJob(profile) {
+    const job = profile.camp?.job;
+    if (!job || job.remaining !== 0) return null;
+    const stock = [...campRecipes[job.recipe].stock];
+    profile.stock.push(...stock);
+    delete profile.camp.job;
+    return stock;
+  }
+
+  function decorateRoom(profile, room, plot, item) {
+    if (!Object.hasOwn(rooms, room) || !validPlot(plot, roomPlots) || (item !== '' && !Object.hasOwn(roomDecor, item))) return false;
+    profile.rooms ??= {};
+    profile.rooms[room] ??= {};
+    if (item) profile.rooms[room][plot] = item;
+    else delete profile.rooms[room][plot];
+    return true;
+  }
+
+  function createBattle(profile, episode, practice, formation, difficulty = 'agent') {
+    difficulty = battleDifficulty({ episode, difficulty });
+    const mission = difficultyMission(episode, difficulty);
+    profile = updateRoster(copy(profile));
+    if (practice) {
+      for (const unit of Object.values(profile.units)) unit.deployed = false;
+      const recruit = profile.units[practice.recruitId];
+      recruit.deployed = true;
+      if (practice.branch && recruit.branch !== practice.branch) {
+        recruit.branch = practice.branch;
+        recruit.tier = 1;
+      }
+      recruit.items = practice.drill === 'supplies' ? ['Medkit', 'Dressing', 'Antidote'] :
+        recruit.items.slice(0, capacity(profile, practice.recruitId));
+    }
+    const ready = roster(profile).filter(unit => profile.units[unit.id].deployed);
+    if (!ready.length || ready.length > deploymentLimit || ready.some(unit => profile.units[unit.id].items.length > capacity(profile, unit.id))) return null;
+    const snapshot = profile;
+    const fieldBonus = !practice && episode !== relayChallenge.id ? 2 * campLevel(profile, 'clinic') : 0;
+    const hpBonus = (profile.support === 'mira' ? 3 + profile.supports.mira.level : 0) + fieldBonus;
+    const state = {
+      practice, snapshot, round: 0, index: 0, order: [], phase: 'battle', episode, difficulty, powered: false, pickup: mission.pickup?.item,
+      log: [practice ? drills[practice.drill].objective : mission.objective],
+      gates: mission.gates ? Object.fromEntries(Object.keys(mission.gates).map(id => [id, mission.shutters?.[id] ? 'open' : 'offline'])) : null,
+      suppliesUsed: 0, fieldKitUses: [], searched: [], relayIntegrity: (mission.defense ?? mission.departure)?.integrity,
+      departureStage: mission.departure ? 'controls' : null
+    };
+    if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
+    if (mission.stationLog) state.stationLog = { ...mission.stationLog, carrier: null };
+    const trainingTargets = [
+      { id: 'practice-north', name: 'North target', branch: 'Sword', hp: 32, attack: 0, speed: 0, dex: 0, x: 4, y: 3 },
+      { id: 'practice-south', name: 'South target', branch: 'Sword', hp: 32, attack: 0, speed: 0, dex: 0, x: 4, y: 5 }
+    ];
+    const deployed = practice ? ready.map(unit => ({ ...unit, x: 4, y: 4 })) : deploymentPositions(profile, mission, formation);
+    if (!practice) state.formation = deployed.map(unit => unit.id);
+    const opponents = !practice ? mission.enemies : practice.drill === 'counter' ? [trainingTargets[0]] : trainingTargets;
+    state.units = [
+      ...deployed
+        .map(unit => combatant(unit, snapshot.units[unit.id], 'ally', capacity(profile, unit.id), hpBonus)),
+      ...opponents.map(unit => combatant(unit, { branch: unit.branch }, 'enemy', 0))
+    ];
+    for (const unit of state.units) unit.episode = episode;
+    if (practice?.drill === 'supplies') {
+      state.units[0].hp -= 8;
+      applyStatus(state.units[0], 'burn', 2);
+    }
+    if (practice?.drill === 'status') {
+      applyStatus(state.units[1], 'burn', 2);
+      applyStatus(state.units[2], 'poison', 2);
+    }
+    nextRound(state);
+    return state;
+  }
+
+  function nextRound(state) {
+    if (state.departureStage === 'hold') {
+      state.departureHeld = state.round - state.departureStart;
+      if (checkFailure(state)) return;
+    }
+    const mission = battleMission(state);
+    if (state.lockdownDeadline !== undefined && state.round >= state.lockdownDeadline) {
+      state.phase = 'failure';
+      state.failureReason = mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
+      addLog(state, mission.location + ' seals before the ' + mission.cargoName + ' reaches extraction.');
+      return;
+    }
+    if (state.rescueDeadline !== undefined && state.round >= state.rescueDeadline) {
+      state.phase = 'failure';
+      state.failureReason = 'Lift shut down';
+      addLog(state, 'The backup supply runs out before both workers reach the lift.');
+      return;
+    }
+    const roundsHeld = mission.tracePanels ?
+      (state.traceStart === undefined ? 0 : Math.max(0, state.round - state.traceStart)) : state.round;
+    if (roundsHeld === mission.defense?.rounds) {
+      state.phase = 'victory';
+      addLog(state, missionFor(state.episode).victory + '.');
+      return;
+    }
+    state.round++;
+    closeLockdownShutters(state, mission);
+    deployReinforcements(state, mission);
+    state.index = 0;
+    for (const unit of live(state)) {
+      unit.counter = !unit.civilian;
+      unit.status.slow = unit.status.pendingSlow;
+      delete unit.status.pendingSlow;
+    }
+    state.order = live(state).sort(compareInitiative).map(unit => unit.id);
+    state.initiative = Object.fromEntries(live(state).map(unit => [unit.id, stats(unit).speed]));
+    beginTurn(state);
+  }
+
+  function closeLockdownShutters(state, mission) {
+    if (!mission.shutters || state.lockdownDeadline === undefined) return;
+    for (const [id, remaining] of Object.entries(mission.shutters)) {
+      if (state.gates[id] !== 'open' || state.lockdownDeadline - state.round > remaining) continue;
+      const { x, y, name } = mission.gates[id];
+      if (unitAt(state, x, y) || (state.stationLog.dropped && !state.stationLog.carrier &&
+          state.stationLog.x === x && state.stationLog.y === y)) continue;
+      state.gates[id] = 'sealed';
+      addLog(state, name + ' closes.');
+    }
+  }
+
+  function deployReinforcements(state, mission) {
+    const wave = mission.reinforcements?.[state.difficulty];
+    if (!wave || state.round < wave.round || (state.reinforcementsArrived ?? 0) >= wave.count) return;
+    const rules = difficulties[state.difficulty];
+    for (const x of [9, 8]) {
+      const index = state.reinforcementsArrived ?? 0;
+      if (index >= wave.count || unitAt(state, x, 6)) continue;
+      const branch = index === 0 ? 'Sword' : 'Gun';
+      const enemy = scaledEnemy({
+        id: 'yard-reinforcement-' + index, name: index === 0 ? 'Yard Runner' : 'Backup Gunner',
+        hp: 15, attack: 1, speed: 4, dex: 1, x, y: 6, branch
+      }, rules);
+      state.units.push({ ...combatant(enemy, { branch }, 'enemy', 0), episode: state.episode });
+      state.reinforcementsArrived = index + 1;
+      addLog(state, enemy.name + ' enters at the south service road.');
+    }
+    if ((state.reinforcementsArrived ?? 0) < wave.count) {
+      addLog(state, 'Reinforcements are waiting for an open entry tile.');
+    }
+  }
+
+  function beginTurn(state) {
+    while (state.phase === 'battle') {
+      if (state.index >= state.order.length) {
+        nextRound(state);
+        return;
+      }
+      const unit = active(state);
+      if (unit.hp <= 0 || unit.extracted) {
+        state.index++;
+        continue;
+      }
+      unit.guard = false;
+      unit.overwatch = false;
+      unit.activations = (unit.activations ?? 0) + 1;
+      state.turn = { moved: false, acted: false, reposition: false };
+      if (!unit.status.stun) return;
+      addLog(state, unit.name + ' loses this activation to Stun.');
+      unit.resistant = true;
+      finishTurn(state, true);
+    }
+  }
+
+  function finishTurn(state, skipped = false) {
+    if (state.phase !== 'battle') return;
+    const unit = active(state);
+    if (unit.hp > 0) {
+      for (const [effect, damage] of [['burn', 3], ['poison', Math.ceil(unit.maxHP * 0.15)]]) {
+        if (unit.status[effect]) {
+          unit.hp = Math.max(0, unit.hp - damage);
+          if (--unit.status[effect] === 0) delete unit.status[effect];
+          addLog(state, unit.name + ' takes ' + damage + ' ' + effect + ' damage.');
+        }
+      }
+      if (!skipped) unit.resistant = false;
+    }
+    if (unit.status.smoke?.expires <= unit.activations) delete unit.status.smoke;
+    if (unit.status.root > 1) unit.status.root--;
+    else delete unit.status.root;
+    for (const effect of ['stun', 'slow']) delete unit.status[effect];
+    const mission = missionFor(state.episode);
+    const ground = tile(unit.x, unit.y, state.episode);
+    const serviceExit = mission.serviceExit && ground === 'H' && state.gates[mission.serviceExit] === 'open';
+    if (unit.hp > 0 && state.stationLog?.carrier === unit.id && (ground === 'X' || serviceExit)) {
+      state.phase = 'victory';
+      addLog(state, unit.name + ' extracts with the ' + (missionFor(state.episode).cargoName ?? 'station log') + '.');
+      return;
+    }
+    const canBoard = state.departureStage ? (unit.civilian ? state.departureStage === 'hold' :
+      unit.side === 'ally' && state.departureStage === 'board') : unit.civilian;
+    if (canBoard && unit.hp > 0 && tile(unit.x, unit.y, state.episode) === 'X') {
+      unit.extracted = true;
+      addLog(state, unit.name + ' reaches extraction.');
+    }
+    if (checkFailure(state)) return;
+    state.index++;
+    if (!skipped) beginTurn(state);
+  }
+
+  function checkFailure(state) {
+    const mission = missionFor(state.episode);
+    if (state.stationLog?.carrier) {
+      const carrier = state.units.find(unit => unit.id === state.stationLog.carrier);
+      if (carrier.hp <= 0) {
+        state.stationLog = { x: carrier.x, y: carrier.y, carrier: null, dropped: true };
+        addLog(state, carrier.name + ' drops the ' + (mission.cargoName ?? 'station log') + '.');
+      }
+    }
+    const crew = state.units.filter(unit => unit.civilian);
+    if ((mission.rescueWindow || mission.escort?.requireAll) && crew.some(unit => unit.hp <= 0)) {
+      state.phase = 'failure';
+      state.failureReason = mission.aftermath ? 'An evacuee was lost' : 'A maintenance worker was lost';
+      addLog(state, 'Both civilians must reach extraction.');
+      return true;
+    }
+    if (state.departureStage) {
+      if (state.departureStage === 'hold' && crew.every(unit => unit.extracted || unit.hp <= 0)) {
+        if (!crew.some(unit => unit.extracted)) {
+          state.phase = 'failure';
+          state.failureReason = 'Crew lost';
+          return true;
+        }
+        if (state.departureHeld >= battleMission(state).departure.rounds) {
+          state.departureStage = 'board';
+          addLog(state, 'Platform secured. Get the squad aboard.');
+        }
+      }
+      if (state.departureStage === 'board' && !live(state).some(unit => unit.side === 'ally' && !unit.civilian) &&
+          state.units.some(unit => !unit.civilian && unit.extracted)) {
+        state.phase = 'victory';
+        addLog(state, missionFor(state.episode).victory + '.');
+        return true;
+      }
+    } else if (crew.length && crew.every(unit => unit.extracted || unit.hp <= 0)) {
+      state.phase = crew.some(unit => unit.extracted) ? 'victory' : 'failure';
+      if (state.phase === 'failure') state.failureReason = 'Crew lost';
+      return true;
+    }
+    if (state.practice && !live(state).some(unit => unit.side === 'enemy')) {
+      state.phase = 'victory';
+      return true;
+    }
+    if (!live(state).some(unit => unit.side === 'ally' && !unit.civilian)) {
+      state.phase = 'failure';
+      return true;
+    }
+    if (mission.commander && !state.commander.relays.length &&
+        !live(state).some(unit => unit.id === mission.commander.id)) {
+      state.phase = 'victory';
+      addLog(state, mission.victory + '.');
+      return true;
+    }
+    if (mission.sweep && state.searched.length === 2 && !live(state).some(unit => unit.side === 'enemy')) {
+      state.phase = 'victory';
+      addLog(state, mission.victory + '.');
+      return true;
+    }
+    return false;
+  }
+
+  function applyStatus(unit, effect, turns) {
+    if (effect === 'stun' && unit.resistant) return false;
+    const key = effect === 'slow' ? 'pendingSlow' : effect;
+    unit.status[key] = effect === 'burn' || effect === 'poison'
+      ? (unit.status[key] ?? 0) + turns : turns;
+    return true;
+  }
+
+  function reachable(state, unit, parents) {
+    const costs = new Map([[point(unit.x, unit.y), 0]]);
+    const queue = [[unit.x, unit.y]];
+    const destinations = [];
+    if (unit.status.root || unit.status.stun) return destinations;
+    const slipPast = unit.side === 'ally' && unit.branch === 'Daggers';
+    for (const [x, y] of queue) {
+      const cost = costs.get(point(x, y));
+      if (cost >= stats(unit).move) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        const key = point(nx, ny);
+        const occupant = unitAt(state, nx, ny);
+        if (blocked(nx, ny, state.episode, state) || costs.has(key) || (occupant && occupant.side !== unit.side && !slipPast)) continue;
+        costs.set(key, cost + 1);
+        parents?.set(key, { x, y });
+        queue.push([nx, ny]);
+        if (!occupant) destinations.push({ x: nx, y: ny });
+      }
+    }
+    return destinations;
+  }
+
+  function dispatchEntry(state, unit, path) {
+    const lockdown = missionFor(state.episode).lockdown;
+    if (!lockdown || state.lockdownDeadline !== undefined || unit.side !== 'ally' || unit.civilian ||
+        !path.some(({ x, y }) => ['O', 'D'].includes(tile(x, y, state.episode)))) return;
+    const rounds = lockdown[battleDifficulty(state)];
+    state.lockdownDeadline = state.round + rounds;
+    addLog(state, 'Dispatch entry detected. Extract by the end of round ' + state.lockdownDeadline + '.');
+  }
+
+  function movementPath(state, x, y) {
+    const unit = active(state);
+    if (state.phase !== 'battle' || state.turn.moved || (state.turn.acted && !state.turn.reposition)) return null;
+    const parents = new Map();
+    if (!reachable(state, unit, parents).some(p => p.x === x && p.y === y)) return null;
+    const path = [{ x, y }];
+    let previous = parents.get(point(x, y));
+    while (previous) {
+      path.push(previous);
+      previous = parents.get(point(previous.x, previous.y));
+    }
+    return path.reverse();
+  }
+
+  function move(state, x, y, rng = Math.random) {
+    const unit = active(state);
+    const path = movementPath(state, x, y);
+    if (!path) return false;
+    dispatchEntry(state, unit, path);
+    state.onMove?.(unit, path);
+    Object.assign(unit, { x, y });
+    state.turn.moved = true;
+    if (tile(x, y, state.episode) === '~') applyStatus(unit, 'burn', 2);
+    if (unit.side === 'enemy') {
+      for (const watcher of live(state)) {
+        if (unit.hp <= 0) break;
+        if (!watcher.overwatch || watcher.status.stun || !inRange(watcher, unit, stats(watcher).range, state)) continue;
+        watcher.overwatch = false;
+        addLog(state, watcher.name + ' fires from Overwatch.');
+        strike(state, watcher, unit, null, rng, false);
+      }
+    }
+    return true;
+  }
+
+  function inRange(a, b, [min, max], state) {
+    const d = distance(a, b);
+    if (d < min || d > max) return false;
+    // Trace a center-to-center ray. Walls block line of sight.
+    for (let step = 1; step < d * 2; step++) {
+      const fraction = step / (d * 2);
+      if (blocked(Math.round(a.x + (b.x - a.x) * fraction),
+        Math.round(a.y + (b.y - a.y) * fraction), state?.episode ?? a.episode ?? b.episode, state, true)) return false;
+    }
+    return true;
+  }
+
+  function yardTerrain(x, y, episode) {
+    const mission = missionFor(episode);
+    if (!mission?.coverFacings) return null;
+    const symbol = tile(x, y, episode);
+    return {
+      high: (mission.highGroundTiles ?? 'KAa').includes(symbol),
+      stairs: symbol === 'U',
+      cover: mission.coverFacings[point(x, y)]
+    };
+  }
+
+  function terrainModifiers(attacker, defender, state) {
+    const episode = state?.episode ?? attacker.episode ?? defender.episode;
+    const from = yardTerrain(attacker.x, attacker.y, episode);
+    const to = yardTerrain(defender.x, defender.y, episode);
+    const dx = attacker.x - defender.x;
+    const dy = attacker.y - defender.y;
+    const covered = to?.cover === 'east' ? dx > 0 && dx >= Math.abs(dy) :
+      to?.cover === 'north' && dy < 0 && -dy >= Math.abs(dx);
+    return {
+      highHit: from?.high && !to?.high && distance(attacker, defender) > 1 ? 10 : 0,
+      coverAvo: covered ? 12 : 0,
+      flanked: Boolean(to?.cover && !covered)
+    };
+  }
+
+  function commanderTarget(state, unit) {
+    return state?.commander && unit.id === missionFor(state.episode).commander.id;
+  }
+
+  function forecast(a, b, skill, state) {
+    const offense = stats(a), defense = stats(b);
+    const isCommander = commanderTarget(state, b);
+    const shielded = Boolean(isCommander && state.commander.relays.length);
+    const recovering = Boolean(isCommander && state.commander.recovering);
+    const damage = shielded ? 0 : Math.max(1, offense.attack + (skill?.power ?? 0) - defense.defense) + (recovering ? 4 : 0);
+    const terrain = terrainModifiers(a, b, state);
+    const hit = shielded ? 0 : clamp(offense.hit - defense.avo + terrain.highHit - terrain.coverAvo);
+    const postHit = { ...b, status: { ...b.status } };
+    if (skill?.effect) applyStatus(postHit, ...skill.effect);
+    const pushed = skill?.push && pushTile(state, a, b);
+    if (pushed) Object.assign(postHit, pushed);
+    let counterReason = '';
+    if (shielded) counterReason = 'Disable both shield relays first.';
+    else if (recovering) counterReason = 'The commander is recovering.';
+    else if (!hit) counterReason = 'The opening attack cannot hit.';
+    else if (damage >= b.hp) counterReason = 'A hit defeats the defender.';
+    else if (skill?.safe) counterReason = 'This Skill avoids counters.';
+    else if (!b.counter) counterReason = 'Defender already spent their counter.';
+    else if (postHit.status.stun) counterReason = 'Stun prevents retaliation.';
+    else if (!inRange(postHit, a, defense.range, state)) counterReason = 'Attacker is outside the defender’s reach.';
+    const counter = !counterReason;
+    const counterTerrain = counter ? terrainModifiers(postHit, a, state) : null;
+    return {
+      shielded, recovering, damage, hit, critDamage: Math.ceil(damage * 1.5), crit: clamp(offense.crit),
+      counter, counterReason, terrain, counterTerrain,
+      counterHit: counter ? clamp(stats(postHit).hit - offense.avo + counterTerrain.highHit - counterTerrain.coverAvo) : 0,
+      counterDamage: counter ? Math.max(1, defense.attack - offense.defense) : 0,
+      counterCrit: counter ? clamp(defense.crit) : 0
+    };
+  }
+
+  function pushTile(state, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const x = b.x + (horizontal ? Math.sign(dx) : 0);
+    const y = b.y + (horizontal ? 0 : Math.sign(dy));
+    return state && !blocked(x, y, state.episode, state) && !unitAt(state, x, y) ? { x, y } : null;
+  }
+
+  function strike(state, a, b, skill, rng, retaliation = false) {
+    const { damage, hit, crit, critDamage } = forecast(a, b, skill, state);
+    if (rng() * 100 >= hit) {
+      state.onStrike?.(a, b, skill, 0, retaliation);
+      addLog(state, a.name + (retaliation ? ' counters and misses ' : ' misses ') + b.name + '.');
+      return false;
+    }
+    const critical = rng() * 100 < crit;
+    const amount = critical ? critDamage : damage;
+    b.hp = Math.max(0, b.hp - amount);
+    const effect = b.hp > 0 && skill?.effect &&
+      !(skill.effect[0] === 'stun' && b.resistant) ? skill.effect[0] : '';
+    state.onStrike?.(a, b, skill, amount, retaliation, effect, b.guard);
+    addLog(state, a.name + (retaliation ? ' counters ' : ' hits ') + b.name + ' for ' +
+      amount + (critical ? ' (critical).' : '.'));
+    return true;
+  }
+
+  function ready(unit, name) {
+    return Math.max(0, (unit.cooldowns[name] ?? 0) - (unit.activations ?? 0));
+  }
+
+  function attackBlock(state, target, name = '') {
+    const a = active(state);
+    const skill = skills[name];
+    if (state.phase !== 'battle' || state.turn.acted || !a || a.civilian) return 'Action unavailable this activation.';
+    if (!target || target.extracted || target.hp <= 0 ||
+        (target.side === a.side) !== isAid(skill)) return 'Choose a valid unit.';
+    if (commanderTarget(state, target) && state.commander.relays.length) {
+      return 'Shield active. Disable both relays to attack the commander.';
+    }
+    if (name && (!skill || (!a.skills?.includes(name) && a.aiSkill !== name))) return 'Skill is not equipped.';
+    if (name && ready(a, name)) return 'Skill is on cooldown.';
+    const range = skill?.range ?? stats(a).range;
+    const distanceToTarget = distance(a, target);
+    if (distanceToTarget < range[0] || distanceToTarget > range[1]) {
+      return 'Target is ' + distanceToTarget + ' tiles away. This action reaches ' + range.join('–') + ' tiles.';
+    }
+    return inRange(a, target, range, state) ? '' : 'A wall or closed gate blocks the line of sight to ' + target.name + '.';
+  }
+
+  function attack(state, target, name = '', rng = Math.random) {
+    const a = active(state);
+    const skill = skills[name];
+    if (attackBlock(state, target, name)) return false;
+    state.turn.acted = true;
+    if (skill) a.cooldowns[name] = a.activations + skill.cd + 1;
+    if (isAid(skill)) {
+      if (skill.clear) {
+        delete target.status.burn;
+        delete target.status.poison;
+        addLog(state, a.name + ' clears Burn and Poison from ' + target.name + '.');
+      }
+      if (skill.heal) {
+        const restored = Math.min(skill.heal, target.maxHP - target.hp);
+        target.hp += restored;
+        addLog(state, a.name + ' restores ' + restored + ' HP to ' + target.name + '.');
+      }
+      if (skill.smoke) {
+        target.status.smoke = { expires: (target.activations ?? 0) + 1 };
+        addLog(state, a.name + ' conceals ' + target.name + '.');
+      }
+      return true;
+    }
+    if (strike(state, a, target, skill, rng)) {
+      if (target.hp > 0 && skill?.effect && applyStatus(target, ...skill.effect)) {
+        addLog(state, target.name + ' gains ' + skill.effect[0] + '.');
+      }
+      if (target.hp > 0 && skill?.push) {
+        const landing = pushTile(state, a, target);
+        if (landing) {
+          Object.assign(target, landing);
+          dispatchEntry(state, target, [landing]);
+          if (tile(landing.x, landing.y, state.episode) === '~') applyStatus(target, 'burn', 2);
+        }
+      }
+      if (skill?.reposition) {
+        state.turn.reposition = true;
+        state.turn.moved = false;
+      }
+      if (target.hp > 0 && !(commanderTarget(state, target) && state.commander.recovering) && !skill?.safe && target.counter && !target.status.stun &&
+          inRange(target, a, stats(target).range, state)) {
+        target.counter = false;
+        strike(state, target, a, null, rng, true);
+      }
+    }
+    if (!checkFailure(state) && a.hp <= 0) finishTurn(state);
+    return true;
+  }
+
+  function consumeSupply(state, unit, index, detail) {
+    const name = unit.items.splice(index, 1)[0];
+    state.suppliesUsed++;
+    if (detail) state.fieldKitUses.push({ name, detail });
+    state.turn.acted = true;
+  }
+
+  function defendedRelay(state) {
+    const mission = missionFor(state.episode);
+    if (mission.tracePanels && state.traceStart === undefined) return null;
+    return state.departureStage === 'hold' ? mission.departure : mission.defense;
+  }
+
+  function relayPatchAvailable(state, x, y, index) {
+    const unit = active(state), relay = defendedRelay(state);
+    return Boolean(relay && state.phase === 'battle' && !state.turn.acted && unit.side === 'ally' &&
+      unit.items[index] === 'Relay Patch' && x === relay.x && y === relay.y &&
+      distance(unit, relay) <= 1 && state.relayIntegrity < relay.integrity &&
+      unitAt(state, x, y)?.side !== 'enemy');
+  }
+
+  function useRelayPatch(state, x, y, index) {
+    if (!relayPatchAvailable(state, x, y, index)) return false;
+    state.relayIntegrity++;
+    consumeSupply(state, active(state), index, 'Restored 1 relay integrity');
+    addLog(state, 'Relay Patch restores 1 integrity.');
+    return true;
+  }
+
+  function itemTargetAvailable(state, target, index, handoff = false) {
+    const unit = active(state);
+    const item = items[unit.items[index]];
+    if (state.phase !== 'battle' || state.turn.acted || unit.civilian || !item || !target ||
+        target.extracted || target.hp <= 0 || target.side !== unit.side) return false;
+    if (handoff) return !target.civilian && adjacent(unit, target) && target.items.length < target.cap;
+    return !item.relay && distance(unit, target) <= 1 &&
+      (!item.crewOnly || (target.civilian && target.hp < target.maxHP));
+  }
+
+  function itemAction(state, target, index, handoff = false) {
+    if (!itemTargetAvailable(state, target, index, handoff)) return false;
+    const unit = active(state);
+    const item = items[unit.items[index]];
+    const name = unit.items[index];
+    if (handoff) {
+      target.items.push(unit.items.splice(index, 1)[0]);
+      state.turn.acted = true;
+    } else {
+      const healing = item.heal ? Math.min(target.maxHP - target.hp, item.heal) : 0;
+      let detail = '';
+      target.hp += healing;
+      if (item.clear) delete target.status[item.clear];
+      if (item.crewOnly) detail = target.name + ' recovered ' + healing + ' HP';
+      if (item.smoke) {
+        target.status.smoke = { expires: (target.activations ?? 0) + 1 };
+        detail = target.name + ' gained +25 AVO';
+      }
+      consumeSupply(state, unit, index, detail);
+    }
+    addLog(state, unit.name + (handoff ? ' hands off ' : ' uses ') + name + ' → ' + target.name + '.');
+    return true;
+  }
+
+  function interaction(state, x, y) {
+    const unit = active(state);
+    if (state.phase !== 'battle' || state.turn.acted || unit.side !== 'ally' || unit.civilian) return {};
+    const distanceToTile = distance(unit, { x, y });
+    const symbol = tile(x, y, state.episode);
+    const shieldRelay = missionFor(state.episode).commander?.relays[symbol];
+    if (shieldRelay) {
+      if (distanceToTile > 1) return { message: 'Move adjacent to the shield relay.' };
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the relay tile first.' };
+      return state.commander.relays.includes(symbol) ? { kind: 'disable-shield', message: 'Disable ' + shieldRelay + ' relay.' } :
+        { message: 'This shield relay is offline.' };
+    }
+    if (symbol === 'R') {
+      if (!defendedRelay(state)) return { message: 'The signal is inactive in this phase.' };
+      if (!unit.technician) return { message: 'Protect the relay until evacuation is complete.' };
+      if (distanceToTile > 1) return { message: 'Move adjacent to repair the relay.' };
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off this tile first.' };
+      if (state.relayIntegrity === defendedRelay(state).integrity) return { message: 'Relay is at full integrity.' };
+      return { kind: 'repair', message: 'Restore up to two relay integrity.' };
+    }
+    if (symbol === 'L') {
+      if (!state.powered) return { message: 'The lift needs power from the south junction.' };
+      return distanceToTile === 0 ? { kind: 'finish', message: 'Extract aboard the freight lift.' }
+        : { message: 'Move a squad member onto the lift tile to extract.' };
+    }
+    if (distanceToTile > 1) return { message: 'Move adjacent to interact.' };
+    const tracePanels = missionFor(state.episode).tracePanels;
+    if (tracePanels?.[symbol]) {
+      if (state.traceStart !== undefined) return { message: 'The trace is already running.' };
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the panel first.' };
+      return { kind: 'start-trace', message: 'Start the trace from the ' + tracePanels[symbol] + '.' };
+    }
+    if (symbol === 'Q') {
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
+      return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
+        { kind: 'sweep-bay', message: missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
+    }
+    const stationLog = state.stationLog;
+    if (stationLog && !stationLog.carrier && stationLog.x === x && stationLog.y === y) {
+      return unitAt(state, x, y)?.side === 'enemy' ?
+        { message: 'Clear the enemy off the objective first.' } :
+        { kind: 'station-log', message: 'Take the ' + (missionFor(state.episode).cargoName ?? 'station log') + '. It uses no supply slots.' };
+    }
+    if (['P', 'V', 'S'].includes(symbol) && unitAt(state, x, y)?.side === 'enemy') {
+      return { message: 'Clear the enemy off this tile first.' };
+    }
+    if (symbol === 'F') {
+      if (state.departureStage !== 'controls') return { message: 'The boarding lane is open.' };
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the controls first.' };
+      const spaces = missionFor(state.episode).departure.crew;
+      if (spaces.some(p => unitAt(state, p.x, p.y))) return { message: 'Clear the two crew entry tiles below the console.' };
+      return { kind: 'departure', message: 'Open the platform and call in the crew.', crewSpaces: spaces };
+    }
+    const caller = missionFor(state.episode).escort?.caller;
+    if (caller && symbol === 'a') {
+      if (state.gates.A === 'open') return { message: 'The service exit is open.' };
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the console first.' };
+      if (unitAt(state, caller.x, caller.y)) return { message: 'Clear the tile east of the console for the caller.' };
+      return { kind: 'caller-release', message: 'Restore exit controls and release the caller.', crewSpaces: [caller] };
+    }
+    if (state.gates) {
+      const gate = symbol.toUpperCase();
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off this tile first.' };
+      if (symbol === 'J') return Object.values(state.gates).includes('offline') ?
+        { message: 'Bring both breakers online first.' } : { kind: 'finish', message: 'Restore the junction.' };
+      if (missionFor(state.episode).shutters?.[gate]) {
+        return { message: state.gates[gate] === 'open' ? 'The lockdown shutter is raised.' : 'A lockdown shutter has sealed this passage.' };
+      }
+      if (Object.hasOwn(state.gates, gate)) {
+        if (symbol !== gate) return state.gates[gate] === 'offline' ?
+          { kind: 'breaker', gate, message: state.episode === 'freightyard' ? 'Raise the cargo gate.' : state.episode === 'northannex' ? 'Open the southeast service exit.' :
+            'Activate the ' + missionFor(state.episode).gates[gate].name.toLowerCase() + ' breaker.' } :
+          { message: 'This breaker is online.' };
+        if (state.gates[gate] === 'damaged') return unit.technician ?
+          { kind: 'gate-repair', gate, message: 'Repair and reopen this gate.' } :
+          { message: 'Vey can repair this damaged gate.' };
+        return { message: state.gates[gate] === 'offline' ? 'Activate the matching breaker first.' : 'Gate is open.' };
+      }
+    }
+    if (symbol === 'S') {
+      if (state.searched.includes(point(x, y))) return { message: 'This site has already been checked.' };
+      const escort = missionFor(state.episode).escort;
+      if (missionFor(state.episode).rescueWindow && !state.powered) {
+        return { message: 'Restore lift power before opening the shelter.' };
+      }
+      const found = x === escort.site.x && y === escort.site.y;
+      const spaces = [[x,y], [x,y+1], [x-1,y], [x+1,y], [x,y-1]]
+        .filter(([cx, cy]) => !blocked(cx, cy, state.episode, state) && !unitAt(state, cx, cy));
+      if (found && spaces.length < escort.count) return { message: 'Clear more tiles around the workshop first.' };
+      return { kind: 'search', message: 'Search this site.', crewSpaces: found ? spaces.slice(0, escort.count).map(([cx, cy]) => ({ x: cx, y: cy })) : [] };
+    }
+    if (symbol === 'V') return { kind: 'finish', message: 'Free the maintenance crew.' };
+    if (symbol === 'P') return state.powered ? { message: 'The junction is already online.' }
+      : { kind: 'power', message: missionFor(state.episode).rescueWindow ? 'Power the rescue lift and start the countdown.' : 'Restore power to the freight lift.' };
+    const pickup = missionFor(state.episode).pickup;
+    if (x === pickup?.x && y === pickup.y && state.pickup) return { kind: 'pickup' };
+    return { message: 'No available interaction here.' };
+  }
+
+  function spawnCrew(state, spaces) {
+    for (const [index, position] of spaces.entries()) {
+      const data = { id: 'crew-' + index, name: 'Crew ' + (index + 1), ...position, hp: 15 + difficulties[battleDifficulty(state)].crewHP,
+        civilian: true, episode: state.episode };
+      state.units.push({ ...combatant(data, { branch: 'Unarmed' }, 'ally', 0), counter: false });
+    }
+  }
+
+  function interact(state, x, y, swap) {
+    const unit = active(state);
+    const { kind, crewSpaces, gate } = interaction(state, x, y);
+    if (!kind) return false;
+    if (kind === 'disable-shield') {
+      const symbol = tile(x, y, state.episode);
+      state.commander.relays = state.commander.relays.filter(relay => relay !== symbol);
+      state.turn.acted = true;
+      const name = missionFor(state.episode).commander.relays[symbol];
+      addLog(state, name + ' shield relay offline.');
+      if (!state.commander.relays.length) addLog(state, 'Commander shield collapsed. Watch for marked tiles.');
+      return true;
+    }
+    if (kind === 'start-trace') {
+      state.traceStart = state.round;
+      state.tracePanel = tile(x, y, state.episode);
+      state.turn.acted = true;
+      addLog(state, unit.name + ' starts the trace. The first full hold round begins next round.');
+      return true;
+    }
+    if (kind === 'sweep-bay') {
+      state.searched.push(point(x, y));
+      state.turn.acted = true;
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      checkFailure(state);
+      return true;
+    }
+    if (kind === 'station-log') {
+      state.stationLog.carrier = unit.id;
+      state.turn.acted = true;
+      const mission = missionFor(state.episode);
+      addLog(state, unit.name + ' takes the ' + (mission.cargoName ?? 'station log') + '.');
+      if (mission.logLockdown && state.lockdownDeadline === undefined) {
+        state.lockdownDeadline = state.round + mission.logLockdown[battleDifficulty(state)];
+        addLog(state, 'Lockdown started. Extract by the end of round ' + state.lockdownDeadline + '.');
+      }
+      return true;
+    }
+    if (kind === 'departure') {
+      state.departureStage = 'hold';
+      state.departureStart = state.round;
+      state.departureHeld = 0;
+      state.turn.acted = true;
+      spawnCrew(state, crewSpaces);
+      addLog(state, 'Boarding lane open. Hold the signal for ' + battleMission(state).departure.rounds + ' full rounds and escort the crew aboard.');
+      return true;
+    }
+    if (kind === 'caller-release') {
+      state.gates.A = 'open';
+      state.turn.acted = true;
+      spawnCrew(state, crewSpaces);
+      addLog(state, 'Service exit open. Len can move starting next round.');
+      return true;
+    }
+    if (kind === 'breaker' || kind === 'gate-repair') {
+      state.gates[gate] = 'open';
+      state.turn.acted = true;
+      addLog(state, missionFor(state.episode).gates[gate].name + ' gate ' +
+        (kind === 'breaker' ? 'opens.' : 'reopens after repairs.'));
+      return true;
+    }
+    if (kind === 'search') {
+      state.turn.acted = true;
+      state.searched.push(point(x, y));
+      spawnCrew(state, crewSpaces);
+      addLog(state, crewSpaces.length ? 'Crew located. They can move starting next round.' : 'Search complete. This site is empty.');
+      return true;
+    }
+    if (kind === 'finish') {
+      state.turn.acted = true;
+      state.phase = 'victory';
+      addLog(state, missionFor(state.episode).victory + '.');
+      return true;
+    }
+    if (kind === 'repair') {
+      const restored = Math.min(2, defendedRelay(state).integrity - state.relayIntegrity);
+      state.relayIntegrity += restored;
+      state.turn.acted = true;
+      addLog(state, unit.name + ' restores ' + restored + ' relay integrity.');
+      return true;
+    }
+    if (kind === 'power') {
+      const window = battleMission(state).rescueWindow;
+      state.powered = true;
+      state.turn.acted = true;
+      addLog(state, unit.name + ' restores lift power.');
+      if (window) {
+        state.rescueDeadline = state.round + window[battleDifficulty(state)];
+        addLog(state, 'Get both workers onto the lift by the end of round ' + state.rescueDeadline + '.');
+      }
+      return true;
+    }
+    if (unit.items.length >= unit.cap) {
+      if (!Number.isInteger(swap) || !unit.items[swap]) return false;
+      [unit.items[swap], state.pickup] = [state.pickup, unit.items[swap]];
+    } else {
+      unit.items.push(state.pickup);
+      state.pickup = null;
+    }
+    state.turn.acted = true;
+    addLog(state, unit.name + ' collects supplies.');
+    return true;
+  }
+
+  function assistDestinations(state, target) {
+    const unit = active(state);
+    if (state.phase !== 'battle' || !unit.technician || state.turn.acted || !target ||
+        target.side !== 'ally' || target.extracted || target.hp <= 0 || target.hp >= target.maxHP ||
+        !adjacent(unit, target)) return [];
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: target.x + dx, y: target.y + dy }))
+      .filter(({ x, y }) => !blocked(x, y, state.episode, state) && !unitAt(state, x, y));
+  }
+
+  function assist(state, target, x, y) {
+    if (!assistDestinations(state, target).some(tile => tile.x === x && tile.y === y)) return false;
+    state.onMove?.(target, [{ x: target.x, y: target.y }, { x, y }]);
+    Object.assign(target, { x, y });
+    dispatchEntry(state, target, [{ x, y }]);
+    if (tile(x, y, state.episode) === '~') applyStatus(target, 'burn', 2);
+    state.turn.acted = true;
+    addLog(state, active(state).name + ' helps ' + target.name + ' reposition.');
+    return true;
+  }
+
+  const guardBonus = unit => unit.side === 'ally' && unit.branch === 'Sword' ? 5 : 3;
+
+  function overwatch(state) {
+    const unit = active(state);
+    if (state.phase !== 'battle' || state.turn.acted || unit.side !== 'ally' || unit.branch !== 'Gun') return false;
+    unit.overwatch = true;
+    state.turn.acted = true;
+    addLog(state, unit.name + ' sets Overwatch.');
+    return true;
+  }
+
+  function guard(state) {
+    if (state.phase !== 'battle' || state.turn.acted) return false;
+    const unit = active(state);
+    unit.guard = true;
+    if (!unit.civilian && unit.side === 'ally' && state.snapshot.support === 'mira' && state.snapshot.supports.mira.level >= 3) {
+      unit.hp = Math.min(unit.maxHP, unit.hp + 2);
+    }
+    state.turn.acted = true;
+    addLog(state, unit.name + ' guards (+' + guardBonus(unit) + ' Defense until next activation).');
+    return true;
+  }
+
+  function enemyThreats(state, destination) {
+    const actor = active(state);
+    const projected = destination ? {
+      ...state, units: state.units.map(unit => unit === actor ? { ...unit, ...destination } : unit)
+    } : state;
+    const threats = new Map();
+    if (state.practice) return threats;
+
+    for (const enemy of live(projected).filter(unit => unit.side === 'enemy' && !unit.status.stun && !commanderTarget(state, unit))) {
+      const turnIndex = state.order.indexOf(enemy.id);
+      const upcoming = turnIndex > state.index;
+      const next = enemy === actor ? enemy : { ...enemy, activations: (enemy.activations ?? 0) + 1,
+        status: upcoming ? enemy.status : { ...enemy.status, slow: enemy.status.pendingSlow } };
+      const positions = [next, ...reachable(projected, next)];
+      const ranges = enemyAttackNames(next).map(name => skills[name]?.range ?? stats(next).range);
+      missionFor(state.episode).map.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          if (blocked(x, y, state.episode, state)) continue;
+          const target = { x, y };
+          if (!positions.some(position => ranges.some(range => inRange(position, target, range, projected)))) continue;
+          const key = point(x, y);
+          if (!threats.has(key)) threats.set(key, []);
+          threats.get(key).push(enemy);
+        }
+      });
+    }
+    return threats;
+  }
+
+  function enemyAttackNames(unit) {
+    return unit.aiSkill && !ready(unit, unit.aiSkill) ? [unit.aiSkill, ''] : [''];
+  }
+
+  function commanderTurn(state, unit, allies) {
+    const phase = state.commander;
+    if (!phase.relays.length) {
+      if (phase.marked.length) {
+        const damage = missionFor(state.episode).commander.pulse[battleDifficulty(state)];
+        for (const target of allies) {
+          if (!phase.marked.includes(point(target.x, target.y))) continue;
+          const amount = target.guard ? Math.ceil(damage / 2) : damage;
+          target.hp = Math.max(0, target.hp - amount);
+          state.onStrike?.(unit, target, null, amount, false, '', target.guard);
+          addLog(state, 'Command pulse hits ' + target.name + ' for ' + amount + '.');
+        }
+        phase.marked = [];
+        phase.recovering = true;
+        addLog(state, 'The commander is recovering. Attacks deal +4 base damage.');
+      } else {
+        const target = [...allies].sort((a, b) => distance(a, unit) - distance(b, unit))[0];
+        phase.marked = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+          .map(([dx, dy]) => [target.x + dx, target.y + dy])
+          .filter(([x, y]) => !blocked(x, y, state.episode, state))
+          .map(([x, y]) => point(x, y));
+        phase.recovering = false;
+        addLog(state, 'Command pulse marked. Leave the highlighted tiles before the commander next acts.');
+      }
+    }
+    finishTurn(state);
+  }
+
+  function enemyTurn(state, rng = Math.random) {
+    const unit = active(state);
+    if (state.phase !== 'battle' || unit.side !== 'enemy') return;
+    const allies = live(state).filter(other => other.side === 'ally');
+    if (!allies.length) return finishTurn(state);
+    if (commanderTarget(state, unit)) return commanderTurn(state, unit, allies);
+    const actions = enemyAttackNames(unit);
+    const options = [{ x: unit.x, y: unit.y }, ...reachable(state, unit)];
+    if (state.practice) return finishTurn(state);
+    const relay = defendedRelay(state);
+    if (relay) {
+      const strikePosition = options.find(position => distance(position, relay) <= 1);
+      if (strikePosition) {
+        move(state, strikePosition.x, strikePosition.y, rng);
+        if (unit.hp <= 0) return finishTurn(state);
+        state.turn.acted = true;
+        state.relayIntegrity--;
+        addLog(state, unit.name + ' damages the relay. Integrity: ' + state.relayIntegrity + '.');
+        if (state.relayIntegrity === 0) {
+          state.phase = 'failure';
+          state.failureReason = 'Relay destroyed';
+        } else finishTurn(state);
+        return;
+      }
+    }
+    if (unit.sabotage) {
+      for (const [id, gate] of Object.entries(missionFor(state.episode).gates)) {
+        if (state.gates[id] !== 'open' || unitAt(state, gate.x, gate.y)) continue;
+        const position = options.find(option => adjacent(option, gate));
+        if (!position) continue;
+        move(state, position.x, position.y, rng);
+        if (unit.hp <= 0) return finishTurn(state);
+        state.gates[id] = 'damaged';
+        state.turn.acted = true;
+        addLog(state, unit.name + ' disables the ' + gate.name.toLowerCase() + ' gate.');
+        finishTurn(state);
+        return;
+      }
+    }
+    const tactical = ['veteran', 'commander'].includes(battleDifficulty(state));
+    const choices = options.flatMap(position => allies.flatMap(target => actions.map(name => {
+      const source = { ...unit, ...position };
+      const skill = skills[name];
+      const valid = inRange(source, target, skill?.range ?? stats(unit).range, state);
+      const shot = forecast(source, target, skill, state);
+      const hitChance = shot.hit / 100;
+      const retaliationRisk = shot.counter ? shot.counterDamage * shot.counterHit / 100 * hitChance : 0;
+      const finishingBonus = shot.damage >= target.hp ? 5 * hitChance : 0;
+      const trade = tactical ? finishingBonus - retaliationRisk : shot.counter ? -4 : 0;
+      const score = valid ? 40 + shot.damage * hitChance + trade + (skill ? 2 : 0) :
+        relay ? -distance(source, relay) : -Math.abs(distance(source, target) - stats(unit).range[0]);
+      return { position, target, name, valid, score: score - (tile(position.x, position.y, state.episode) === '~' ? 5 : 0) };
+    })));
+    choices.sort((a, b) => b.score - a.score);
+    const { position, target, name, valid } = choices[0];
+    move(state, position.x, position.y, rng);
+    if (unit.hp <= 0) return finishTurn(state);
+    if (valid) attack(state, target, name, rng);
+    else guard(state);
+    if (state.phase === 'battle' && active(state) === unit) finishTurn(state);
+  }
+
+  function missionSummary(state) {
+    const squad = state.units.filter(unit => unit.side === 'ally' && !unit.civilian);
+    return {
+      rounds: state.round, standing: squad.filter(unit => unit.hp > 0).length,
+      deployed: squad.length, suppliesUsed: state.suppliesUsed,
+      relayIntegrity: state.relayIntegrity,
+      squadBoarded: squad.filter(unit => unit.extracted).length,
+      crewExtracted: state.units.filter(unit => unit.civilian && unit.extracted).length
+    };
+  }
+
+  function betterRecord(candidate, previous) {
+    if (!previous) return true;
+    if (candidate.crewExtracted !== (previous.crewExtracted ?? 0)) return candidate.crewExtracted > (previous.crewExtracted ?? 0);
+    if (candidate.relayIntegrity !== previous.relayIntegrity) {
+      return candidate.relayIntegrity > previous.relayIntegrity;
+    }
+    if (candidate.standing !== previous.standing) return candidate.standing > previous.standing;
+    if (candidate.rounds !== previous.rounds) return candidate.rounds < previous.rounds;
+    return candidate.suppliesUsed < previous.suppliesUsed;
+  }
+
+  const archiveLimit = 5;
+
+  function archiveRun(profile, state, details = {}) {
+    const history = profile.runHistory ??= {};
+    const previous = history[state.episode] ?? [];
+    history[state.episode] = [{
+      won: state.phase === 'victory',
+      difficulty: battleDifficulty(state),
+      summary: missionSummary(state),
+      squad: state.units.filter(unit => unit.side === 'ally' && !unit.civilian)
+        .map(({ id, branch }) => ({ id, branch })),
+      firstClear: false,
+      bonus: false,
+      cosmetic: '',
+      credits: 0,
+      styleTokens: 0,
+      contracts: [],
+      ...details
+    }, ...previous].slice(0, archiveLimit);
+    return profile;
+  }
+
+  function archiveFailure(state) {
+    if (state.practice || state.phase !== 'failure' || state.settled) return null;
+    state.settled = true;
+    return archiveRun(copy(state.snapshot), state);
+  }
+
+  const operationFirstClear = { credits: 20, supplies: ['Medkit'] };
+
+  function grantRecruitProgress(profile, state, levels) {
+    for (const unit of state.units.filter(unit => unit.side === 'ally' && !unit.civilian)) {
+      const recruit = profile.units[unit.id];
+      recruit.items = [...unit.items];
+      recruit.level += levels;
+      recruit.progress[unit.branch] = (recruit.progress[unit.branch] ?? 0) + 1;
+      if (state.episode === 'rescue' && unit.id === 'rook' && !recruit.unlocked.includes('Rescue Bond')) {
+        recruit.unlocked.push('Rescue Bond');
+      }
+    }
+  }
+
+  function clearedDifficulties(profile, id) {
+    if (profile.difficultyClears?.[id]) return profile.difficultyClears[id];
+    if (operations[id]) return profile.records?.[id] ? [operations[id].difficulty] : [];
+    return episodeClears(profile, id) || profile.records?.[id] ? ['agent'] : [];
+  }
+
+  function settle(state) {
+    if (state.practice || state.phase !== 'victory' || state.settled) return null;
+    state.settled = true;
+    const profile = copy(state.snapshot);
+    profile.difficultyClears = {
+      ...profile.difficultyClears,
+      [state.episode]: [...new Set([...clearedDifficulties(profile, state.episode), battleDifficulty(state)])]
+    };
+    if (state.episode === relayChallenge.id) {
+      const summary = missionSummary(state);
+      const firstClear = !profile.records?.[relayChallenge.id];
+      profile.records ??= {};
+      if (betterRecord(summary, profile.records[relayChallenge.id])) {
+        profile.records[relayChallenge.id] = summary;
+        state.newRecord = true;
+      }
+      if (summary.relayIntegrity === relayChallenge.defense.integrity &&
+          !profile.cosmeticsOwned.includes('relaycrest')) {
+        profile.cosmeticsOwned.push('relaycrest');
+        state.challengeReward = true;
+      }
+      return archiveRun(profile, state, {
+        firstClear,
+        bonus: summary.relayIntegrity === relayChallenge.defense.integrity,
+        cosmetic: state.challengeReward ? 'relaycrest' : ''
+      });
+    }
+    const campCredits = 8 * campLevel(profile, 'command');
+    if (campCredits) state.campCredits = campCredits;
+    if (profile.camp?.job?.remaining === 1) {
+      profile.camp.job.remaining = 0;
+      state.campJobReady = true;
+    }
+    if (profile.expedition?.remaining > 0) {
+      profile.expedition.remaining--;
+      state.expeditionRemaining = profile.expedition.remaining;
+    }
+    const operation = operations[state.episode];
+    if (operation) {
+      const summary = missionSummary(state);
+      profile.records ??= {};
+      const firstClear = !profile.records[operation.id];
+      if (betterRecord(summary, profile.records[operation.id])) {
+        profile.records[operation.id] = summary;
+        state.newRecord = true;
+      }
+      const { credits, supplies, levels } = operation.rewards;
+      state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits;
+      state.supplyRewards = [...supplies, ...(firstClear ? operationFirstClear.supplies : [])];
+      profile.credits += state.creditReward;
+      profile.stock.push(...state.supplyRewards);
+      grantRecruitProgress(profile, state, levels);
+      return updateRoster(archiveRun(profile, state, {
+        firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels
+      }));
+    }
+    profile.clears = { ...profile.clears, rescue: episodeClears(profile, 'rescue'),
+      [state.episode]: episodeClears(profile, state.episode) + 1 };
+    profile.wins = profile.clears.rescue;
+    const summary = missionSummary(state);
+    const priorClears = episodeClears(state.snapshot, state.episode);
+    const cosmetic = !priorClears && missionFor(state.episode).cosmetic;
+    if (cosmetic && !profile.cosmeticsOwned.includes(cosmetic)) {
+      profile.cosmeticsOwned.push(cosmetic);
+      state.missionCosmetic = cosmetic;
+    }
+    state.creditReward = (priorClears ? 20 : 60) + campCredits;
+    state.contractRewards = contracts.filter(contract => priorClears && contract.episode === state.episode &&
+      !profile.contracts[contract.id] && contract.met(summary));
+    for (const contract of state.contractRewards) {
+      profile.contracts[contract.id] = true;
+      state.creditReward += contract.reward;
+    }
+    profile.credits += state.creditReward;
+    state.styleReward = (priorClears ? 5 : 15) + state.contractRewards.length * 10;
+    profile.styleTokens += state.styleReward;
+    profile.records ??= {};
+    if (betterRecord(summary, profile.records[state.episode])) {
+      profile.records[state.episode] = summary;
+      state.newRecord = true;
+    }
+    profile.stock.push('Medkit');
+    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch' }[state.episode];
+    if (fieldReward) profile.stock.push(fieldReward);
+    profile.supports[profile.support].level++;
+    grantRecruitProgress(profile, state, 1);
+    return updateRoster(archiveRun(profile, state, {
+      firstClear: priorClears === 0, credits: state.creditReward, styleTokens: state.styleReward,
+      cosmetic: state.missionCosmetic ?? '', contracts: state.contractRewards.map(contract => contract.id)
+    }));
+  }
+
+  const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+  if (typeof module === 'object') module.exports = api;
+  else root.Silver = api;
+})(globalThis);

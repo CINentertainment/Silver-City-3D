@@ -1,0 +1,7 @@
+.env
+.venv/
+node_modules/
+silver-city-data/
+__pycache__/
+*.sqlite*
+*.db

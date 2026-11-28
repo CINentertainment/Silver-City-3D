@@ -1,0 +1,199 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const E = require('./engine');
+
+const saveKey = 'silver-city-rescue-v1';
+
+function openGame(file, storage = new Map()) {
+  const html = fs.readFileSync(path.join(__dirname, file), 'utf8');
+  const handlers = {};
+  const timers = new Map();
+  let timerId = 0;
+  const panel = {
+    innerHTML: '',
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: (key, handler) => { handlers[key] = handler; }
+  };
+  const context = vm.createContext({
+    document: { querySelector: () => panel, documentElement: { dataset: { edition: file.startsWith('web/') ? 'web' : '' } } },
+    location: { protocol: 'file:' },
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    setTimeout: callback => { timers.set(++timerId, callback); return timerId; },
+    clearTimeout: id => timers.delete(id)
+  });
+  const run = code => vm.runInContext(code, context);
+  for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) run(script);
+  function click(action, value = '') {
+    const button = panel.innerHTML.match(new RegExp('<button[^>]*data-action="' + action + '" data-value="' + value + '"[^>]*>'));
+    assert.ok(button && !button[0].includes(' disabled'), action + ' ' + value);
+    handlers.click({ target: { closest: () => ({ dataset: { action, value } }) } });
+  }
+  function change(operation, value) {
+    handlers.change({ target: { dataset: { change: operation }, value } });
+  }
+  function drainEnemyTurns() {
+    while (timers.size) {
+      const [id, callback] = timers.entries().next().value;
+      timers.delete(id);
+      callback();
+    }
+  }
+  return { panel, run, click, change, storage, drainEnemyTurns, checkpoint: () => JSON.parse(storage.get(saveKey)) };
+}
+
+for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html']) {
+  test(file + ' resumes a confirmed move after reload and clears the checkpoint on abort', () => {
+    let game = openGame(file);
+    game.click('continue-campaign');
+    assert.match(game.panel.innerHTML, /How to unlock Episodes/);
+    assert.match(game.panel.innerHTML, /First clear recruit · Dove/);
+    game.click('deploy');
+    const tile = game.run("E.reachable(state, E.active(state))[0].x + ',' + E.reachable(state, E.active(state))[0].y");
+    game.click('tile', tile);
+    game.click('confirm-move');
+    game.click('dismiss-rescue-tips');
+    assert.equal(game.checkpoint().suspended.battle.turn.moved, true);
+    game = openGame(file, game.storage);
+    game.click('resume-battle');
+    assert.equal(game.run("E.active(state).x + ',' + E.active(state).y"), tile);
+    assert.match(game.panel.innerHTML, /Show mission tips/);
+    game.click('show-rescue-tips');
+    game.click('abort');
+    assert.equal(game.checkpoint().suspended, undefined);
+    game.click('deploy');
+    assert.equal(game.checkpoint().suspended.battle.turn.moved, false);
+  });
+
+  test(file + ' completes both aftermath outcomes from targeted scenarios', () => {
+    for (const [choice, route] of Object.entries(E.aftermathRoutes)) {
+      const profile = E.newProfile();
+      profile.clears = Object.fromEntries(Object.keys(E.episodes)
+        .filter(id => !E.episodes[id].expedition && !E.episodes[id].aftermath).map(id => [id, 1]));
+      let game = openGame(file, new Map([[saveKey, JSON.stringify(profile)]]));
+      assert.match(game.panel.innerHTML, /Continue to the freight yard/);
+      game.click('yard-open');
+      game.click('yard-choice', choice);
+      game.click('yard-confirm');
+      game = openGame(file, game.storage);
+      assert.match(game.panel.innerHTML, new RegExp(E.episodes[route.episode].title));
+      game.click('continue-campaign');
+      game.click('deploy');
+      assert.equal(game.checkpoint().annexAftermath, choice);
+      assert.equal(game.checkpoint().suspended.battle.episode, route.episode);
+      if (choice === 'broadcast') {
+        game.run(`state.index = state.order.indexOf('rook');
+          Object.assign(E.active(state), { x: 8, y: 1 });
+          render();`);
+        game.click('mode', 'interact');
+        game.click('tile', '8,2');
+        game.click('commit');
+        game.run(`while (state.round < 2) E.finishTurn(state);
+          for (const worker of state.units.filter(unit => unit.civilian)) {
+            Object.assign(worker, { x: 1, y: 4 });
+            state.index = state.order.indexOf(worker.id);
+            E.finishTurn(state);
+          }
+          render();`);
+      } else {
+        game.run(`for (const enemy of state.units.filter(unit => unit.side === 'enemy')) enemy.hp = 0;
+          state.index = state.order.indexOf('rook');
+          Object.assign(E.active(state), { x: 6, y: 1 });
+          render();`);
+        game.click('mode', 'interact');
+        game.click('tile', '7,1');
+        game.click('commit');
+        game.run(`Object.assign(E.active(state), { x: 6, y: 6 });
+          state.turn.acted = false;
+          render();`);
+        game.click('tile', '7,6');
+        game.click('commit');
+      }
+      assert.match(game.panel.innerHTML, /Lower Section arc complete/);
+      assert.equal(game.checkpoint().clears[route.episode], 1);
+      assert.equal(game.checkpoint().suspended, undefined);
+      game.click('results-home');
+      assert.match(game.panel.innerHTML, /Lower Section arc complete/);
+    }
+  });
+
+  test(file + ' isolates training and offers difficulty-filtered Field Operations', () => {
+    const profile = E.newProfile();
+    profile.wins = 1;
+    const game = openGame(file, new Map([[saveKey, JSON.stringify(profile)]]));
+    game.click('menu', 'training');
+    game.change('training-branch', 'Gun');
+    game.click('training-start', 'supplies');
+    assert.equal(game.run('E.active(state).branch'), 'Gun');
+    game.click('mode', 'use');
+    game.click('tile', '4,4');
+    game.click('commit');
+    assert.equal(game.run('E.active(state).hp === E.active(state).maxHP'), true);
+    assert.equal(game.checkpoint().suspended, undefined);
+    game.click('training-exit');
+    game.click('menu', 'operations');
+    game.change('field-difficulty', 'recruit');
+    assert.doesNotMatch(game.panel.innerHTML, /Deploy · Agent/);
+    const operation = Object.keys(E.operations).find(id => id.endsWith('-recruit'));
+    game.click('operation-deploy', operation);
+    assert.equal(game.checkpoint().suspended.battle.episode, operation);
+  });
+}
+
+test('a repeatable operation advances Workshop and expedition rewards without duplicate claims', () => {
+  const profile = E.newProfile();
+  profile.wins = 1;
+  profile.credits = 500;
+  let game = openGame('Play-Silver-City.html', new Map([[saveKey, JSON.stringify(profile)]]));
+  game.click('menu', 'camp');
+  game.click('camp-select', 'workshop');
+  game.click('camp-plot', '0');
+  game.click('camp-queue', 'medical');
+  game.click('menu', 'expeditions');
+  game.click('expedition-select', 'dove');
+  game.click('expedition-send', 'freight');
+  assert.equal(game.checkpoint().expedition.remaining, 2);
+
+  function clearRelayOperation() {
+    game.run('Math.random = () => .01');
+    game.click('menu', 'operations');
+    game.click('operation-deploy', 'field-relay-recruit');
+    for (let turn = 0; turn < 16; turn++) {
+      game.drainEnemyTurns();
+      if (game.run("state.phase !== 'battle'")) break;
+      game.click('guard');
+      game.click('end');
+    }
+    assert.equal(game.run('state.phase'), 'victory');
+    game.click('prep');
+  }
+
+  clearRelayOperation();
+  assert.equal(game.checkpoint().camp.job.remaining, 0);
+  assert.equal(game.checkpoint().expedition.remaining, 1);
+  game.click('menu', 'camp');
+  game.click('camp-claim');
+  assert.equal(game.checkpoint().camp.job, undefined);
+  clearRelayOperation();
+  assert.equal(game.checkpoint().expedition.remaining, 0);
+  game.click('menu', 'expeditions');
+  game.click('expedition-claim');
+  assert.equal(game.checkpoint().expeditionClears.freight, 1);
+  const snapshot = game.checkpoint();
+  game = openGame('Play-Silver-City.html', game.storage);
+  game.click('menu', 'expeditions');
+  assert.doesNotMatch(game.panel.innerHTML, /Claim expedition rewards/);
+  assert.deepEqual(game.checkpoint(), snapshot);
+
+  game.click('menu', 'summons');
+  game.run("let fixedRolls = [.5, 0, .5, 0]; Math.random = () => fixedRolls.shift();");
+  game.click('summon');
+  game.click('summon');
+  assert.equal(game.checkpoint().units.cairn.promotion, 1);
+  assert.equal(game.run(`readBackup(JSON.stringify({
+    format: 'silver-city-3d-save', version: 1, profile
+  })).units.cairn.promotion`), 1);
+});

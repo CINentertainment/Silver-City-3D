@@ -1,0 +1,488 @@
+> **Visual finish:** updated backgrounds, panels, buttons and links in the existing 0.34 build. Gameplay, roster and save formats are unchanged. Standalone and web HTML are rebuilt. Copy over your existing game folder and refresh with Ctrl+F5. No new dependencies are required.
+
+# Silver City · Lower Section Rescue 3D
+
+**Build 0.34.0 · Gameplay Completion**
+
+Extract over your existing Silver City 3D folder and reopen `Play-Silver-City.html` from the same location. The web build is in `web/silver-city/play/index.html`. The game now checkpoints live missions automatically and offers **Resume battle** after a reload. Manual **Suspend battle** is still available. Downloaded save backups retain campaign progress, while active battle checkpoints live in browser storage and in configured account sync.
+
+Use **How to unlock Episodes** in Campaign to see prerequisites. The opening rescue unlocks Dove and the second Episode unlocks Gannet. Training lets you try an alternate weapon or practice field supplies without using campaign items. After Annex Commander, Field Command leads to the freight-yard decision and then the selected operation.
+
+Run `node build.js` and `node --test` from the extracted source. Automated coverage includes both packaged entry points, a move/reload/resume cycle, decision and outcome checks for both aftermath branches with targeted scenarios, repeatable Field Operations, Workshop and expedition rewards, duplicate promotion, and cloud revision conflicts. A separate scripted run completed the first six Episodes via game controls. A continuous playthrough of the later Episodes and live desktop browser testing remain pending.
+
+ 
+
+**Build 0.33.0** brings the roster to 38 playable recruits. Open **Summons** to browse bios, skills, primary and alternate weapon branches, and the disclosed odds for all five star tiers. Summons use earned Credits. A duplicate adds one permanent character promotion, up to ten. After reaching ten, further duplicates return 35 Credits. Promotion ranks and new recruits are included in existing save backups. Equip up to three available skills in **Squad** and customize the recruit in **Armory**.
+
+**Base Camp** lets you build, upgrade, and relocate facilities. First select a facility, then choose an open plot. The Clinic increases starting HP and the Command Post increases clear Credits in campaign missions and Field Operations. Queue a kit at the Workshop, win one eligible mission, then return to collect the supplies. **Rooms** lets you place, replace, and remove free decorations in your quarters and squad lounge. Camp progress and room layouts are included in campaign backups.
+
+**The Annex Aftermath** is available after defeating the Annex Commander. Select **Return to the freight yard** from the victory screen or Home. Talk to Iri and Bren, then confirm how to use the authorization log. Broadcasting it unlocks **Open Corridor**. Sending it to Field Command unlocks **Order Trace**. The decision is stored in your campaign and save backups.
+
+**Annex Commander** unlocks after North Control Annex. Disable both relays with Interact, then leave marked tiles before the commander acts again. During recovery, attacks against the commander deal +4 base damage and cannot be countered.
+
+**North Control Annex** unlocks after Freight Yard Ambush. Taking the authorization log starts lockdown. End the carrier’s activation on the west exit or open the southeast gate at the service console. A squadmate can recover a dropped log, and the original timer continues.
+
+**Freight Yard Ambush** unlocks after East Freight Exchange. Rescue both workers, then escort them to the dispatch exit. The north gate is optional. Veteran reinforcements arrive in round 5 and Commander reinforcements begin in round 4.
+
+Field Command shows the current briefing and difficulty, cloud or local save status, expedition returns, available Field Operations, and squad resupply needs. Use Return to mission briefing after reviewing supplies or visiting the Armory.
+
+
+## Desktop battle controls
+
+The battlefield and sticky command panel sit side by side on desktop.
+Check Move, Action, and Counter beside the active unit. Select an enemy
+to compare the outgoing attack and possible retaliation before confirming.
+Battle settings contains pan, camera reset, playback, and audio controls.
+
+## Accounts and cloud saves
+
+Use Node.js 24 or later. For a local trial, run the following inside the
+extracted game folder.
+
+```powershell
+$env:SILVER_SIGNUPS = '1'
+node server.js
+```
+
+Open **http://127.0.0.1:8000/silver-city/play/**. In **Cloud saves**, create
+an account and select **Use this browser’s save** to link the current
+campaign. Guest progress stays separate. To bring in an older ZIP save,
+import its JSON from the game first.
+
+Campaign checkpoints sync after saves. To move a battle to another device,
+choose **Suspend battle** and wait for **Saved to your account** before
+closing the tab. On the second device, sign in and select **Continue cloud
+save**. Use **Sync now** after a connection interruption. If two devices
+have different versions, choose which checkpoint to continue. Loading the
+cloud version keeps the previous local checkpoint on that device. The
+**Download previous campaign** button exports its campaign as a JSON backup.
+
+The standalone file and static web package still support guest play. The
+account service stores data in SQLite under **silver-city-data/** by
+default. Set **SILVER_DATA_DIR** to a persistent private directory and back
+up the database using SQLite's backup facility. The service binds to
+loopback. For hosting, set **SILVER_ORIGIN** to the public HTTPS origin and
+route **/silver-city/play/** and its API paths to the Node service through
+the site's HTTPS reverse proxy. **SILVER_PORT** defaults to 8000.
+**SILVER_SIGNUPS=1** enables registration. This package has no self-service
+password reset. The CIN Studios live site has not been updated.
+
+Run `node build.js` to rebuild both editions and `node --test` to verify
+the game and account service.
+
+## Web Launch
+
+Publish the contents of **web/** alongside the CIN Studios site's public
+files. Add a **Play Silver City** link to **/silver-city/play/** on the
+Silver City or CIN Studios page. The game runs directly on that page.
+For a local preview, serve **web/** with `python -m http.server 8000 --directory web`
+and open `http://localhost:8000/silver-city/play/`.
+
+Web saves are stored for the site's origin in the player's browser. To
+move a campaign from the ZIP edition, open it and use **Save backup →
+Export save**. On the web game, choose **Import a save**, select the JSON
+file, review both saves, and confirm **Replace current save**. An exported
+campaign backup captures progress between battles. To return to a battle on
+the same site and browser, choose **Suspend battle** before closing the page.
+
+Run `node build.js` to rebuild the web page and **Play-Silver-City.html**
+from the same game sources.
+
+**Echoes Below** unlocks after you claim the Lower Pump Gallery expedition.
+Open the distress signal briefing in **Expeditions**, or select the side
+mission in **Campaign**. Restore the lift at the control room console, open
+the shelter with **Interact**, and end both crew activations on the lift.
+After the power-up round, the lift has 10 full rounds on Recruit, 9 on Agent,
+8 on Veteran, and 7 on Commander. The first clear unlocks the Pump Station
+Field Jacket for all recruits in the Armory.
+
+Open **Expeditions** after clearing Episode 1. Send one or two reserve
+recruits on one route at a time, then clear campaign missions or Field
+Operations to bring them back. Returning recruits can rejoin the squad
+before you claim their haul. Claim supplies and Credits in **Expeditions**
+before sending the next team. The first claim from Freight Depot Salvage or
+Abandoned Outpost opens Hidden Freight Spur. The first Maintenance Tunnels
+claim opens Lower Pump Gallery. Claim Hidden Freight Spur's first haul to
+unlock the Salvage Spark weapon effect in the Armory. Use **Send same team
+again** from the last field report when the whole team is in reserve.
+
+Use **Squad supplies** to review what each deployed recruit carries.
+**Save current supply plan** records their targets. **Restock deployed squad**
+fills gaps from shared stock, keeps extra carried items, and reports shortages
+or full inventories. The plan stays with the save.
+Use the battlefield Zoom and Pan controls or center the view on the active
+unit. Select a reachable tile to preview its route, then choose **Confirm
+move** to move. Grid view shows numbered steps. Foreground walls fade around
+obscured active or selected units in 3D.
+Choose **Normal** or **Fast** battle playback and optionally enable **Short
+enemy turns** above the map. Both are remembered in your browser. Reduced
+motion follows your system preference. **Latest exchange** shows damage,
+dodges, guard, status effects, and counters even when motion is reduced.
+Vey, Cairn, Sable, and Lumen use distinct 3D models in Summons, Field
+Command, the Armory, and combat. Vey joins through the campaign.
+Use **M** to move, **A** for a basic attack, **I** to interact, and
+**E** to end activation. Ending with an unused action asks for confirmation.
+Rook, Iven, Nera, and Tarn use upgraded low-poly models in Field Command,
+the Armory, and combat. Drag the Armory model to rotate, or use the Rotate
+and Zoom buttons. Battle camera angle and Grid view are remembered in your browser.
+**Episode 10 · East Freight Exchange** unlocks after Signal Origin. Reach
+dispatch via the loading lane or the south service stairs. When a recruit
+first enters dispatch, the deadline is set to the end of the entry round
+plus seven rounds on Recruit, six on Agent, five on Veteran, or four on Commander.
+Use Interact to take the dispatch record and end its carrier’s activation on
+west extraction before lockdown. Another recruit can recover a dropped record.
+**Episode 9 · Signal Origin** unlocks after The Transfer Station.
+Start the trace with Interact at either access panel, then protect the relay.
+The first full hold round begins after the activation round. The hold lasts
+two rounds on Recruit, three on Agent, four on Veteran, and five on Commander.
+The south route has a spare Relay Patch.
+**Campaign readiness** lists deployed recruits, their available Tier 2
+upgrades and carried healing, and the requirements of the current objective.
+Use **Train in Field Operations** from campaign prep or defeat to train and
+replenish supplies. The return button restores that episode and difficulty,
+including after suspending and reloading a Field Operation.
+
+Choose **Recruit**, **Agent**, **Veteran**, or **Commander** before deploying.
+Agent preserves the original campaign balance. Any difficulty advances the
+story. Retry and suspend keep a battle’s difficulty. The Archive records
+clear difficulties, including prior campaign clears as Agent.
+
+**Field Operations** unlocks after Episode 1. Open it from Field Command
+for Supply Run, Relay Watch, or Maintenance Sweep. Recruit and Agent grant one level
+per deployed recruit, Veteran grants two, and Commander grants three.
+Existing Standard clears carry forward as Agent, including first-clear rewards. Each clear advances the equipped
+branch and awards Credits and supplies. The first clear of each difficulty
+adds 20 Credits and a Medkit. Reward supplies go into shared stock.
+Recruit levels grant one max HP per level above one and one Attack every
+three levels, with those stat bonuses capped at level seven.
+Operation clears and rewards appear in the After-Action Archive.
+**Episode 8 · The Transfer Station** unlocks after Second Signal. Cross the
+cargo floor or take the south maintenance corridor. Use Interact to take
+the station log, then end the carrier’s activation on extraction. If the
+carrier falls, another recruit can recover the log.
+**Field Command** shows your assigned recruits with their equipped branches,
+outfits, and weapon finishes. Select a recruit to rotate their model, preview
+their weapon effect, or open the Armory for that recruit. Continue Campaign opens prep for the next
+uncleared episode. Available replay contracts are listed on the mission board.
+**Episode 7 · Second Signal** unlocks after Last Light. Restore the station
+console to release the caller and open the southwest gate, then end the
+caller’s activation on the marked extraction tile. The rescue status shows
+when Len joins the turn order and when to end Len’s turn at the exit.
+After clearing **Last Light**, read or skip the Lower Section Epilogue.
+Replay it from **Archive → Last Light**. It uses the latest successful
+departure, or the best recorded clear from an older build.
+**Squad radio** adds dialogue during campaign milestones. The Last Light
+closing exchange reports who made it aboard. Field Command fills in when
+a speaker is unavailable.
+Open **Archive** to review up to five recent clears or defeats per operation.
+The existing best-clear record remains available when older runs roll off.
+New reports travel with exported campaign backups.
+Use **Suspend battle** during a campaign mission or Counterpressure. Open
+the game from the same path and browser and select **Resume battle**. The
+checkpoint stays available until you clear or abandon the battle. Squad
+preparation is available again after the suspended operation is resolved.
+Exported JSON backups contain campaign progress only.
+All campaign briefings now support recon, starting-tile swaps, and opening
+initiative. Use **Manage Squad** and **Return to mission briefing** to adjust
+your loadout without changing the selected episode.
+In either relay briefing, select two squad letters to swap starting tiles.
+The opening initiative list reflects equipped loadouts. Formation edits last
+for the current session. Retry keeps the formation used at deployment.
+**Tactical Recon** appears on the Relay Under Siege and Counterpressure
+briefings. Inspect numbered enemies on the map or in the selector, and use
+**Manage Squad** to adjust your deployment before returning to the briefing.
+Under **Squad**, save up to three presets. Preview and apply a slot to switch
+deployment, equipped branches and skills, and support. Return any excess
+supplies before deploying an over-capacity recruit.
+**Challenge Operations** unlocks after clearing Relay Under Siege. Hold the
+Counterpressure relay for three rounds. Clear at full integrity to earn
+Relay Crest in the Armory. Challenge records are separate, and carried
+supplies are restored after the operation.
+Open **Training Grounds** from the main menu to practice counters, cover,
+or Burn and Poison with your current loadout. Practice does not award
+rewards or spend campaign supplies.
+
+Extract the archive and open **Play-Silver-City.html** in a modern browser.
+The build runs offline with no install or server. Use the same browser and
+file location to keep your prep settings and campaign progress where local
+browser storage is available. Reloading during combat returns you to prep
+with your pre-mission supplies. If you extract this build to a new folder,
+your old browser save may stay tied to the previous file location.
+
+Use **Rotate left** and **Rotate right** to change the tactical camera.
+Select a highlighted floor tile or click a unit model to target it.
+**Grid view** switches to a flat, high-contrast version of the same map.
+Movement, attacks, Skills, and counterattacks resolve on the battlefield.
+The first 3D models are built from simple geometry for this iteration.
+
+## Update an existing copy
+
+Extract the ZIP directly into your existing **Silver-City-3D** folder and
+accept the replacement prompt. Open **Play-Silver-City.html** from the
+same path in the same browser to continue your saved progress.
+
+## Last Light · Departure Platform
+
+In Episode 6, the boarding lane lights up when the console opens it and
+changes again when the squad can board. The signal mast’s light bars track
+integrity while the objective panel tracks the hold and crew boarding.
+The squad roster shows who is aboard, pending, or incapacitated. On victory,
+the transport pulls away in the recap, which shows that run’s boarding
+results. Reduced motion shows the final frame.
+
+## Blackout Junction · Power and Gates
+
+The North circuit uses a single conduit and the South circuit uses a double
+conduit. Each lights when its breaker comes online. Gates show a barred panel
+when offline, an open frame when passable and debris with a cross when
+damaged. The objective panel names each state. Once both breakers are online,
+the control station lights up, even if a gate has been sabotaged.
+
+## The Missing Crew · Maintenance Annex
+
+Episode 4 marks the north office with an overturned desk and damaged monitor,
+and the south workshop with machinery and a tool rack. Search indicators and
+the rescue progress panel show which rooms were checked. Crew wear work vests
+and hard hats, and a lit arrow marks the extraction tile. The victory recap
+shows the crew members who reached extraction.
+
+## Service Line · Freight Lift
+
+Episode 2 features a recessed freight cage, guide rails, and a conduit route
+from the south power junction to the landing. Restoring power lights the route
+and updates the objective to **Board the freight lift**. Move onto the lift and
+use **Interact** to extract. The victory recap shows the cage ascending.
+With reduced motion enabled, the recap shows the final position.
+
+## Rescue Art & Onboarding
+
+Episode 1 features a redesigned maintenance vault with armored doors,
+emergency lighting and scorched decking. The victory recap shows the vault
+doors open. Contextual tips cover movement, forecasts and relay interaction
+on the first clear attempt. Use **Hide mission tips** to dismiss them for the
+current session. Completed saves replay the mission without the tips.
+
+## Lower Section Environment Art
+
+**Relay Under Siege** has a rebuilt evacuation platform with vented machinery,
+conduits, striped cover, and a relay console with one indicator per point of
+integrity. The floor guide marks the crew route and lights up in the victory
+recap when evacuation is complete. Floor markings are decorative. Grid view
+still shows the tactical map and its normal controls.
+
+## Battlefield Effects & Audio
+
+Fire Skills scatter rising embers on impact, and Ice Skills break into frost
+shards. Guarded hits and counters have their own sounds. Effects and ambience
+levels can be set independently from the hub or battlefield. The game starts
+audio after interaction and remembers volume settings in the current browser.
+
+In the Armory, **Play attack** previews your weapon branch and cosmetic effect,
+including Violet Flare. Select Rook or Iven and use **Preview Fire** or
+**Preview Ice** to see and hear their element.
+
+## Campaign
+
+- **Episode 1 · Lower Section Rescue** unlocks **Episode 2 · Service
+  Line**. Prior rescue clears count. Select either unlocked episode from
+  mission prep. After the rescue, **Prep for Service Line** takes you
+  straight to the new briefing.
+- On Service Line, interact with the south power junction to activate
+  the lift. Then move a squad member onto the lift tile and interact to
+  extract. The crew follows as part of the mission story.
+- Clearing Service Line unlocks **Episode 3 · Relay Under Siege**.
+  Keep the evacuation relay above zero integrity through the end of
+  Round 3. It starts with six integrity. Enemies on or adjacent to
+  the relay can spend their action to deal one damage. Watch the
+  integrity and rounds-held counters above the map.
+- Squad levels, branch progress, and remaining supplies carry forward.
+  Retry starts the current episode with its original deployment supplies.
+
+## Squad and combat interface
+
+- Open **Compare branches** for the equipped weapon's values and the
+  stat changes if you switch. Range is listed for each weapon.
+- Open **Carried supplies** to put the recruit's inventory alongside
+  the current shared stock. Take and return supplies from that panel.
+- Check **Now** and **Next (scheduled)** on the initiative timeline.
+  Selecting an attack target displays the attack and counter forecasts
+  together. On the 3D map, damage, dodges, counters, and applied Spirit
+  effects have separate labels.
+
+## Episode 4 · The Missing Crew
+
+Clear Relay Under Siege to unlock the annex. Use Interact on the two
+marked search sites. After discovery, crew members join initiative from
+the next round and can move on their turns. End a crew activation on the
+extraction tile to send that crew member to safety. The mission resolves
+when both crew members are accounted for. At least one must extract to
+win. Crew saved is the first criterion for this episode's best clear.
+
+## After-action reports
+
+The debrief shows rounds, standing recruits, supplies consumed, and
+relay integrity when applicable. On victory, review recruit level and
+branch gains or open a recruit's loadout directly after a trait unlock.
+Best clears rank by relay integrity where applicable, then recruits
+standing, fewer rounds, and fewer supplies used. Existing clears are
+retained. Finish a replay to establish a record for an older clear.
+
+## Squad expansion
+
+Clear The Missing Crew with either one or two extracted crew members to
+unlock **Vey** in reserve. Existing Episode 4 clears qualify. Uncheck a
+deployed recruit to free one of four field slots, then select Vey.
+Reserves keep their equipment, supplies, and progression.
+
+- **Relay repair:** As Vey, Interact with the damaged relay from its tile
+  or an adjacent tile. This spends one action and restores up to two integrity.
+- **Assist reposition:** Select an adjacent wounded ally or crew member,
+  then choose an open destination one tile from them. This spends Vey's
+  action. Crew still extract at the end of their own activation.
+
+## Episode 5 · Blackout Junction
+
+Clear The Missing Crew to unlock the junction. Interact with both
+breakers in either order, then with the control station. Each breaker
+opens its gate to movement and attacks from either side. The Gate
+Saboteur can disable an open, unoccupied gate from an adjacent tile.
+Vey can reopen it with Interact. The breakers stay online after
+sabotage, and the southern bypass remains available.
+
+## Field kits and branch perks
+
+Each save gets one Relay Patch, Trauma Kit, and Smoke Canister in shared
+stock. Repeat clears of Relay Under Siege, The Missing Crew, and Blackout
+Junction replenish the matching kit. Pack them like other supplies.
+Using a kit spends an action and records its effect in the debrief.
+
+- Relay Patch restores one integrity to a damaged relay. Select the relay
+  with Use item from its tile or an adjacent tile.
+- Trauma Kit restores up to 12 HP to a wounded crew member.
+- Smoke Canister gives the selected ally +25 AVO through the end of their
+  next activation.
+- Sword improves Guard to +5 Defense. Daggers can move through enemies
+  and stop on an open tile. Gun can set Overwatch to fire once when an
+  enemy ends a move in range before the watcher next acts.
+
+## First playtest
+
+Start with Lower Section Rescue, or continue in the same browser with
+your existing save. The **How to play** panel is available from mission prep.
+Use **Grid view** for a flat map or **Reset camera** to restore the default
+angle. **Preview Overwatch** shows gold coverage before you commit. Teal
+tiles mark valid supply or assist targets.
+
+- In Relay Under Siege, compare a one-use Relay Patch with Vey's two-point
+  repair. Watch how often each option takes an action away from defending.
+- In The Missing Crew, note whether the Trauma Kit changed your route or
+  extraction outcome.
+- In Blackout Junction, try the opposite breaker order on your second run.
+  Note which gate the saboteur closes and whether you use the south bypass.
+- For feedback, record the episode, your squad, and the turn or decision
+  that felt unclear. Screenshots of the battlefield and forecast help.
+
+## Episode 6 · Last Light
+
+Clear Blackout Junction to unlock the finale. Interact with the far
+departure console to call in the crew. Protect the platform signal for
+two full rounds after opening the lane and board at least one crew member.
+Crew board by ending their turn on the transport tile. Once both crew are
+accounted for and the hold is complete, board each surviving recruit
+the same way. The finale ends with a campaign summary, and earlier
+episodes stay available for replay.
+
+## Field Command
+
+The game opens at Home. Campaign contains all six episodes, and Squad
+opens roster, equipment, and shared stock. Side quests are one-time
+bonus contracts for replaying eligible episodes. Meet the stated
+condition and clear the episode to receive the bonus automatically.
+
+You start with 120 Credits. Each first clear pays 60 and subsequent
+clears pay 20. Existing saves receive first-clear credit on upgrade.
+Spend Credits on supplies or summon for 100 Credits. Cairn, Sable,
+and Lumen are equally likely. A repeat recruit refunds 35 Credits.
+New recruits join reserve. Free a deployment slot in Squad to field one.
+
+## Cosmetics
+
+Open Armory to preview outfits and weapon effects for any recruit.
+Try on locked cosmetics without spending tokens, rotate the 3D model,
+and choose a preview branch to play its attack. The preview branch
+does not change your combat loadout. Save up to two looks per recruit
+using unlocked cosmetics, then use Equip look to wear a preset.
+Unlock with Style Tokens and equip the same cosmetic on multiple recruits
+across weapon branches. Each recruit can equip one outfit and one effect.
+Outfits change portraits and armor palettes. Effects color weapons and
+basic attack animations.
+
+New saves receive 60 Style Tokens. First clears earn 15, replays earn 5,
+and a completed side quest adds 10. Existing clears receive their first
+clear tokens on upgrade. Direct purchase prices are proposed at $2.99
+per cosmetic. The offline game uses earned unlocks and has no checkout.
+
+### Nightwatch Collection
+
+Use Try full look in Armory to preview Nightwatch and Violet Flare together.
+Nightwatch adds a short field coat, an asymmetric shoulder guard, and
+silver trim. Violet Flare adds a sweep to Sword, two staggered trails to
+Daggers, and a thin tracer to Gun. Unlock either piece with Style Tokens.
+The proposed direct price stays at $2.99 per piece.
+
+### Character silhouettes
+
+Rook has a narrow frame, angled scarf, and ember accents. Iven has a wider
+stance, pale hair, and an ice collar. Nightwatch adapts to both silhouettes.
+Open Armory and choose Compare silhouettes to view both recruits with the
+same outfit and Gun at battlefield scale. Reveal names checks your guess.
+
+## Play
+
+1. In prep, choose your field units and off-field support. Change Rook's
+   branch to compare Sword durability, Daggers mobility and evasion, and Gun
+   range. Expand each recruit's loadout and supplies to edit their kit. Rook
+   starts with Skills from all three branches equipped.
+2. Deploy. Follow the shared initiative timeline. Select a highlighted
+   square to move, then select an action and target. Confirm after reading
+   the forecast. Guard works immediately. End the activation to advance.
+3. Inspect an enemy to see its current basic attack range. Use Interact next
+   to the supply marker to collect or swap a Medkit. The southern route
+   bypasses the central passage. Interact on or next to the vault relay to
+   free the crew. The rescue fails when every squad member falls.
+4. Return to prep after victory to equip Rook's Rescue Bond and try Tier 2
+   on each branch that earned a clear. Retry restores the deployment
+   snapshot after a failed attempt.
+
+The mission starts with four recruits, three unlocked branches per recruit,
+and a choice of two supports. The Medic adds max HP and gains a Guard heal
+at level 3. The Quartermaster adds one personal item slot to the assigned
+recruit. Recruit identities, mission writing, and balance values are provisional.
+
+## Combat defaults
+
+- Initiative is fixed per round. Unit name breaks Speed ties. Movement is
+  four-directional and separate from action spending.
+- Basic attacks have a minimum and maximum range. Walls block lines of
+  sight. A successful opening hit can provoke one retaliation attempt
+  when the defender survives, has range, and can counter. Critical direct
+  damage is 1.5×, rounded up.
+- Slow applies −4 Speed next round. Root blocks voluntary movement.
+  Stun skips an activation, then grants resistance through a normal
+  activation. Burn and Poison stack duration and tick at the end of an
+  activation, even on a Stun skip. Burn deals 3. Poison deals 15% of
+  maximum HP, rounded up. Fire adds Burn +2 when entered as a destination.
+- A cooldown of 2 blocks the next two scheduled activations. Interact,
+  Guard, item use, and adjacent handoffs each spend one action.
+  A recruit normally has five item slots. The stockpile is available in
+  prep. A successful rescue retains supplies and applies rewards once.
+
+## Source
+
+- **engine.js** contains mission data, units, weapons, balance values,
+  and combat rules.
+- **app.js** handles input, interface rendering, and browser saves.
+- **scene.js** projects 3D terrain and unit geometry into the Canvas battlefield.
+- **shell.html** contains the page and responsive styles.
+- With Node.js 18 or newer, run **node build.js** from this folder to rebuild
+  the playable HTML. Run **node --test** to verify the combat and scene rules.

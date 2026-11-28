@@ -1,0 +1,36 @@
+/* Silver City field interface — cosmetic only, no board geometry or hitbox changes. */
+body{background:radial-gradient(ellipse at 10% 0,#2d455970,transparent 60%),radial-gradient(ellipse at 100% 15%,#49345e55,transparent 60%),repeating-linear-gradient(115deg,#bca4e803 0 1px,transparent 1px 42px),#0d121c;background-attachment:scroll}
+header{border-bottom-color:#97a8c74d;position:relative;background:radial-gradient(ellipse at 100% 0,#c8aaff0c,transparent 70%)}
+header h1{color:#f4e7d2;text-shadow:0 2px 0 #0006,0 0 40px #e2bb8b14;letter-spacing:.025em}
+.studio-nav a,.cin-game-nav a{color:#d5c0f4;text-underline-offset:6px;text-decoration-color:#ad8cdb80;transition:color .16s,text-decoration-color .16s}
+.studio-nav a:hover,.cin-game-nav a:hover{color:#f0e4ff;text-decoration-color:#e3c9ff}
+.panel,.hub-bar{background:radial-gradient(ellipse at 100% 0,#8d72bc0a,transparent 75%),linear-gradient(130deg,#1d2a39f5,#151d2bf5 75%);border-color:#8499b457;box-shadow:inset 0 1px #d9e8ff12,0 8px 24px #0003;border-radius:7px 13px 7px 13px}
+.hub-bar{background:linear-gradient(120deg,#1b293a,#191c2c 75%);box-shadow:inset 3px 0 #bca1e377,inset 0 1px #d9e8ff12,0 8px 25px #0003}
+/* Scene tiles and coordinate overlays intentionally do not match these selectors. */
+button:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot),select{
+ border-color:#8c9eb773;background:linear-gradient(145deg,#354456,#252b3a 72%);box-shadow:inset 0 1px #e1ecff1b,0 3px 7px #0003;border-radius:4px 8px 4px 8px;
+ transition:background .15s,border-color .15s,box-shadow .15s;
+}
+button:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot):hover:not(:disabled),select:hover{
+ background:linear-gradient(145deg,#46566d,#39364c);border-color:#d0b2f5;box-shadow:inset 0 1px #f0e9ff24,0 0 16px #bca0e31c;
+}
+button.primary:not(.cell):not(.tile-hit):not(.unit-hit),button.chosen:not(.cell):not(.tile-hit):not(.unit-hit),.hub-bar nav button[aria-pressed=true]{background:linear-gradient(120deg,#f8e3c7,#d9b68d 60%,#cda379);border-color:#ffe1b8;color:#241c19;box-shadow:inset 0 1px #fff9,0 3px 0 #49372580,0 5px 18px #e0b27c20;font-weight:700}
+button.primary:not(.cell):not(.tile-hit):not(.unit-hit):hover:not(:disabled),button.chosen:not(.cell):not(.tile-hit):not(.unit-hit):hover:not(:disabled),.hub-bar nav button[aria-pressed=true]:hover{background:linear-gradient(120deg,#fff0d8,#edcba4 70%,#deb58c);border-color:#ffedcf;color:#241c19;box-shadow:inset 0 1px #fff9,0 3px 0 #49372580,0 6px 22px #e0b27c33}
+button:not(.cell):not(.tile-hit):not(.unit-hit):active:not(:disabled){box-shadow:inset 0 2px 5px #0005}
+button:disabled{box-shadow:none!important;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ffe1ad;outline-offset:4px}
+.scene .tile-hit:focus-visible,.scene .unit-hit:focus-visible{outline:3px solid #fff0c8;outline-offset:-3px;background:#ffe0a94a}
+.command-mission{border-left:3px solid #edc597;background:radial-gradient(ellipse at 100% 0,#e8bd8110,transparent 70%),linear-gradient(120deg,#233044,#191f2d)}
+.command-summary{border-bottom-color:#a48aaf55;background:linear-gradient(110deg,#c8aaff0c,transparent 80%)}
+.command-aside .panel,.unit-inspection{box-shadow:inset 0 1px #d9e8ff12,0 8px 24px #0002}
+.command .tag,.field-panel .objective strong{color:#f7d5a9}.command.panel{border-top:2px solid #d5b288;background:linear-gradient(155deg,#233044,#171c29 80%)}
+.command-wallet strong,.command-wallet span{border-radius:4px;background:linear-gradient(120deg,#182335,#231e32);box-shadow:inset 0 1px #e1ccff0c}
+.forecast,.radio,.rescue-tip{background:linear-gradient(120deg,#302b3a,#1c2332);border-color:#a98fbb77;box-shadow:inset 2px 0 #c8aaff66}
+.record,.operation-card,.recruit-card,.banner-recruit{border-color:#8d7fa85e;box-shadow:inset 0 1px #e2d4ff12;background:linear-gradient(125deg,#242637,#191e2d)}
+input:not([type=checkbox]):not([type=radio]){background:#121825;border:1px solid #8c7ca373;border-radius:5px;color:#eee8f4;padding:7px 10px}
+select option{background:#202636;color:#f3eaf9}
+.tag{letter-spacing:.13em}.notice{color:#ffe0ae}footer{border-top:1px solid #8e80a64d;padding-top:18px}
+.cin-game-nav{background:linear-gradient(110deg,#241b30,#171d2b 55%,#29222e)!important;box-shadow:inset 0 -1px #c8aaff25,0 5px 22px #0004;position:relative;z-index:3}
+/* Avoid moving targets: no hover transforms, animated gradients, or decoration on map hit regions. */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){button,select{border:1px solid ButtonText}.hub-bar nav button[aria-pressed=true]{outline:2px solid Highlight}}

@@ -1,0 +1,98 @@
+# Silver City 3D · Build 0.31.0 playtest
+
+Extract the ZIP and open **Play-Silver-City.html** in a desktop browser.
+For an in-place update, use the same file path and browser to keep your save.
+Open **Save backup → Export save** before replacing files or moving browsers.
+To restore progress, choose a previously exported JSON file, compare the
+preview, and select **Replace current save**.
+
+- Run the account service with registration enabled. Link a guest save,
+  suspend a battle, then sign in from a different browser profile. Load
+  the cloud save and resume the same battle. Advance both devices from
+  one revision and verify the later uploader is offered a save choice.
+- Open the web game at **/silver-city/play/** on a local static server.
+  Start a new campaign, refresh after suspending a mission, and resume.
+  Export a campaign backup from the prior ZIP build and import it into
+  the web edition. Reload and confirm the imported campaign is still there.
+- Claim Lower Pump Gallery and open the Echoes Below briefing. Check the
+  water and control room in 3D and Grid view. Confirm the shelter requires
+  power, then suspend after powering the lift. Resume with the same
+  deadline. Get both workers to extraction before the cutoff. Verify the
+  Pump Station Field Jacket appears in the Armory after the first clear.
+- After Episode 1, move a recruit to reserve and dispatch Freight Depot
+  Salvage. Check that Squad marks the recruit as away. Clear two campaign
+  missions or Field Operations and confirm the recruit can deploy again
+  before claiming. Reload between clears and check the saved progress.
+  Claim once and verify that the haul is added to shared stock and that
+  Hidden Freight Spur unlocks. Reload and check the last field report.
+  Send the same team again and confirm the repeat haul skips the first-clear
+  reward. Clear Hidden Freight Spur and equip Salvage Spark in the Armory.
+- Select a recruit in Field Command. Rotate in both directions and preview
+  the equipped weapon effect. With reduced motion enabled, check the still
+  effect frame. Open Customize, change the look, then return via Home and
+  confirm the same recruit shows the updated gear. Use Show full squad to exit.
+- Open campaign prep and check recruit levels, available branch upgrades,
+  carried healing, and the objective guidance. From prep or defeat, train
+  in Field Operations, then return to the same episode and difficulty.
+- Save a squad supply plan, return or consume an item, then restock. Repeat
+  with insufficient stock or capacity. Check the shortage report and return
+  from a recruit’s supply editor to the same episode and difficulty.
+- At each camera angle, zoom and pan, then check that clicking a tile
+  selects the tile you see. Preview and cancel a route, then confirm it.
+  Confirm the route matches the animation and the numbered Grid view steps.
+  Check wall fading around an obscured unit.
+- Compare sword, lance, gun, and hammer attacks on the field. Check a dodge,
+  guard, and counter. Toggle Fast and Short enemy turns, reload, and confirm
+  preferences persist. Test reduced motion and check the latest exchange in
+  both 3D and Grid view.
+- Preview the four reserve models in Summons, then check a recruited
+  reserve in the Armory and combat. Confirm that Vey remains a campaign recruit.
+- Press M, A, I, and E during a friendly activation. Test canceling and
+  confirming the end prompt. Review both possible-counter and no-counter forecasts.
+- Inspect each core recruit in the Armory. Drag to see front and rear
+  angles, test zoom limits, and compare their standard and Nightwatch
+  outfits. Verify the silhouette comparison and attack preview still work.
+- Change the battle angle and switch to Grid view. Return to prep, reload,
+  and verify that both preferences persist into the next mission.
+- After Signal Origin, try both approaches in East Freight Exchange. Verify
+  that crossing into dispatch starts the countdown once and that suspending
+  and resuming preserves the deadline. Recover the record and extract. Verify
+  that allowing the deadline to expire instead records a defeat.
+- After The Transfer Station, deploy on Signal Origin. Start the trace from
+  either panel and confirm that the hold starts with the next full round.
+  Check that the relay can take damage once powered and that a Relay Patch
+  can restore integrity. Verify the result and Archive entry.
+- In campaign prep, change the difficulty and compare initiative and relay
+  hold lengths. Deploy on Commander, suspend, reload, and resume. Check that
+  a clear on Recruit advances the campaign and appears in the Archive.
+- Clear Episode 1 and open Field Operations. Play Supply Run, Relay Watch,
+  and Maintenance Sweep. Repeat one difficulty to check regular rewards and
+  verify that the first-clear bonus pays once. Check recruit progression,
+  shared supplies, and the Archive.
+- After Second Signal, open The Transfer Station. Reach the booth by either
+  route, use Interact to take the log, and end the carrier’s turn on extraction.
+  If the carrier falls, recover the log with another recruit.
+- On Home, confirm that the lineup matches the recruits selected for deployment.
+  Equip an outfit and weapon effect in the Armory, return home, and compare the
+  model. Check both balances and use Continue Campaign to open the next
+  uncleared episode. Open a contract directly from Home once one is available.
+- In Episode 1, rotate through all four camera angles. Click highlighted floor
+  tiles and enemy models. Check that the selected tile and attack forecast
+  match your click. Switch to Grid view and repeat.
+- In the Armory, play an attack immediately after opening the game. Listen
+  for the first preview and first combat cue. Mute Effects and Ambience
+  separately and reload to verify both choices persist.
+- In Last Light, watch the transport leave after the last recruit boards.
+  With the system's reduced-motion setting enabled, verify the static recap
+  and that the boarding results still appear.
+- After Last Light, launch Second Signal. Compare the sealed gate and marked
+  extraction in 3D and Grid view. Restore the controls and check that the gate
+  opens and Len is scheduled for the next round. Suspend, reload, and resume.
+  End Len’s activation on extraction and check the recap and Archive entry.
+- Export after completing a mission. Reopen the game and check the unlock and
+  reward. Import that backup in a separate browser profile and compare the
+  campaign, roster, and balances.
+
+For each issue, record the build number, browser, episode, camera angle if
+relevant, steps to reproduce, and what happened. Include a screenshot if it
+helps show the issue.
