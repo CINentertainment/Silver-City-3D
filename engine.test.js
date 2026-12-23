@@ -1362,3 +1362,31 @@ test('Staff technique is an ally-only heal and conceal action and practice does 
   assert.equal(E.settle(drill), null);
   assert.deepEqual(profile, before);
 });
+
+test('Visual combat events carry authoritative critical and support outcomes without changing effects', () => {
+  const { state, rook, watch }=fixture();
+  const strikes=[];
+  state.onStrike=(...args)=>strikes.push(args);
+  const expected=E.forecast(rook,watch,null,state).critDamage;
+  assert.ok(E.attack(state,watch,'',()=>0));
+  const strike=strikes[0];
+  assert.equal(strike[0],rook);
+  assert.equal(strike[1],watch);
+  assert.equal(strike[7],true);
+  assert.equal(strike[3],expected);
+  const profile=E.newProfile();
+  profile.clears={rescue:1};E.updateRoster(profile);
+  E.setDeployment(profile,'rook',false);E.setDeployment(profile,'dove',true);
+  profile.units.dove.level=3;profile.units.dove.progress.Staff=2;
+  const battle=E.start(profile), medic=battle.units.find(u=>u.id==='dove');
+  battle.index=battle.order.indexOf('dove'); medic.activations=1;medic.hp-=6;
+  let aid;
+  battle.onAid=(from,to,detail)=>aid={from:from.id,to:to.id,...detail};
+  assert.ok(E.attack(battle,medic,'Field Ward'));
+  assert.deepEqual(aid,{from:'dove',to:'dove',name:'Field Ward',healing:4,clear:false,smoke:true,heal:true});
+  assert.equal(medic.hp,medic.maxHP-2);
+  assert.ok(medic.status.smoke);
+  battle.turn.acted=false;medic.items=['Medkit'];
+  assert.ok(E.itemAction(battle,medic,0));
+  assert.equal(aid.name,'Medkit');assert.equal(aid.healing,2);assert.equal(medic.hp,medic.maxHP);
+});

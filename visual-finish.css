@@ -100,3 +100,11 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .gear-group>.row{gap:8px}
 .gear-option .loss{color:#ffbda5}
 @media(max-width:480px){.gear-grid{grid-template-columns:1fr}}
+
+/* Enhancement 004: keep battle controls and visual canvas on the same tactical surface. */
+.battle .scene{border:1px solid #697994;border-radius:10px;background:#0b101b;box-shadow:0 12px 36px #0008,inset 0 0 0 1px #d6c7f225}
+.scene .field-location{background:#111a28e8;border-color:#b19fc58a;padding:6px 9px;font-weight:650;letter-spacing:.09em;box-shadow:0 2px 8px #0007}
+.field-settings .scene-detail{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:9px 0;color:#e1d6f6;font-size:13px}
+.field-settings .scene-detail select{min-width:140px}
+.combat-outcome li.exchange-aid{color:#b7f4e3;border-left:2px solid #91d8cb;padding-left:9px}
+.combat-outcome li.exchange-critical{color:#ffe0a7;border-left:2px solid #efbf7e;padding-left:9px}

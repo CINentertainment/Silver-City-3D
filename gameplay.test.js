@@ -339,3 +339,35 @@ test('Legacy levelled checkpoint can resume unchanged, then earns mastery and eq
   assert.match(game.panel.innerHTML, /Ready · bonus combat skill/);
   assert.equal(game.checkpoint().units.rook.skills.length, 3);
 });
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' saves graphics preference and shows actual critical, technique and support outcomes',()=>{
+    const profile=E.newProfile();profile.clears={rescue:1};E.updateRoster(profile);
+    profile.units.rook.level=3;profile.units.rook.progress.Sword=2;
+    profile.units.dove.level=3;profile.units.dove.progress.Staff=2;
+    E.setDeployment(profile,'tarn',false);E.setDeployment(profile,'dove',true);
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(profile)]]));
+    game.click('continue-campaign');game.click('deploy');
+    assert.match(game.panel.innerHTML,/3D graphics quality/);
+    game.change('scene-detail','performance');
+    assert.equal(JSON.parse(game.storage.get('silver-city-battle-camera')).sceneDetail,'performance');
+    assert.equal(game.checkpoint().sceneDetail,undefined);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.equal(game.run('sceneDetail'),'performance');
+    game.run(`state.index=state.order.indexOf('rook');
+      const attacker=E.active(state), target=state.units.find(u=>u.side==='enemy');
+      Object.assign(attacker,{x:4,y:3,activations:1});Object.assign(target,{x:5,y:3});
+      E.attack(state,target,'Measured Cut',()=>0);render();`);
+    assert.match(game.panel.innerHTML,/Measured Cut · Critical/);
+    assert.equal(game.run('combatReport[0].element'),'');
+    assert.equal(game.run('combatReport[0].critical'),true);
+    game.run(`state.turn.acted=false;state.index=state.order.indexOf('dove');
+      Object.assign(E.active(state),{activations:1});E.active(state).hp-=4;
+      E.attack(state,E.active(state),'Field Ward');render();`);
+    assert.match(game.panel.innerHTML,/Field Ward · \+4 HP · CONCEAL/);
+    assert.equal(game.run('combatReport[0].aid'),true);
+    game.change('scene-detail','enhanced');
+    assert.equal(game.run('sceneDetail'),'enhanced');
+    game.click('view');assert.equal(game.run('flatView'),true);
+  });
+}

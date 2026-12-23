@@ -1,3 +1,12 @@
+# Build 0.38.0 acceptance checklist
+
+1. Export a 0.37 backup; update at the same origin. Resume the prior suspended mission and verify the same unit, stats, coordinate, order, equipment and progress.
+2. Open the rescue, Lower Pump Gallery, Service Spire, Floodgate Relief, Signal Bastion and North Control Annex/Commander. Rotate at every angle, zoom, pan, select tiles and inspect highlighted targets. Verify the new structural visuals do not change hit geometry, lines of sight or objectives.
+3. Inspect active, critical-HP, Guard, Overwatch, status, interaction, search, cargo and extraction markers. Compare with the Grid view and mission objective text.
+4. Use Fire, Ice, Bloom, Stone and Spark attack abilities, a branch technique, normal attack, critical and counter. Verify damage, status and miss/counter labels against the combat log. Use a heal, cleanse, smoke skill and healing item; compare feedback with actual HP and status.
+5. In Armory, preview each armor and module alongside a cosmetic look and rotate all angles; try Spirit previews and weapon animations. Verify alternate branch preview does not change the actual loadout.
+6. Switch Enhanced/Performance in Battle settings, refresh, confirm the setting persists and compare display responsiveness. Test Fast and short enemy turns, reduced motion and Grid view at desktop and narrow widths. Real canvas checks were performed on representative scenes; Windows browser interaction and device performance remain a manual acceptance step.
+
 # Build 0.37.0 acceptance checklist
 
 1. Export a 0.36 backup and update at the same file path or server origin. Verify old progress and resume a prior suspended battle. The resumed mission should retain its prior stats and moves.

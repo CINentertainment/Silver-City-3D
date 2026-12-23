@@ -1879,7 +1879,7 @@
     b.hp = Math.max(0, b.hp - amount);
     const effect = b.hp > 0 && skill?.effect &&
       !(skill.effect[0] === 'stun' && b.resistant) ? skill.effect[0] : '';
-    state.onStrike?.(a, b, skill, amount, retaliation, effect, b.guard);
+    state.onStrike?.(a, b, skill, amount, retaliation, effect, b.guard, critical);
     addLog(state, a.name + (retaliation ? ' counters ' : ' hits ') + b.name + ' for ' +
       amount + (critical ? ' (critical).' : '.'));
     return true;
@@ -1915,6 +1915,7 @@
     state.turn.acted = true;
     if (skill) a.cooldowns[name] = a.activations + skill.cd + 1;
     if (isAid(skill)) {
+      let healing = 0;
       if (skill.clear) {
         delete target.status.burn;
         delete target.status.poison;
@@ -1922,6 +1923,7 @@
       }
       if (skill.heal) {
         const restored = Math.min(skill.heal, target.maxHP - target.hp);
+        healing = restored;
         target.hp += restored;
         addLog(state, a.name + ' restores ' + restored + ' HP to ' + target.name + '.');
       }
@@ -1929,6 +1931,7 @@
         target.status.smoke = { expires: (target.activations ?? 0) + 1 };
         addLog(state, a.name + ' conceals ' + target.name + '.');
       }
+      state.onAid?.(a, target, { name, healing, clear: Boolean(skill.clear), smoke: Boolean(skill.smoke), heal: Boolean(skill.heal) });
       return true;
     }
     if (strike(state, a, target, skill, rng)) {
@@ -2015,6 +2018,7 @@
         detail = target.name + ' gained +25 AVO';
       }
       consumeSupply(state, unit, index, detail);
+      state.onAid?.(unit, target, { name, healing, clear: Boolean(item.clear), smoke: Boolean(item.smoke), heal: Boolean(item.heal) });
     }
     addLog(state, unit.name + (handoff ? ' hands off ' : ' uses ') + name + ' → ' + target.name + '.');
     return true;

@@ -1,6 +1,16 @@
-> **Current build 0.37.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.38.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.38.0 · Field Presentation**
+
+The existing tactical game now features enhanced Lower Section environments, layered skylines, lit structural platforms, detailed walls, floor and water surfaces, clearer HP/objective markers, visible armor and modules, and all five Spirit impact styles. Critical damage and support actions show their actual results in the Latest exchange, including when animation is disabled. Physical weapon techniques retain distinct neutral effects.
+
+In battle, open **Battle settings → 3D graphics** to choose Enhanced or Performance. Enhanced uses a 2× canvas backing resolution and extra environmental detail. Performance uses 1× resolution and simpler terrain; both retain the same tactical markers, camera and actual game mechanics. Graphics preferences are stored locally, separate from campaign saves. Grid view and reduced motion remain available.
+
+Open **Armory** to preview equipped gear, tier markings, your cosmetic look, weapon attacks and each recruit's Spirit effect. Cosmetic previews do not change equipped tactical gear.
+
+Existing 0.37 progress and suspended missions are compatible. No change to story, map layout, gameplay balance, save schema or dependencies. Export a backup before updating.
 
 **Build 0.37.0 · Character Mastery and Equipment**
 

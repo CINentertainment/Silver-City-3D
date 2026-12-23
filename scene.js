@@ -11,6 +11,11 @@ const Scene = (() => {
   };
   const floorColor = ['#333640', '#353846', '#30333e', '#373842'];
   const scenery = {
+    vault: ['#34364c', '#10101c', '#e5b780'],
+    freight: ['#344754', '#101924', '#f4d389'],
+    'recovery-spire': ['#433957', '#100e1c', '#c5a4ff'],
+    'recovery-flood': ['#1e4657', '#071923', '#7edbdf'],
+    'recovery-bastion': ['#2f425e', '#0b1322', '#a5c6ff'],
     command: ['#1b3944', '#080e17', '#72cbdf'],
     freightyard: ['#503d38', '#101822', '#f4b887'],
     northannex: ['#233e56', '#0c141f', '#94c8ff'],
@@ -82,9 +87,87 @@ const Scene = (() => {
     ctx.restore();
   }
 
+  // Deterministic layered city silhouettes: no external textures or per-frame random flicker.
+  function cityBackdrop(ctx, darkness, accent, index, view, site) {
+    const drift = (index - 1.5) * 8 + (view.panX ?? 0) * .055;
+    for (let layer = 0; layer < 3; layer++) {
+      const step = [24, 42, 77][layer], bottom = [153, 187, 222][layer];
+      for (let i = -2; i < Math.ceil(width / step) + 2; i++) {
+        const seed = Math.abs(i * 37 + layer * 71) % 97;
+        const x = i * step + drift * (layer + 1) * .45 + seed % 9;
+        const w = step * (.57 + seed % 15 / 40);
+        const top = bottom - (35 + seed * (.85 + layer * .26));
+        ctx.fillStyle = darkness + ['63','a3','ec'][layer];
+        ctx.fillRect(x, top, w, bottom - top);
+        ctx.fillRect(x + 3, top - 6 - seed % 17, w * .44, 8 + seed % 17);
+        if (seed % 3 === 0) ctx.fillRect(x + w * .62, top - 17, 2, 17);
+        ctx.fillStyle = accent + ['20','38','4d'][layer];
+        for (let yy = top + 10; yy < bottom - 6; yy += 10 + layer * 4) {
+          for (let xx = x + 6; xx < x + w - 5; xx += 9 + layer * 2) {
+            if ((Math.round(xx + yy) + seed) % 5 < 2) ctx.fillRect(xx, yy, layer + 1.5, 2);
+          }
+        }
+        if (layer === 2) {
+          ctx.fillStyle = accent + '36';
+          ctx.fillRect(x + w * .78, top + 8, 1, bottom - top - 12);
+          ctx.fillRect(x, bottom - 9, w, 2);
+        }
+      }
+      if (ctx.createLinearGradient) {
+        const fog = ctx.createLinearGradient(0,bottom - 47,0,bottom + 24);
+        fog.addColorStop(0, darkness + '00');
+        fog.addColorStop(.52, accent + (layer === 0 ? '19' : '0d'));
+        fog.addColorStop(1, darkness + '00');
+        ctx.fillStyle = fog;
+        ctx.fillRect(0,bottom-47,width,71);
+      }
+    }
+    // Suspended corridors and service cables establish the floating-city scale.
+    const beamY = 150 + (site === 'recovery-spire' ? -26 : 0);
+    ctx.fillStyle = darkness + 'db';
+    ctx.fillRect(0, beamY, width, 8);
+    ctx.fillRect(0, beamY + 17, width, 3);
+    ctx.fillStyle = accent + '36';
+    for (let x = 12; x < width; x += 79) {
+      ctx.fillRect(x,beamY-10,3,29);
+      ctx.fillRect(x+9,beamY+2,21,1.5);
+    }
+    for (let i = 0; i < 44; i++) {
+      const x = (i * 113 + 19) % width, y = 18 + (i * 61) % 230;
+      ctx.fillStyle = accent + (i % 6 === 0 ? '50' : '19');
+      ctx.fillRect(x,y,i % 6 === 0 ? 2 : 1,1);
+    }
+  }
+
   function elementalImpact(ctx, element, x, y, phase, scale) {
     const progress = (phase - 0.22) / 0.78;
     if (progress <= 0) return;
+    if (['Spark','Bloom','Stone'].includes(element)) {
+      const tint = palette[element];
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4 + .21;
+        const r = (9 + progress * (19 + i % 3 * 6)) * scale;
+        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r * .65 - progress * 9 * scale;
+        ctx.beginPath();
+        if (element === 'Spark') {
+          ctx.moveTo(x + Math.cos(a)*r*.35,y+Math.sin(a)*r*.3);
+          ctx.lineTo(px-5*scale,py+2*scale);
+          ctx.lineTo(px+2*scale,py-5*scale);
+          ctx.lineTo(px+7*scale,py+3*scale);
+          ctx.strokeStyle = i % 2 ? '#fff4bc' : tint;
+          ctx.lineWidth = 1.8 * scale;
+          ctx.stroke();
+        } else {
+          const d = (element === 'Stone' ? 4.5 : 3) * scale * (1.25 - progress*.35);
+          ctx.moveTo(px-d,py); ctx.lineTo(px,py-d);
+          ctx.lineTo(px+d,py+1); ctx.lineTo(px+d*.15,py+d);
+          ctx.closePath();
+          ctx.fillStyle = i % 2 ? tint : element === 'Stone' ? '#aa8c72' : '#ffe0f2';
+          ctx.fill();
+        }
+      }
+      return;
+    }
     const fire = element === 'Fire';
     for (let i = 0; i < 9; i++) {
       const angle = i * 2.4;
@@ -222,9 +305,9 @@ const Scene = (() => {
     }
   }
 
-  function vaultTile(tile, opened, box, plate) {
+  function vaultTile(tile, opened, box, plate, detail) {
     const { x, y } = tile;
-    const armor = ['#665d58', '#2f2a2c', '#49403e'];
+    const armor = ['#656579', '#2b2c3b', '#454657'];
     const signal = opened ? '#d2ecff' : '#ffc678';
     if (tile.wall) {
       const rim = x === 0 || x === 10 || y === 0 || y === 7;
@@ -242,6 +325,29 @@ const Scene = (() => {
         box(x + 0.035, y + 0.035, 0, 0.93, 0.93, height, armor);
         box(x + 0.12, y + 0.13, height, 0.76, 0.12, 0.028,
           (x + y) % 3 === 0 ? ['#ffbe76', '#784c36', '#ac794c'] : armor);
+        if (detail) {
+          const cap = ['#818599','#43455a','#5b6076'];
+          const inset = ['#373c51','#202434','#2b3244'];
+          box(x+.075,y+.075,height,.85,.85,.032,cap);
+          box(x+.13,y+.13,height+.033,.74,.74,.012,inset);
+          for (const edge of [.13,.73]) {
+            box(x+edge,y+.09,height+.046,.14,.82,.011,cap);
+            box(x+.09,y+edge,height+.046,.82,.14,.011,cap);
+          }
+          for (const offset of [.11,.77]) {
+            box(x+offset,y+.945,.02,.12,.027,height*.94,cap);
+            box(x+.945,y+offset,.02,.027,.12,height*.94,cap);
+            box(x+.027,y+offset,.02,.027,.12,height*.94,cap);
+          }
+          box(x+.27,y+.944,.045,.46,.028,height*.62,inset);
+          box(x+.945,y+.27,.045,.028,.46,height*.62,inset);
+          box(x+.027,y+.27,.045,.028,.46,height*.62,inset);
+          if ((x+y)%3===0) {
+            box(x+.30,y+.973,height*.73,.40,.015,.027,[signal,signal,signal]);
+            box(x+.971,y+.30,height*.73,.015,.40,.027,[signal,signal,signal]);
+            box(x+.013,y+.30,height*.73,.015,.40,.027,[signal,signal,signal]);
+          }
+        }
       }
       return;
     }
@@ -544,7 +650,7 @@ const Scene = (() => {
     }
   }
 
-  function northAnnexTile(tile, environment, time, box, plate) {
+  function northAnnexTile(tile, environment, time, box, plate, detail = false) {
     const { x, y, elevation: z } = tile;
     const panel = ['#cadce9', '#6f8da9', '#9cb9cd'];
     const steel = ['#45515f', '#202630', '#34414c'];
@@ -557,6 +663,16 @@ const Scene = (() => {
       box(x + 0.03, y + 0.03, 0, 0.94, 0.94, height, upper ? panel : steel);
       if (upper) box(x + 0.12, y + 0.16, height, 0.76, 0.14, 0.11, glass);
       else if ((x + y) % 2) box(x + 0.12, y + 0.84, height - 0.10, 0.76, 0.13, 0.04, amber);
+      if(detail){
+        const frame=upper?['#9ebad0','#5c7d98','#829fb9']:['#72879a','#354350','#516371'];
+        box(x+.075,y+.075,height,.85,.85,.018,frame);
+        box(x+.19,y+.19,height+.02,.62,.62,.013,upper?glass:steel);
+        for(const edge of [.11,.75]){
+          box(x+edge,y+.956,.025,.12,.022,height*.75,frame);
+          box(x+.021,y+edge,.025,.022,.12,height*.75,frame);
+          box(x+.957,y+edge,.025,.022,.12,height*.75,frame);
+        }
+      }
       return;
     }
     if (tile.highGround) {
@@ -681,19 +797,39 @@ const Scene = (() => {
     }
   }
 
-  function galleryTile(tile, powered, time, box, plate, face) {
+  function galleryTile(tile, powered, time, box, plate, face, detail = false) {
     const { x, y, elevation = 0 } = tile;
     const steel = ['#637781', '#243945', '#3e565f'];
     const warning = powered ? '#a4e6c4' : '#d29a66';
     if (tile.wall) {
       const outer = x === 0 || x === 10 || y === 0 || y === 7;
+      const z = outer ? .26 : .53;
       box(x + 0.03, y + 0.03, -0.04, 0.94, 0.94, outer ? 0.30 : 0.57, steel);
+      if(detail){
+        const cap=['#91aab4','#3c505f','#576f7b'];
+        box(x+.07,y+.07,z,.86,.86,.032,cap);
+        box(x+.16,y+.16,z+.033,.68,.68,.01,['#354c5a','#243945','#3e565f']);
+        for(let i=0;i<5;i++)box(x+.20+i*.125,y+.24,z+.045,.049,.52,.014,cap);
+        for(const edge of [.13,.75]){
+          box(x+edge,y+.95,.01,.11,.032,z*.84,cap);
+          box(x+.015,y+edge,.01,.032,.11,z*.84,cap);
+          box(x+.954,y+edge,.01,.032,.11,z*.84,cap);
+        }
+        if((x+y)%3===0)box(x+.29,y+.968,z*.72,.42,.018,.027,[warning,warning,warning]);
+      }
       return;
     }
     if (tile.water) {
       const drift = ((x * 0.13 + y * 0.21 + time * 0.42) % 0.52);
       for (const offset of [0.24, 0.67]) {
         plate(x + 0.05 + drift, y + offset, 0.36, 0.024, elevation + 0.005, '#367181');
+      }
+      if(detail){
+        for(let i=0;i<5;i++){
+          const offset=(x*.17+y*.11+i*.27+time*.16)% .64;
+          plate(x+.08+offset,y+.12+i*.15,.19+i%2*.11,.014,elevation+.007,'#80cce244');
+        }
+        plate(x+.07,y+.07,.86,.018,elevation+.004,'#83def02e');
       }
       return;
     }
@@ -763,7 +899,7 @@ const Scene = (() => {
 
   // Recovery Circuit has three purpose-built tactical environments with the
   // same projection and selectable floor geometry as the original campaign.
-  function recoveryTile(tile, environment, time, box, plate, face) {
+  function recoveryTile(tile, environment, time, box, plate, face, detail) {
     const { x, y, elevation = 0 } = tile;
     const spire = environment.site === 'recovery-spire';
     const flood = environment.site === 'recovery-flood';
@@ -772,7 +908,7 @@ const Scene = (() => {
     const light = spire ? (environment.alarm ? '#efa691' : '#d9bdff') :
       flood ? (environment.powered ? '#f2d39a' : '#cc9c72') : environment.panel ? '#b9dcff' : '#d5ab82';
     if (flood) {
-      galleryTile(tile, environment.powered, time, box, plate, face);
+      galleryTile(tile, environment.powered, time, box, plate, face, detail);
       if (!tile.wall && !tile.water && (y === 3 || y === 6)) {
         for (const side of [.08,.86]) plate(x + .06, y + side, .88, .045, elevation + .013, light);
       }
@@ -783,6 +919,20 @@ const Scene = (() => {
       const height = outer ? .29 : .58;
       box(x + .03, y + .03, 0, .94, .94, height, alloy);
       if (!outer && (x + y) % 2) box(x + .09, y + .12, height, .82, .13, .07, [light, light, light]);
+      if (detail) {
+        box(x+.07,y+.07,height,.86,.86,.025,alloy);
+        box(x+.17,y+.17,height+.026,.66,.66,.018,[alloy[1],alloy[1],alloy[2]]);
+        for (const offset of [.13,.73]) {
+          box(x+offset,y+.96,.025,.12,.029,height*.79,alloy);
+          box(x+.016,y+offset,.025,.029,.12,height*.79,alloy);
+          box(x+.955,y+offset,.025,.029,.12,height*.79,alloy);
+        }
+        if ((x+y)%3===0) {
+          box(x+.29,y+.975,height*.72,.42,.015,.037,[light,light,light]);
+          box(x+.012,y+.29,height*.72,.015,.42,.037,[light,light,light]);
+          box(x+.973,y+.29,height*.72,.015,.42,.037,[light,light,light]);
+        }
+      }
       return;
     }
     if (tile.highGround) {
@@ -991,6 +1141,10 @@ const Scene = (() => {
       const progress = strikeProgress(attack, time);
       if (progress <= 0 || progress >= 1) continue;
       const style = strikeStyle(attack);
+      if(attack.aid){
+        if(attack.attacker===unit.id){pose.lift+=.025*pulse(progress,0,1);pose.weapon+=.35*pulse(progress,0,1);}
+        continue;
+      }
       const length = Math.hypot(attack.to.x - attack.from.x, attack.to.y - attack.from.y) || 1;
       const dx = (attack.to.x - attack.from.x) / length;
       const dy = (attack.to.y - attack.from.y) / length;
@@ -1032,8 +1186,10 @@ const Scene = (() => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const project = camera(index, studio, view);
-    canvas.width = width * 2;
-    canvas.height = height * 2;
+    const enhanced = view.detail !== 'performance';
+    const resolution = enhanced ? 2 : 1;
+    canvas.width = width * resolution;
+    canvas.height = height * resolution;
     let frame = 0;
     const first = performance.now();
     const [horizon, darkness, accent] = scenery[environment?.site] ?? defaultScenery;
@@ -1063,7 +1219,7 @@ const Scene = (() => {
       const faces = [];
       let projectModel = project;
       let opacity = 1;
-      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
       ctx.clearRect(0, 0, width, height);
       if (ctx.createLinearGradient) {
         const sky = ctx.createLinearGradient(0, 0, width * 0.24, height);
@@ -1075,7 +1231,8 @@ const Scene = (() => {
         light(ctx, width * 0.23, 112, 360, accent, 0.19, 0.57);
         light(ctx, width * 0.82, height * 0.74, 250, accent, 0.11, 0.67);
         if (!studio && !['room', 'camp'].includes(environment?.site)) {
-          for (let i = 0; i < 23; i++) {
+          if (enhanced) cityBackdrop(ctx, darkness, accent, index, view, environment?.site);
+          else for (let i = 0; i < 23; i++) {
             const x = 39 * i + 9;
             const top = 120 - (i * 59 % 112);
             ctx.fillStyle = darkness + '99';
@@ -1351,6 +1508,17 @@ const Scene = (() => {
           sculpt(x, y, [[.54, .135, .14], [.61, .197, .189], [.722, .211, .185], [.774, .132, .11]], helmet);
           box(x - .075, y + .092, .655, .15, .023, .030, visor);
           box(x - .044, y + .097, .585, .088, .023, .059, dark);
+          if(enhanced && !boss){
+            if(['Gun','Carbine','Railgun','Crossbow'].includes(unit.branch)){
+              box(x+.058,y+.101,.678,.057,.036,.042,visor);
+              box(x+.074,y-.018,.71,.045,.035,.095,trim);
+            }else if(['Shield','Hammer','Greatsword','Axe'].includes(unit.branch)){
+              box(x-armor*.53-.05,y-.09,.445,.13,.20,.12,trim);
+              box(x+armor*.53-.08,y-.09,.445,.13,.20,.12,trim);
+            }else if(unit.branch==='Staff'){
+              sculpt(x,y-.012,[[.76,.15,.13],[.82,.115,.10],[.88,.048,.05]],trim);
+            }
+          }
           if (boss) {
             sculpt(x, y - .15, [[.08, .40, .06, 0, -.12], [.50, .30, .05]], ['#9b5556','#4a252f','#713d47']);
             sculpt(x, y, [[.766, .182, .127], [.824, .152, .107], [.861, .065, .073]], trim);
@@ -1404,6 +1572,36 @@ const Scene = (() => {
             box(x - armor / 2 - 0.075, y - 0.09, 0.30, 0.075, 0.14, 0.19, steel);
             box(x + armor / 2, y - 0.09, 0.30, 0.075, 0.14, 0.19, steel);
           }
+        }
+        if (!unit.civilian && unit.side !== 'enemy') {
+          // Functional loadout parts sit above the existing cosmetic outfit.
+          const fabric = ['#66758d','#28364b','#425671'];
+          const plating = ['#a6b5c6','#526477','#76899f'];
+          const armorId = unit.gear?.armor;
+          if (armorId === 'reinforced-vest') {
+            for (const side of [-1,1]) {
+              sculpt(x+side*armor*.37,y+.118,[[.31,.105,.06],[.43,.139,.085],[.49,.108,.06]],plating);
+            }
+            box(x-armor*.35,y+.158,.36,armor*.7,.025,.034,[tint,fabric[1],fabric[2]]);
+          } else if (armorId === 'scout-harness') {
+            for (const side of [-1,1]) box(x+side*armor*.28-.017,y+.133,.29,.043,.035,.21,fabric);
+            box(x-.06,y+.155,.35,.12,.04,.044,plating);
+          } else if (armorId === 'fieldweave') {
+            sculpt(x,y+.025,[[.26,armor*.91,.232],[.40,armor*1.03,.262],[.49,armor*.84,.235]],fabric);
+            box(x-.026,y+.163,.30,.052,.025,.15,[tint,fabric[1],fabric[2]]);
+          }
+          const moduleId=unit.gear?.module;
+          if (moduleId === 'targeting-lens') {
+            box(x+.062,y+.088,.643,.051,.041,.046,['#b8e9fc','#355970','#57849a']);
+            box(x+.069,y+.128,.653,.036,.011,.025,['#d5f7ff','#739fb3','#83bad4']);
+          } else if (moduleId === 'guard-matrix') {
+            box(x-armor*.54,y+.051,.34,.073,.123,.106,plating);
+            box(x-armor*.54+.012,y+.172,.369,.048,.012,.038,[tint,tint,tint]);
+          } else if (moduleId === 'mobility-actuator') {
+            for (const side of [-1,1]) box(x+side*.083-.03,y+.071,.075,.06,.042,.141,[tint,fabric[1],fabric[2]]);
+          }
+          for(let rank=1;rank<(unit.tier??1);rank++) box(x-.075+rank*.05,y+.16,.275,.03,.016,.031,
+            ['#f7d7a2','#b48056','#dec093']);
         }
         if (unit.civilian) return;
         const hand = x + armor / 2 + 0.07;
@@ -1467,6 +1665,45 @@ const Scene = (() => {
         }
       }
 
+      if(studio && enhanced && tiles.length===1){
+        const tile=tiles[0], x=tile.x+.5,y=tile.y+.5;
+        const rim=Array.from({length:8},(_,i)=>{
+          const a=Math.PI/8+i*Math.PI/4;
+          return [x+Math.cos(a)*.77,y+Math.sin(a)*.77,-.05];
+        });
+        const low=rim.map(([a,b])=>[a,b,-.15]);
+        for(let i=0;i<8;i++){
+          const j=(i+1)%8;
+          outline([rim[i],rim[j],low[j],low[i]].map(p=>project(...p)),'#273449','#75859f',.8);
+        }
+        outline(rim.map(p=>project(...p)),'#3a465c','#baabc9',1.3);
+        const inner=rim.map(([a,b])=>project(x+(a-x)*.88,y+(b-y)*.88,-.045));
+        outline(inner,null,'#d4c0f1',1.5);
+      }
+      // A structural plinth sits below the map; it never changes tile elevation or hit regions.
+      if (enhanced && !studio && tiles.length >= 77 && !['room','camp'].includes(environment?.site)) {
+        const left = Math.min(...tiles.map(tile => tile.x)), right = Math.max(...tiles.map(tile => tile.x)) + 1;
+        const top = Math.min(...tiles.map(tile => tile.y)), bottom = Math.max(...tiles.map(tile => tile.y)) + 1;
+        const steep=index===0 || index===3;
+        const deckTop=steep?-.075:-.15, deckBase=steep?-.22:-.46;
+        const deck = [[left-.035,top-.035,deckTop],[right+.035,top-.035,deckTop],[right+.035,bottom+.035,deckTop],[left-.035,bottom+.035,deckTop]];
+        const [cx,cy] = project((left+right)/2,(top+bottom)/2,deckBase);
+        light(ctx,cx,cy+13,Math.min(400,(right-left)*33)*(view.zoom??1),'#030610',.83,.47);
+        for (const [a,b] of [[deck[2],deck[3]], index < 2 ? [deck[3],deck[0]] : [deck[1],deck[2]]]) {
+          const bottomA=[a[0],a[1],deckBase],bottomB=[b[0],b[1],deckBase];
+          outline([a,b,bottomB,bottomA].map(p=>project(...p)),'#171c29','#536078',1.1);
+          const count=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1]));
+          for(let i=0;i<count;i++){
+            const at=(i+.10)/count,bt=(i+.89)/count;
+            const edge=(t,z)=>project(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z);
+            const depth=deckTop-deckBase, rail=deckTop-depth*.12, low=deckBase+depth*.23;
+            outline([edge(at,rail),edge(bt,rail),edge(bt,low),edge(at,low)],'#232b3b','#3c4a60',.8);
+            if(i%3===0)outline([edge(at,rail),edge(bt,rail),edge(bt,rail-depth*.11),edge(at,rail-depth*.11)],accent+'b5');
+          }
+        }
+        outline(deck.map(p=>project(...p)),'#253044','#7586a3',1.3);
+      }
+
       for (const tile of tiles) {
         const { x, y } = tile;
         const variation = (x * 73 + y * 47 + x * y * 13) % 101;
@@ -1492,6 +1729,23 @@ const Scene = (() => {
             plate(x + offset, y + .13, .027, .027, seam, '#c5d1d552');
             plate(x + offset, y + .83, .027, .027, seam, '#0a0d16a0');
           }
+          if (enhanced && !tile.path && !tile.selected && !tile.aim) {
+            const seamTint = accent + '22';
+            if ((x+y)%2===0) {
+              plate(x+.16,y+.15,.65,.012,seam+.0001,seamTint);
+              plate(x+.16,y+.15,.013,.66,seam+.0001,seamTint);
+            }
+            if (variation>50) {
+              plate(x+.22,y+.72,.23,.018,seam+.0001,'#0d15205b');
+              plate(x+.34,y+.76,.29,.009,seam+.0001,'#d8e1ef35');
+            }
+            if (tile.highGround || tile.coverFacing) {
+              const c=tile.coverFacing;
+              const mark=c==='west'?[.035,.17,.045,.66]:c==='east'?[.92,.17,.045,.66]:
+                c==='north'?[.17,.035,.66,.045]:[.17,.92,.66,.045];
+              plate(x+mark[0],y+mark[1],mark[2],mark[3],seam+.004,'#f6d295');
+            }
+          }
           if (variation > 68 && !tile.path && !tile.selected) {
             plate(x + .22, y + .09, .49, .13, seam, '#10172075');
             for (let bar = 0; bar < 5; bar++) {
@@ -1509,13 +1763,13 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
-        if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face);
+        if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
         if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
         if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);
         if (environment?.site === 'junction') junctionTile(tile, environment.gates, box, plate, face);
         if (environment?.site === 'annexcommander') {
-          northAnnexTile(tile, environment, time, box, plate);
+          northAnnexTile(tile, environment, time, box, plate, enhanced);
           if (tile.shieldRelay) {
             const lamp = tile.relayPowered ? '#78d8ff' : '#68717d';
             box(x + .25, y + .25, elevation, .50, .50, .33, ['#879eaf', '#304159', '#536b82']);
@@ -1534,15 +1788,15 @@ const Scene = (() => {
             }
           }
         }
-        if (environment?.site === 'northannex') northAnnexTile(tile, environment, time, box, plate);
+        if (environment?.site === 'northannex') northAnnexTile(tile, environment, time, box, plate, enhanced);
         if (environment?.site === 'freightyard') freightYardTile(tile, environment, time, box, plate);
-        if (environment?.site === 'gallery') galleryTile(tile, environment.powered, time, box, plate, face);
+        if (environment?.site === 'gallery') galleryTile(tile, environment.powered, time, box, plate, face, enhanced);
         if (environment?.site === 'exchange') exchangeTile(tile, environment.alarm, box, plate, face);
         if (environment?.site === 'transfer') transferTile(tile, environment.crate, box, plate, face);
         if (environment?.site === 'command') commandTile(tile, box, plate);
         if (environment?.site === 'pump') pumpTile(tile, environment.open, box, plate, face);
         if (environment?.site === 'annex') annexTile(tile, box, plate, face);
-        if (environment?.site === 'vault') vaultTile(tile, environment.opened, box, plate);
+        if (environment?.site === 'vault') vaultTile(tile, environment.opened, box, plate, enhanced);
         if (environment?.site === 'freight') {
           const rise = environment.departed ? 0.95 * time * time * (3 - 2 * time) : 0;
           freightTile(tile, environment, rise, box, plate);
@@ -1605,11 +1859,21 @@ const Scene = (() => {
           for (const [dx, dy, h] of [[0.30, 0.44, 0.26], [0.51, 0.40, 0.36], [0.67, 0.56, 0.23]]) {
             face([[x + dx - 0.12, y + dy, 0], [x + dx + 0.13, y + dy, 0],
               [x + dx, y + dy, h]], '#f6ad6b');
+            if(enhanced){
+              face([[x+dx-.073,y+dy+.016,0],[x+dx+.075,y+dy+.016,0],[x+dx+.02,y+dy+.016,h*.64]],'#ffe9ac');
+              face([[x+dx-.105,y+dy-.025,0],[x+dx+.02,y+dy-.025,h*.84],[x+dx+.14,y+dy-.025,0]],'#b96547');
+            }
           }
         }
       }
 
       opacity = 1;
+      if(enhanced && !studio && !['room','camp'].includes(environment?.site)){
+        for(const tile of tiles.filter(t=>t.cover || (t.wall && t.x>0&&t.x<10&&t.y>0&&t.y<7))){
+          const [px,py]=project(tile.x+.57,tile.y+.74,heightAt(tile)+.009);
+          light(ctx,px,py,30*(view.zoom??1),'#060a11',.22,.52);
+        }
+      }
       const labels = [];
       const actors = tiles.filter(tile => tile.actor);
       if (time < 1) {
@@ -1692,6 +1956,19 @@ const Scene = (() => {
         }
       }
 
+      if (!studio && !hideLabels) {
+        for (const tile of tiles) {
+          if (tile.actor || tile.wall || tile.water) continue;
+          const mark = tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
+            tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
+            tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
+          if (!mark) continue;
+          const [px,py]=project(tile.x+.5,tile.y+.5,heightAt(tile)+.44);
+          outline([[px,py-11],[px+11,py],[px,py+11],[px-11,py]],'#121a26e8',mark[1],1.4);
+          ctx.fillStyle=mark[1];ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.fillText(mark[0],px,py+4);
+        }
+      }
+
       if (environment?.site === 'pump' && !hideLabels) {
         for (const tile of tiles.filter(tile => tile.gate || tile.extraction)) {
           const [px, py] = project(tile.x + 0.5, tile.y + 0.5, tile.gate ? 0.84 : 0.16);
@@ -1714,19 +1991,21 @@ const Scene = (() => {
           ctx.fillText(unit.name, px, py - 3);
           continue;
         }
-        if (active) {
-          ctx.fillStyle = '#fff0cb';
-          ctx.fillRect(px - 19, py - 10, 38, 23);
+        const plateWidth=42;
+        outline([[px-plateWidth/2+4,py-11],[px+plateWidth/2-4,py-11],[px+plateWidth/2,py-7],
+          [px+plateWidth/2,py+11],[px-plateWidth/2,py+11],[px-plateWidth/2,py-7]],'#101724f0',active?'#fff0cb':team+'92',active?2:1);
+        if(active){
+          outline([[px-5,py+12],[px+5,py+12],[px,py+18]],'#fff0cb');
         }
-        ctx.fillStyle = '#181922';
-        ctx.fillRect(px - 17, py - 8, 34, 19);
         ctx.fillStyle = team;
         ctx.font = 'bold 12px system-ui';
         ctx.textAlign = 'center';
         ctx.fillText((unit.civilian && unit.name.startsWith('Crew ') ? unit.name.slice(-1) : unit.name[0]) + ' ' + unit.hp, px, py + 4);
-        ctx.fillRect(px - 16, py + 7, 32 * unit.hp / unit.maxHP, 2);
+        ctx.fillStyle='#354052';ctx.fillRect(px-18,py+7,36,3);
+        ctx.fillStyle = unit.hp/unit.maxHP<=.3 ? '#ffa897' : team;
+        ctx.fillRect(px-18,py+7,36*Math.max(0,Math.min(1,unit.hp/unit.maxHP)),3);
         const glyphs = [['burn', '▲', '#ffc78c'], ['poison', '●', '#eea4d4'],
-          ['root', '◆', '#9ee5f7'], ['stun', '✦', '#e4bcff'], ['pendingSlow', '▼', '#9ee5f7'], ['smoke', '▧', '#e0dfea']];
+          ['root', '◆', '#9ee5f7'], ['stun', '✦', '#e4bcff'], ['pendingSlow', '▼', '#9ee5f7'], ['slow','▼','#9ee5f7'], ['smoke', '▧', '#e0dfea']];
         if (carriesLog) {
           ctx.fillStyle = '#432e1d';
           ctx.fillRect(px + 19, py - 8, 16, 17);
@@ -1735,10 +2014,14 @@ const Scene = (() => {
         }
         let glyphX = px - 14;
         for (const [key, icon, color] of glyphs) {
-          if (!unit.status[key]) continue;
+          if (!unit.status?.[key]) continue;
           ctx.fillStyle = color;
           ctx.fillText(icon, glyphX, py - 12);
           glyphX += 9;
+        }
+        if(unit.guard || unit.overwatch){
+          ctx.fillStyle='#f6d59b';
+          ctx.fillText(unit.guard && unit.overwatch?'▣ ◎':unit.guard?'▣':'◎',px+19,py-13);
         }
       }
       for (const attack of attacks) {
@@ -1746,6 +2029,33 @@ const Scene = (() => {
         const [ax, ay] = project(attack.from.x + 0.5, attack.from.y + 0.5, heightAt(attack.from) + 0.49);
         const [bx, by] = project(attack.to.x + 0.5, attack.to.y + 0.5, heightAt(attack.to) + 0.49);
         const phase = strikeProgress(attack, time);
+        if(attack.aid){
+          if(phase<=0 || phase>=1)continue;
+          const scale=(view.zoom??1);
+          ctx.globalAlpha=Math.sin(phase*Math.PI);
+          const radius=(12+phase*26)*scale;
+          light(ctx,bx,by,radius+15,'#a1eede',.65,.78);
+          const ring=Array.from({length:24},(_,i)=>{
+            const a=i*Math.PI/12;
+            return [bx+Math.cos(a)*radius,by+Math.sin(a)*radius*.63];
+          });
+          outline(ring,null,'#a6f2dc',2);
+          for(let i=0;i<6;i++){
+            const t=i*Math.PI/3+phase;
+            const x=bx+Math.cos(t)*radius*.82,y=by+Math.sin(t)*radius*.47-phase*18;
+            ctx.fillStyle='#d8fff1';ctx.fillRect(x-2,y-2,4,4);
+          }
+          if(!studio && phase>.25){
+            ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.fillStyle='#d7fff2';
+            const text=attack.healing?'+'+attack.healing+' HP':attack.aidLabel||'SUPPORT';
+            const labelX=Math.max(75,Math.min(width-75,bx)),rise=Math.max(19,by-44-phase*30);
+            if(ctx.strokeText){ctx.lineWidth=4;ctx.strokeStyle='#121b27';ctx.strokeText(text,labelX,rise);}
+            ctx.fillText(text,labelX,rise);
+            if(attack.healing&&attack.aidLabel){ctx.font='bold 11px system-ui';ctx.fillText(attack.aidLabel,labelX,rise+14);}
+          }
+          ctx.globalAlpha=1;
+          continue;
+        }
         const peak = strikeStyle(attack).peak;
         if (phase <= peak * 0.5 || phase >= 1) continue;
         const projectile = attack.ranged && !['Sword', 'Lance', 'Hammer', 'Greatsword', 'Staff'].includes(attack.branch);
@@ -1815,8 +2125,8 @@ const Scene = (() => {
           }
           ctx.stroke();
         }
-        if (attack.damage && ['Fire', 'Ice'].includes(attack.element)) {
-          elementalImpact(ctx, attack.element, bx, by, phase, studio ? 1.65 : 1);
+        if (attack.damage && Object.hasOwn(palette, attack.element)) {
+          elementalImpact(ctx, attack.element, bx, by, phase, zoom);
         }
         if (attack.blocked && phase > 0.22) {
           outline([[bx - 11, by - 11], [bx + 11, by - 11], [bx + 11, by + 4],
@@ -1829,21 +2139,22 @@ const Scene = (() => {
         }
         if (!studio && phase > Math.max(0.35, peak)) {
           const label = (attack.retaliation ? 'COUNTER · ' : '') +
-            (attack.damage ? (attack.blocked ? 'GUARD · ' : '') + '−' + attack.damage : 'DODGE');
-          ctx.fillStyle = '#fff4de';
+            (attack.damage ? (attack.critical ? 'CRITICAL · ' : '') + (attack.blocked ? 'GUARD · ' : '') + '−' + attack.damage : 'DODGE');
+          ctx.fillStyle = attack.critical ? '#ffe29d' : '#fff4de';
           ctx.font = 'bold 17px system-ui';
           ctx.textAlign = 'center';
-          const rise = by - 21 - 29 * phase;
+          const rise = Math.max(20,by - 37 - 29 * phase);
+          const labelX = Math.max(100,Math.min(width-100,bx));
           if (ctx.strokeText) {
             ctx.strokeStyle = '#11101a';
             ctx.lineWidth = 4;
-            ctx.strokeText(label, bx, rise);
+            ctx.strokeText(label, labelX, rise);
           }
-          ctx.fillText(label, bx, rise);
+          ctx.fillText(label, labelX, rise);
           if (attack.effect) {
             ctx.fillStyle = attack.color;
             ctx.font = 'bold 12px system-ui';
-            ctx.fillText(attack.effect.toUpperCase(), bx, rise + 15);
+            ctx.fillText(attack.effect.toUpperCase(), labelX, rise + 15);
           }
         }
         ctx.globalAlpha = 1;

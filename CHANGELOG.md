@@ -1,3 +1,13 @@
+# Silver City 3D · Build 0.38.0 · Field Presentation
+
+- Layered, deterministic Lower Section city backgrounds with mission-specific color and lighting; structural battlefield platforms, lit wall modules, floor wear, water reflections, and additional detail in Vault, Recovery Circuit, flooded galleries and the Control Annex.
+- Armor and modules from 0.37 appear on the combatant and Armory model alongside existing cosmetics. Weapon tier markings, differentiated enemy gear and an Armory display stand improve silhouettes.
+- New objective diamonds, HP plates/bars, active-unit arrow, and Guard/Overwatch symbols communicate tactical state. Existing camera projection, hit regions and Grid view are unchanged.
+- All five Spirit impact families now have distinctive effects and Armory previews. Physical techniques are no longer presented as Spirit strikes. Critical hits and ally support actions use captured combat outcomes for animated feedback and the written latest exchange; no combat-rule or balance change.
+- Battle settings offer Enhanced (default; 2× backing canvas) and Performance (1× backing canvas and simpler scene) graphics, stored per browser. Reduced motion, battle speed and Grid view are retained.
+- The standalone and integrated web editions share the same renderer and save format. No new assets, dependencies, roster, maps or story canon were added.
+- Automated tests: 83 passed. Real canvas inspection covered five mission scenes, Armory, critical/support animations and Performance mode. Full Windows browser and device-performance acceptance remain pending.
+
 # Silver City 3D · Build 0.37.0 · Character Mastery and Equipment
 
 - Added third weapon tier and 12 branch-specific techniques earned through recruit level and branch mission clears. Techniques use existing action/cooldown, support and status systems, without occupying Spirit skill slots.

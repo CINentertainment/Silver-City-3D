@@ -170,3 +170,73 @@ test('Recovery Circuit environments paint distinct terrain, active objectives an
   }
   assert.equal(signatures.size,3);
 });
+
+test('Enhanced graphics add environment material detail; Performance preserves labels and hit geometry',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const profile=E.newProfile(),battle=E.start(profile);
+  const tiles=E.map.flatMap((row,y)=>[...row].map((symbol,x)=>({
+    x,y,wall:symbol==='#',fire:symbol==='~',vault:symbol==='V',cover:symbol==='C',actor:E.unitAt(battle,x,y)
+  })));
+  const draw=detail=>{
+    let paths=0;const fills=[],labels=[];
+    const gradient=()=>({addColorStop(){}});
+    const ctx={beginPath(){},moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));paths++;},
+      lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));paths++;},closePath(){},stroke(){},
+      fill(){fills.push(this.fillStyle);},setTransform(){},clearRect(){},fillRect(){},save(){},restore(){},
+      translate(){},scale(){},createRadialGradient:gradient,createLinearGradient:gradient,fillText(x){labels.push(x);}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    scene.paint(canvas,1,tiles,[],[],new Map(),false,false,false,{site:'vault'},1,{detail});
+    return {width:canvas.width,height:canvas.height,paths,labels,fills};
+  };
+  const enhanced=draw('enhanced'),performance=draw('performance');
+  assert.equal(enhanced.width,scene.width*2);assert.equal(performance.width,scene.width);
+  assert.ok(enhanced.paths>performance.paths);
+  assert.deepEqual(enhanced.labels,performance.labels);
+  assert.ok(enhanced.labels.includes('◇'));
+  for(let angle=0;angle<4;angle++){
+    const a=scene.camera(angle,false,{detail:'enhanced'}),b=scene.camera(angle,false,{detail:'performance'});
+    assert.deepEqual(scene.hitRegion(a,2,3,true,.25),scene.hitRegion(b,2,3,true,.25));
+  }
+});
+
+test('All six equipped gear pieces produce distinct Armory silhouettes without replacing cosmetics',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const recruit={...E.recruits[0],branch:'Sword',tier:3,cosmetics:{outfit:'nightwatch'}};
+  function render(gear){
+    const points=[],fills=[];
+    const ctx={beginPath(){},moveTo(x,y){points.push([x,y]);},lineTo(x,y){points.push([x,y]);},closePath(){},
+      fill(){fills.push(this.fillStyle);},stroke(){},setTransform(){},clearRect(){},fillRect(){}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    scene.paintArmory(canvas,1,{...recruit,gear},'',{zoom:1.2});
+    assert.ok(points.every(pair=>pair.every(Number.isFinite)));
+    return JSON.stringify([points,fills]);
+  }
+  const none=render({});
+  const samples=Object.entries(E.gearCatalog).map(([id,g])=>render({[g.slot]:id}));
+  assert.equal(new Set([none,...samples]).size,7);
+  assert.equal(recruit.cosmetics.outfit,'nightwatch');
+});
+
+test('Five Spirit impacts, criticals and support animations render distinct finite feedback',()=>{
+  let next;
+  const scene=loadScene({performance:{now:()=>0},requestAnimationFrame:fn=>{next=fn;return 1;},cancelAnimationFrame(){}});
+  const actor={...E.start(E.newProfile()).units.find(u=>u.id==='rook')};
+  const target={x:actor.x+1,y:actor.y};const labels=[],paths=[],fills=[];
+  const ctx={beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.push([x,y]);},closePath(){},fill(){fills.push(this.fillStyle);},
+    stroke(){fills.push(this.strokeStyle);},setTransform(){},clearRect(){},fillRect(){},fillText(t){labels.push(t);}};
+  const canvas={isConnected:true,getContext:()=>ctx};const tiles=[{x:actor.x,y:actor.y,actor}];
+  const samples=[];
+  for(const element of Object.keys(scene.palette)){
+    scene.paint(canvas,1,tiles,[],[{attacker:actor.id,from:actor,to:target,color:scene.palette[element],
+      branch:'Sword',damage:4,critical:true,element}],new Map(),true);
+    paths.length=0;fills.length=0;labels.length=0;next(300);
+    assert.ok(labels.includes('CRITICAL · −4'));
+    assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
+    samples.push(JSON.stringify([paths,fills]));
+  }
+  assert.equal(new Set(samples).size,5);
+  scene.paint(canvas,1,tiles,[],[{attacker:actor.id,defender:actor.id,from:actor,to:actor,branch:'Staff',aid:true,healing:4,aidLabel:'CONCEAL'}],new Map(),true);
+  labels.length=0;paths.length=0;next(280);
+  assert.ok(labels.includes('+4 HP'));assert.ok(labels.includes('CONCEAL'));
+  assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
+});

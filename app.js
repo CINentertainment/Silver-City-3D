@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.37.0';
+const buildNumber = '0.38.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -65,7 +65,7 @@ let enemyTimer = null;
 let resultNote = '';
 let revealLoadout = '';
 let revealSupplies = '';
-let { cameraAngle, flatView, cameraView } = loadCamera();
+let { cameraAngle, flatView, cameraView, sceneDetail } = loadCamera();
 let rescueTipsDismissed = false;
 let replayRescueTips = false;
 let savedBattleData = '';
@@ -119,6 +119,7 @@ function loadCamera() {
   return {
     cameraAngle: Number.isInteger(angle) && angle >= 0 && angle < Scene.angles.length ? angle : 1,
     flatView: saved?.flatView === true,
+    sceneDetail: saved?.sceneDetail === 'performance' ? 'performance' : 'enhanced',
     cameraView: normalizeBattleView(saved?.cameraView)
   };
 }
@@ -136,7 +137,7 @@ function normalizeBattleView(view) {
 
 function saveCamera() {
   try {
-    localStorage.setItem(cameraKey, JSON.stringify({ cameraAngle, flatView, cameraView }));
+    localStorage.setItem(cameraKey, JSON.stringify({ cameraAngle, flatView, cameraView, sceneDetail }));
   } catch {
     // The current view still works without storage.
   }
@@ -1309,12 +1310,14 @@ function cosmeticMenu() {
     button('armory-zoom', 'Zoom out', '-1', armoryZoom <= 0.8 ? 'disabled' : '') +
     button('armory-zoom', 'Zoom in', '1', armoryZoom >= 2.4 ? 'disabled' : '') +
     button('armory-reset-view', 'Reset view') + button('armory-attack', 'Play attack') +
-    (['Fire', 'Ice'].includes(unit.spirit) ? button('armory-spirit', 'Preview ' + unit.spirit) : '') +
+    (Object.hasOwn(Scene.palette, unit.spirit) ? button('armory-spirit', 'Preview ' + unit.spirit) : '') +
     '</div><p class="muted armory-hint">Drag the model to rotate.</p></div>' +
     '<div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
     '</label><p><strong>Preview</strong><br>' + (E.cosmetics[preview.outfit]?.name ?? 'Standard outfit') +
     ' · ' + (E.cosmetics[preview.effect]?.name ?? 'Standard effect') + '</p>' +
+    '<p class="muted">Field equipment: ' + E.gearSlots.map(slot => E.gearCatalog[loadout.gear?.[slot]]?.name ?? 'Empty').join(' / ') +
+    ' · Tier ' + (branch === loadout.branch ? loadout.tier : 1) + '</p>' +
     (!canSave ? '<p class="muted">Unlock the previewed cosmetics to save this look.</p>' : '') +
     '<div class="row">' + button('armory-clear', 'Clear try-on') +
     button('style-reset', 'Reset outfit', 'outfit', equipped.outfit ? '' : 'disabled') +
@@ -1729,6 +1732,8 @@ function board(unit) {
     (!flatView ? '<div class="row pan-controls" role="group" aria-label="Pan battlefield">' +
       [['left', '←'], ['up', '↑'], ['down', '↓'], ['right', '→']].map(([direction, icon]) =>
         button('camera-pan', icon, direction, 'aria-label="Pan ' + direction + '"')).join('') + '</div>' : '') +
+    '<label class="scene-detail">3D graphics ' + select('scene-detail', option('enhanced','Enhanced',sceneDetail) +
+      option('performance','Performance',sceneDetail), '3D graphics quality') + '</label>' +
     battlePaceControls() + audioControls() + '</details></div>' +
     (threatOverlay && !state.practice ? '<p class="threat-note">Coral outlines show possible enemy move-and-attack reach on the current board.</p>' : '') +
     '<div class="' + (flatView ? 'grid-view' : '') + '"><div class="scene" aria-label="3D tactical map">' +
@@ -1737,7 +1742,7 @@ function board(unit) {
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
     (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
-    '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p>' +
+    '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
     '<p class="legend">Select an enemy or its initiative entry to inspect basic attack range from its current tile.</p></details>';
 }
 
@@ -1995,8 +2000,11 @@ function combatOutcome() {
   if (!combatReport.length) return '';
   return '<section class="combat-outcome" aria-label="Latest exchange" role="status"><h3>Latest exchange</h3><ul>' +
     combatReport.map(attack => {
-      const result = attack.damage ? (attack.blocked ? 'Guarded · ' : '') + attack.damage + ' damage' : 'Dodge';
-      return '<li>' + (attack.retaliation ? 'Counter · ' : '') + attack.fromName + ' → ' + attack.toName +
+      const result = attack.aid ? [attack.heal ? '+' + attack.healing + ' HP' : '', attack.aidLabel].filter(Boolean).join(' · ') :
+        attack.damage ? (attack.critical ? 'Critical · ' : '') + (attack.blocked ? 'Guarded · ' : '') + attack.damage + ' damage' : 'Dodge';
+      return '<li class="' + (attack.aid ? 'exchange-aid' : attack.critical ? 'exchange-critical' : '') + '">' +
+        (attack.retaliation ? 'Counter · ' : '') + attack.fromName + ' → ' + attack.toName +
+        (attack.technique ? ' · ' + attack.technique : attack.aid ? ' · ' + attack.name : '') +
         ' · ' + result + (attack.effect ? ' · ' + attack.effect.toUpperCase() : '') + '</li>';
     }).join('') + '</ul></section>';
 }
@@ -2285,7 +2293,7 @@ function render(enemyPlayback = false) {
       (environment?.changed?.length || animateCargoGate || attackFrames.length > 0 || E.live(state).some(unit => lastActors.some(old =>
         old.id === unit.id && (old.x !== unit.x || old.y !== unit.y))));
     stopAnimation = Scene.paint(canvas, cameraAngle, drawnTiles, lastActors, attackFrames, moveFrames,
-      animate, false, false, environment, 1, { ...cameraView, pace: playbackScale(enemyPlayback), route: movePreview(), fadeWalls: true });
+      animate, false, false, environment, 1, { ...cameraView, pace: playbackScale(enemyPlayback), route: movePreview(), fadeWalls: true, detail: sceneDetail });
   }
   const estate = !state && game.querySelector?.('.estate-preview');
   if (estate && menu === 'camp') {
@@ -2403,7 +2411,7 @@ function paintArmoryPreview(canvas, attack = '') {
   const recruit = E.roster(profile).find(unit => unit.id === styleRecruit);
   const loadout = profile.units[recruit.id];
   stopAnimation = Scene.paintArmory(canvas, armoryAngle, {
-    ...recruit, branch: armoryBranch || loadout.branch, cosmetics: { ...loadout.cosmetics, ...armoryLook }
+    ...recruit, branch: armoryBranch || loadout.branch, tier: !armoryBranch || armoryBranch === loadout.branch ? loadout.tier : 1, gear: loadout.gear, cosmetics: { ...loadout.cosmetics, ...armoryLook }
   }, attack, { orbit: armoryOrbit, zoom: attack ? Math.min(armoryZoom, 1.45) : armoryZoom });
 }
 
@@ -2460,6 +2468,12 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if (operation === 'scene-detail' && state?.phase === 'battle') {
+    sceneDetail = value === 'performance' ? 'performance' : 'enhanced';
+    saveCamera();
+    render();
+    return;
+  }
   if (!state && menu === 'squad' && operation === 'squad-view') {
     if (['all', 'deployed', 'reserve'].includes(value)) squadView = value;
     render();
@@ -3034,13 +3048,21 @@ game.addEventListener('click', event => {
 
 function wireAnimations(battle) {
   battle.onMove = (unit, path) => moveFrames.set(unit.id, path);
-  battle.onStrike = (from, to, skill, damage, retaliation, effect, blocked) => {
-    const element = skill ? from.spirit : '';
+  battle.onStrike = (from, to, skill, damage, retaliation, effect, blocked, critical) => {
+    const name = skill && Object.keys(E.skills).find(name => E.skills[name] === skill);
+    const technique = E.isTechnique(name) ? name : '';
+    const element = skill && !technique ? from.spirit : '';
     FieldAudio.strike({ branch: from.branch, element, damage, retaliation, blocked });
-    const color = skill ? Scene.palette[from.spirit] ?? '#fca483' : E.cosmetics[from.cosmetics?.effect]?.colors[0] ?? '#eee3ff';
+    const color = technique ? '#dcc5ff' : skill ? Scene.palette[from.spirit] ?? '#fca483' : E.cosmetics[from.cosmetics?.effect]?.colors[0] ?? '#eee3ff';
     attackFrames.push({ attacker: from.id, defender: to.id, fromName: from.name, toName: to.name,
       fallen: to.hp <= 0 ? { ...to } : null, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y },
-      color, ranged: E.distance(from, to) > 1, branch: from.branch, finish: skill ? null : from.cosmetics?.effect, damage, retaliation, effect, element, blocked });
+      color, ranged: E.distance(from, to) > 1, branch: from.branch, finish: skill ? null : from.cosmetics?.effect, damage, retaliation, effect, element, blocked, critical, technique });
+  };
+  battle.onAid = (from, to, detail) => {
+    const aidLabel = [detail.clear ? 'CLEANSE' : '', detail.smoke ? 'CONCEAL' : ''].filter(Boolean).join(' · ');
+    attackFrames.push({ aid:true, attacker:from.id, defender:to.id, fromName:from.name, toName:to.name,
+      from:{x:from.x,y:from.y}, to:{x:to.x,y:to.y}, color:'#a6f2dc', branch:from.branch,
+      ...detail, aidLabel: aidLabel || (detail.heal && !detail.healing ? 'FULL HP' : '') });
   };
 }
 
