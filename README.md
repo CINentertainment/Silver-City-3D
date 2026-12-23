@@ -1,6 +1,17 @@
-> **Current build 0.36.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.37.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.37.0 · Character Mastery and Equipment**
+
+Open **Squad** to inspect a recruit's branch mastery and equipment alongside their HP, tactical stats and Spirit skills.
+
+- Tier 2 unlocks at **level 2 + 1 clear** on that branch; Tier 3 at **level 5 + 4 clears** on that branch (+2 Attack total over Tier 1). Switch branches to train a different specialization.
+- At **level 3 + 2 clears**, each of the 12 weapon branches unlocks one automatic technique (a separate fourth battle command if three Spirit skills are equipped). Techniques use normal action, range, counter and cooldown rules. Only the current trained branch technique is active.
+- Two equipment slots, **Armor** and **Module**, offer six permanent pieces with tactical benefits and trade-offs. Unlock pieces at levels 2–4 and purchase them for 45–75 earned Credits per recruit. Purchase equips the item; swapping owned gear or removing it is free. Gear is not transferable. Defense is floored at zero.
+- Gear affects actual starting HP, combat forecasts, initiative and movement. Squad presets store equipped gear, not ownership or credits. Old presets leave current gear alone. Victory results highlight new branch and equipment unlocks.
+
+Existing 0.36 saves (including suspended battles) remain compatible; older active battles keep their original loadout until the next deployment. Make a backup before updating: 0.37 gear and Tier 3 saves are not supported by older builds. No new story canon or real-money purchases are introduced.
 
 **Build 0.36.0 · Recovery Circuit and control polish**
 

@@ -80,6 +80,79 @@
     'Still Point': { range:[1,3], power:2, effect:['root',2], cd:4, description:'Heavy hit and Root for two activations' },
     'Ember Crown': { range:[1,2], power:2, effect:['burn',3], cd:4, description:'Heavy hit and Burn +3' }
   });
+  // Physical weapon mastery is independent of Spirit learning and follows the equipped branch.
+  const branchTechniques = {
+    Sword: 'Measured Cut', Daggers: 'Evasive Lunge', Gun: 'Pinning Volley',
+    Lance: 'Anchor Thrust', Shield: 'Bulwark Shove', Axe: 'Rending Strike',
+    Hammer: 'Impact Wave', Carbine: 'Suppressive Volley', Crossbow: 'Binding Bolt',
+    Greatsword: 'Long Arc', Staff: 'Field Ward', Railgun: 'Focused Discharge'
+  };
+  Object.assign(skills, {
+    'Measured Cut': { range:[1,1], power:1, safe:true, cd:3, description:'Extra damage without retaliation' },
+    'Evasive Lunge': { range:[1,1], power:-1, safe:true, reposition:true, cd:3, description:'Avoid counters and refresh movement after a hit' },
+    'Pinning Volley': { range:[2,4], power:-1, effect:['root',1], cd:3, description:'Root through next activation' },
+    'Anchor Thrust': { range:[1,2], power:0, effect:['root',1], cd:3, description:'Root through next activation' },
+    'Bulwark Shove': { range:[1,1], power:-1, push:true, safe:true, cd:2, description:'Push one tile without retaliation' },
+    'Rending Strike': { range:[1,1], power:3, cd:3, description:'Heavy direct damage' },
+    'Impact Wave': { range:[1,1], power:0, push:true, effect:['slow',1], cd:3, description:'Push one tile and slow next round' },
+    'Suppressive Volley': { range:[1,3], power:-1, effect:['slow',1], cd:2, description:'−4 Speed next round' },
+    'Binding Bolt': { range:[2,4], power:0, effect:['root',1], cd:3, description:'Root through next activation' },
+    'Long Arc': { range:[1,2], power:2, cd:3, description:'Heavy hit at up to two tiles' },
+    'Field Ward': { range:[0,2], heal:4, smoke:true, cd:4, description:'Restore up to 4 HP and give an ally +25 AVO' },
+    'Focused Discharge': { range:[3,5], power:1, safe:true, cd:3, description:'Long-range extra damage without retaliation' }
+  });
+  const gearSlots = ['armor', 'module'];
+  const gearCatalog = {
+    'reinforced-vest': { slot:'armor', name:'Reinforced Vest', level:2, price:45, bonuses:{ hp:4, defense:1, speed:-1 } },
+    'scout-harness': { slot:'armor', name:'Scout Harness', level:2, price:45, bonuses:{ speed:1, avo:5, defense:-1 } },
+    'fieldweave': { slot:'armor', name:'Fieldweave Jacket', level:4, price:75, bonuses:{ hp:3, avo:4 } },
+    'targeting-lens': { slot:'module', name:'Targeting Lens', level:2, price:45, bonuses:{ hit:6, defense:-1 } },
+    'guard-matrix': { slot:'module', name:'Guard Matrix', level:3, price:60, bonuses:{ defense:1, hit:-3 } },
+    'mobility-actuator': { slot:'module', name:'Mobility Actuator', level:4, price:75, bonuses:{ move:1, attack:-1 } }
+  };
+  const isTechnique = name => Object.values(branchTechniques).includes(name);
+  function techniqueUnlocked(unit, branch = unit.branch) {
+    return Object.hasOwn(branchTechniques, branch) && unit.level >= 3 && (unit.progress?.[branch] ?? 0) >= 2;
+  }
+  function validGear(unit) {
+    const owned = unit.gearOwned === undefined ? [] : unit.gearOwned;
+    const equipped = unit.gear === undefined ? {} : unit.gear;
+    if (!Array.isArray(owned) || new Set(owned).size !== owned.length ||
+        !owned.every(id => typeof id === 'string' && Object.hasOwn(gearCatalog, id) && unit.level >= gearCatalog[id].level) ||
+        !equipped || typeof equipped !== 'object' || Array.isArray(equipped)) return false;
+    return Object.entries(equipped).every(([slot, id]) =>
+      gearSlots.includes(slot) && owned.includes(id) && gearCatalog[id].slot === slot);
+  }
+  function gearBonuses(unit) {
+    const bonuses = {};
+    if (!validGear(unit)) return bonuses;
+    for (const id of Object.values(unit.gear ?? {})) {
+      for (const [stat, value] of Object.entries(gearCatalog[id].bonuses)) {
+        bonuses[stat] = (bonuses[stat] ?? 0) + value;
+      }
+    }
+    return bonuses;
+  }
+  function purchaseGear(profile, recruitId, id) {
+    const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
+    const gear = Object.hasOwn(gearCatalog, id) && gearCatalog[id];
+    if (!unit || !gear || !validGear(unit) || expeditionAway(profile, recruitId) ||
+        unit.level < gear.level || (unit.gearOwned ?? []).includes(id) ||
+        !Number.isSafeInteger(profile.credits) || profile.credits < gear.price) return false;
+    profile.credits -= gear.price;
+    unit.gearOwned = [...(unit.gearOwned ?? []), id];
+    unit.gear = { ...unit.gear, [gear.slot]: id };
+    return true;
+  }
+  function equipGear(profile, recruitId, slot, id = '') {
+    const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
+    if (!unit || !gearSlots.includes(slot) || !validGear(unit) || expeditionAway(profile, recruitId)) return false;
+    if (id && (!(unit.gearOwned ?? []).includes(id) || gearCatalog[id].slot !== slot)) return false;
+    unit.gear = { ...unit.gear };
+    if (id) unit.gear[slot] = id;
+    else delete unit.gear[slot];
+    return true;
+  }
   const isAid = skill => Boolean(skill?.clear || skill?.heal || skill?.smoke);
   const traits = {
     'Steady Hand': { hit: 6, description: '+6 HIT' },
@@ -1144,8 +1217,11 @@
     return report;
   }
 
-  function tierUnlocked(unit, branch) {
-    return unit.level >= 2 && (unit.progress[branch] ?? 0) >= 1;
+  function tierUnlocked(unit, branch, tier = 2) {
+    if (!Object.hasOwn(weapons, branch)) return false;
+    if (tier === 1) return true;
+    if (tier === 2) return unit.level >= 2 && (unit.progress?.[branch] ?? 0) >= 1;
+    return tier === 3 && unit.level >= 5 && (unit.progress?.[branch] ?? 0) >= 4;
   }
 
   const presetSlots = ['1', '2', '3'];
@@ -1153,8 +1229,8 @@
   function captureSquad(profile) {
     const units = Object.fromEntries(roster(profile).filter(unit => profile.units[unit.id].deployed)
       .map(({ id }) => {
-        const { branch, tier, skills } = profile.units[id];
-        return [id, { branch, tier, skills: [...skills] }];
+        const { branch, tier, skills, gear } = profile.units[id];
+        return [id, { branch, tier, skills: [...skills], gear: { ...gear } }];
       }));
     return { units, support: profile.support, extra: profile.extra };
   }
@@ -1170,7 +1246,9 @@
       const recruit = available.get(id);
       const loadout = preset.units[id];
       return recruit && loadout && recruit.branches.includes(loadout.branch) &&
-        (loadout.tier === 1 || (loadout.tier === 2 && tierUnlocked(profile.units[id], loadout.branch))) &&
+        tierUnlocked(profile.units[id], loadout.branch, loadout.tier) &&
+        Number.isInteger(loadout.tier) &&
+        (loadout.gear === undefined || validGear({ ...profile.units[id], gear: loadout.gear })) &&
         Array.isArray(loadout.skills) && loadout.skills.length <= 3 &&
         new Set(loadout.skills).size === loadout.skills.length &&
         loadout.skills.every(name => recruit.learning.includes(name));
@@ -1187,7 +1265,10 @@
       const unit = candidate.units[id];
       const loadout = Object.hasOwn(preset.units, id) ? preset.units[id] : null;
       unit.deployed = Boolean(loadout);
-      if (loadout) Object.assign(unit, { branch: loadout.branch, tier: loadout.tier, skills: [...loadout.skills] });
+      if (loadout) {
+        Object.assign(unit, { branch: loadout.branch, tier: loadout.tier, skills: [...loadout.skills] });
+        if (loadout.gear !== undefined) unit.gear = { ...loadout.gear };
+      }
     }
     return candidate;
   }
@@ -1195,7 +1276,7 @@
   const levelGrowth = level => Math.min(6, Math.max(0, (level ?? 1) - 1));
 
   const maxRecruitHP = (unit, loadout) =>
-    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout);
+    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout) + (gearBonuses(loadout).hp ?? 0);
 
   function stats(unit) {
     if (unit.civilian) return { attack: 0, defense: 1, speed: 4 - (unit.status.slow ? 4 : 0),
@@ -1203,23 +1284,27 @@
     const weapon = weapons[unit.branch];
     const bonus = name => unit.traits.reduce((sum, trait) => sum + (traits[trait][name] ?? 0), 0);
     const growth = starGrowth(unit);
+    const gear = gearBonuses(unit);
     const promotion = promotionOf(unit);
     return {
-      attack: unit.attack + growth + Math.floor(promotion / 3) + weapon.attack + (unit.tier === 2 ? 1 : 0) + Math.floor(levelGrowth(unit.level) / 3),
-      defense: weapon.defense + Math.floor(promotion / 5) + bonus('defense') + (unit.guard ? guardBonus(unit) : 0),
-      speed: unit.speed + weapon.speed - (unit.status.slow ? 4 : 0),
+      attack: unit.attack + growth + Math.floor(promotion / 3) + weapon.attack + (unit.tier === 3 ? 2 : unit.tier === 2 ? 1 : 0) + Math.floor(levelGrowth(unit.level) / 3) + (gear.attack ?? 0),
+      defense: Math.max(0, weapon.defense + Math.floor(promotion / 5) + bonus('defense') + (unit.guard ? guardBonus(unit) : 0) + (gear.defense ?? 0)),
+      speed: unit.speed + weapon.speed - (unit.status.slow ? 4 : 0) + (gear.speed ?? 0),
       dex: unit.dex + weapon.dex,
-      move: weapon.move, hit: weapon.hit + Math.max(0, growth) * 2 + 2 * (unit.dex + weapon.dex) + bonus('hit'),
-      avo: weapon.avo + bonus('avo') + (unit.status.smoke ? 25 : 0) + (!missionFor(unit.episode ?? 'rescue')?.coverFacings && tile(unit.x, unit.y, unit.episode) === 'C' ? 12 : 0),
+      move: weapon.move + (gear.move ?? 0), hit: weapon.hit + Math.max(0, growth) * 2 + 2 * (unit.dex + weapon.dex) + bonus('hit') + (gear.hit ?? 0),
+      avo: weapon.avo + (gear.avo ?? 0) + bonus('avo') + (unit.status.smoke ? 25 : 0) + (!missionFor(unit.episode ?? 'rescue')?.coverFacings && tile(unit.x, unit.y, unit.episode) === 'C' ? 12 : 0),
       crit: weapon.crit + bonus('crit'), range: weapon.range
     };
   }
 
   function combatant(data, loadout, side, cap, hpBonus = 0) {
     const maxHP = maxRecruitHP(data, loadout) + hpBonus;
+    const technique = side === 'ally' && !data.civilian && techniqueUnlocked(loadout) ? branchTechniques[loadout.branch] : '';
+    const equippedSkills = (loadout.skills ?? []).filter(name => !isTechnique(name));
+    if (technique) equippedSkills.push(technique);
     return {
       ...data, ...copy(loadout), side, cap, maxHP, hp: maxHP,
-      traits: [...(loadout.traits ?? [])], items: [...(loadout.items ?? [])], status: {},
+      skills: equippedSkills, traits: [...(loadout.traits ?? [])], items: [...(loadout.items ?? [])], status: {},
       cooldowns: {}, counter: true, resistant: false, guard: false
     };
   }
@@ -2481,7 +2566,7 @@
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;

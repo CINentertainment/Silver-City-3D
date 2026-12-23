@@ -28,12 +28,13 @@ function openGame(file, storage = new Map()) {
   const run = code => vm.runInContext(code, context);
   for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) run(script);
   function click(action, value = '') {
-    const button = panel.innerHTML.match(new RegExp('<button[^>]*data-action="' + action + '" data-value="' + value + '"[^>]*>'));
+    const button = [...panel.innerHTML.matchAll(/<button[^>]*>/g)].find(([tag]) =>
+      tag.includes('data-action="' + action + '"') && tag.includes('data-value="' + value + '"'));
     assert.ok(button && !button[0].includes(' disabled'), action + ' ' + value);
     handlers.click({ target: { closest: () => ({ dataset: { action, value } }) } });
   }
-  function change(operation, value) {
-    handlers.change({ target: { dataset: { change: operation }, value } });
+  function change(operation, value, id) {
+    handlers.change({ target: { dataset: { change: operation, id }, value } });
   }
   function drainEnemyTurns() {
     while (timers.size) {
@@ -278,3 +279,63 @@ for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html'])
     assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).clears.recoverybastion"),1);
   });
 }
+
+for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html']) {
+  test(file + ' equips, reloads, imports and uses mastered loadouts; rejects invalid gear and tier data', () => {
+    const profile = E.newProfile();
+    profile.units.rook.level = 5; profile.units.rook.progress.Sword = 4; profile.credits = 200;
+    let game = openGame(file, new Map([[saveKey, JSON.stringify(profile)]]));
+    game.click('menu', 'squad');
+    assert.match(game.panel.innerHTML, /Sword mastery/);
+    assert.match(game.panel.innerHTML, /Measured Cut/);
+    assert.match(game.panel.innerHTML, /Tier 3 · \+2 Attack/);
+    assert.match(game.panel.innerHTML, /Equipment · Empty \/ Empty/);
+    game.click('gear-buy', 'rook|reinforced-vest');
+    game.click('gear-buy', 'rook|mobility-actuator');
+    game.change('tier', '3', 'rook');
+    assert.equal(game.checkpoint().credits, 80);
+    assert.equal(game.checkpoint().units.rook.tier, 3);
+    assert.match(game.panel.innerHTML, /Equipment · Reinforced Vest \/ Mobility Actuator/);
+    const data = game.checkpoint();
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).units.rook.gear.armor"), 'reinforced-vest');
+    for (const mutation of [
+      "profile.units.rook.gear.module='reinforced-vest'",
+      "profile.units.rook.gearOwned=[]",
+      "profile.units.rook.skills.push('Measured Cut')",
+      'profile.units.rook.progress.Sword=0'
+    ]) {
+      assert.throws(() => game.run("(()=>{const original=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=original;}})()"), /Invalid save data/);
+    }
+    game = openGame(file, game.storage);
+    game.click('menu', 'squad');
+    game.click('gear-remove', 'rook|armor');
+    game.click('gear-equip', 'rook|reinforced-vest');
+    assert.deepEqual(game.checkpoint().units.rook.gear, data.units.rook.gear);
+    assert.equal(game.checkpoint().credits, 80);
+    game.click('menu', 'campaign'); game.click('deploy');
+    game.run("state.index=state.order.indexOf('rook');render();");
+    assert.match(game.panel.innerHTML, /Measured Cut · Technique/);
+    assert.equal(game.run("E.active(state).gear.armor"), 'reinforced-vest');
+    game = openGame(file, game.storage); game.click('resume-battle');
+    assert.equal(game.run("state.units.find(u=>u.id==='rook').tier"), 3);
+    assert.ok(game.run("state.units.find(u=>u.id==='rook').skills.includes('Measured Cut')"));
+  });
+}
+
+test('Legacy levelled checkpoint can resume unchanged, then earns mastery and equipment on the next clear', () => {
+  const profile = E.newProfile();
+  profile.units.rook.level = 2; profile.units.rook.progress.Sword = 1;
+  let game = openGame('Play-Silver-City.html', new Map([[saveKey, JSON.stringify(profile)]]));
+  game.click('continue-campaign'); game.click('deploy');
+  const stored = game.checkpoint();
+  // A prior-build checkpoint carried only its learned Spirit moves and no equipment fields.
+  assert.equal(stored.suspended.battle.units.find(unit => unit.id === 'rook').skills.length, 3);
+  assert.equal(stored.units.rook.gear, undefined);
+  game = openGame('Play-Silver-City.html', game.storage); game.click('resume-battle');
+  game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:9,y:2});E.interact(state,9,1);render();");
+  assert.match(game.panel.innerHTML, /Measured Cut unlocked/);
+  assert.match(game.panel.innerHTML, /Guard Matrix available/);
+  game.click('results-home'); game.click('menu','squad');
+  assert.match(game.panel.innerHTML, /Ready · bonus combat skill/);
+  assert.equal(game.checkpoint().units.rook.skills.length, 3);
+});

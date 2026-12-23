@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.36.0';
+const buildNumber = '0.37.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -211,9 +211,10 @@ function readBackup(text) {
   const vey = E.roster(technicianProfile).find(recruit => recruit.id === 'vey');
   const roster = Object.fromEntries([...recruits, vey].map(recruit => [recruit.id, recruit]));
   const validUnit = (unit, id) => Object.hasOwn(roster, id) && object(unit) &&
-    roster[id].branches.includes(unit.branch) && [1, 2].includes(unit.tier) &&
+    roster[id].branches.includes(unit.branch) && [1, 2, 3].includes(unit.tier) &&
     count(unit.level) && unit.level > 0 && numbers(unit.progress) &&
-    list(unit.skills, E.skills) && list(unit.traits, E.traits) && list(unit.unlocked, E.traits) &&
+    (unit.tier !== 3 || E.tierUnlocked(unit, unit.branch, 3)) && E.validGear(unit) &&
+    list(unit.skills, E.skills) && unit.skills.every(name => !E.isTechnique(name)) && list(unit.traits, E.traits) && list(unit.unlocked, E.traits) &&
     list(unit.items, E.items) && optional(unit.deployed, value => typeof value === 'boolean') &&
     optional(unit.promotion, value => count(value) && value <= E.promotionMax) &&
     optional(unit.cosmetics, look) &&
@@ -363,6 +364,51 @@ function branchComparison(unit, loadout, current) {
     '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     unit.branches.filter(branch => E.branchPerks[branch]).map(branch =>
       '<p><strong>' + branch + '</strong> · ' + E.branchPerks[branch] + '</p>').join('') + '</details>';
+}
+
+const gearStatLabels = { hp:'HP', attack:'ATK', defense:'DEF', speed:'SPD', move:'MOV', hit:'HIT', avo:'AVO' };
+function gearStatText(bonuses) {
+  return Object.entries(bonuses).map(([key, n]) =>
+    '<span class="' + (n > 0 ? 'gain' : 'loss') + '">' + (n > 0 ? '+' : '−') + Math.abs(n) + ' ' + gearStatLabels[key] + '</span>').join(' · ');
+}
+function weaponMastery(unit, loadout) {
+  const branch = loadout.branch;
+  const clears = loadout.progress[branch] ?? 0;
+  const technique = E.branchTechniques[branch];
+  const unlocked = E.techniqueUnlocked(loadout, branch);
+  return '<div class="weapon-mastery"><div class="row spread"><strong>' + branch + ' mastery</strong><small>' +
+    clears + ' clear' + (clears === 1 ? '' : 's') + '</small></div>' +
+    '<progress max="4" value="' + Math.min(4, clears) + '" aria-label="' + unit.name + ' ' + branch + ' clears toward Tier 3"></progress>' +
+    '<small>Tier 2: Level 2 / 1 clear · Tier 3: Level 5 / 4 clears</small>' +
+    '<div class="mastery-technique"><strong>' + technique + '</strong><span class="' + (unlocked ? 'gain' : 'muted') + '">' +
+    (unlocked ? 'Ready · bonus combat skill' : 'Locked · Level 3 / 2 clears') + '</span>' +
+    '<small>' + E.skills[technique].description + ' · CD ' + E.skills[technique].cd + '</small></div></div>';
+}
+
+function equipmentPanel(unit, loadout) {
+  const away = E.expeditionAway(profile, unit.id);
+  const current = E.gearSlots.map(slot => E.gearCatalog[loadout.gear?.[slot]]?.name ?? 'Empty').join(' / ');
+  const groups = E.gearSlots.map(slot => {
+    const cards = Object.entries(E.gearCatalog).filter(([, gear]) => gear.slot === slot).map(([id, gear]) => {
+      const owned = (loadout.gearOwned ?? []).includes(id);
+      const equipped = loadout.gear?.[slot] === id;
+      const locked = loadout.level < gear.level;
+      const label = equipped ? 'Equipped' : owned ? 'Equip' : locked ? 'Locked · Level ' + gear.level : 'Buy &amp; equip · ' + gear.price + ' Credits';
+      const disabled = away || equipped || locked || (!owned && profile.credits < gear.price);
+      return '<div class="gear-option' + (equipped ? ' gear-equipped' : '') + '"><strong>' + gear.name + '</strong>' +
+        '<small>' + gearStatText(gear.bonuses) + '</small><small class="muted">' +
+        (owned ? 'Owned' : 'Level ' + gear.level + (profile.credits < gear.price ? ' · Not enough Credits' : '')) + '</small>' +
+        button(owned ? 'gear-equip' : 'gear-buy', label, unit.id + '|' + id,
+          'aria-label="' + gear.name + ' for ' + unit.name + ': ' + label.replace('&amp;', '&') + '"' + (disabled ? ' disabled' : '')) + '</div>';
+    }).join('');
+    return '<div class="gear-group"><div class="row spread"><strong>' + (slot === 'armor' ? 'Armor' : 'Module') + '</strong>' +
+      button('gear-remove', 'Unequip', unit.id + '|' + slot,
+        'aria-label="Unequip ' + slot + ' from ' + unit.name + '"' + (away || !loadout.gear?.[slot] ? ' disabled' : '')) +
+      '</div><div class="gear-grid">' + cards + '</div></div>';
+  }).join('');
+  return '<details class="gear-loadout" data-key="' + unit.id + '-gear"><summary>Equipment · ' + current + '</summary>' +
+    '<p class="muted">Credits: ' + profile.credits + ' · Gear belongs to this recruit. Swap owned pieces free; DEF cannot drop below zero.' +
+    (away ? ' Equipment unavailable during expedition.' : '') + '</p>' + groups + '</details>';
 }
 
 function missionMetricRows(summary, mission) {
@@ -1380,11 +1426,12 @@ function squadSupplyOverview(assigned, context = '') {
   const rows = assigned.map(unit => {
     const { items, level, branch, tier } = profile.units[unit.id];
     const free = E.capacity(profile, unit.id) - items.length;
-    const upgrades = unit.branches.filter(other =>
-      E.tierUnlocked(profile.units[unit.id], other) && (other !== branch || tier === 1));
+    const upgrades = unit.branches.flatMap(other => [2, 3].filter(next =>
+      E.tierUnlocked(profile.units[unit.id], other, next) && (other !== branch || next > tier))
+      .map(next => other + ' T' + next));
     const planned = profile.supplyPlan?.[unit.id];
     return '<tr><th scope="row">' + unit.name + '</th><td>' + level + '</td><td>' + branch + ' · Tier ' + tier +
-      '</td><td>' + (upgrades.length ? upgrades.join(', ') + ' Tier 2' : '—') + '</td><td>' + listItems(items) +
+      '</td><td>' + (upgrades.length ? upgrades.join(', ') : '—') + '</td><td>' + listItems(items) +
       '</td><td>' + (free >= 0 ? free : Math.abs(free) + ' over') + '</td><td>' +
       (planned ? listItems(planned) : '—') + '</td><td>' +
       button('supply-edit', 'Edit ' + unit.name, unit.id) + '</td></tr>';
@@ -1495,14 +1542,14 @@ function prepare(squadOnly = false) {
       select('branch', unit.branches.map(name => option(name, name, loadout.branch)).join(''),
         unit.name + ' weapon branch', 'data-id="' + unit.id + '"') + '</label>' +
       '<label>Tier ' + select('tier', option('1', 'Tier 1', String(loadout.tier)) +
-        (E.tierUnlocked(loadout, loadout.branch) ? option('2', 'Tier 2 · +1 Attack', String(loadout.tier)) : ''),
+        (E.tierUnlocked(loadout, loadout.branch) ? option('2', 'Tier 2 · +1 Attack', String(loadout.tier)) : '') +
+        (E.tierUnlocked(loadout, loadout.branch, 3) ? option('3', 'Tier 3 · +2 Attack', String(loadout.tier)) : ''),
       unit.name + ' weapon tier', 'data-id="' + unit.id + '"') + '</label>' +
-      '<small>Tier 2 needs Lv 2 and one mission clear with this branch. Clears: ' +
-      (loadout.progress[loadout.branch] ?? 0) + '</small>' +
+      weaponMastery(unit, loadout) +
       '<p class="stats">HP ' + E.maxRecruitHP(unit, loadout) + ' · ATK ' + stats.attack + ' · DEF ' + stats.defense +
       ' · SPD ' + stats.speed + ' · DEX ' + stats.dex + ' · MOV ' + stats.move + '<br>HIT ' +
       stats.hit + ' · AVO ' + stats.avo + ' · CRIT ' + stats.crit + '% · RNG ' + stats.range.join('–') + '</p>' +
-      branchComparison(unit, loadout, stats) + '<details data-key="' + unit.id + '-load"><summary>Skills ' + loadout.skills.length +
+      branchComparison(unit, loadout, stats) + equipmentPanel(unit, loadout) + '<details data-key="' + unit.id + '-load"><summary>Skills ' + loadout.skills.length +
       '/3 · Traits ' + loadout.traits.length + '/2</summary><div class="loadouts"><h3>Skills</h3>';
     for (const name of unit.learning) html += toggle('skill', unit.id, name, loadout.skills,
       E.skills[name].description + ' · CD ' + E.skills[name].cd, 3);
@@ -1979,7 +2026,7 @@ function commands(unit) {
     button('guard', 'Guard +' + E.guardBonus(unit) + ' DEF', '', acted ? 'disabled' : '') + '</div><div class="row">';
   for (const name of unit.skills) {
     const remaining = E.ready(unit, name);
-    html += cmd('skill-' + indexOfSkill(name), name + (remaining ?
+    html += cmd('skill-' + indexOfSkill(name), name + (E.isTechnique(name) ? ' · Technique' : '') + (remaining ?
       ' · ready act. ' + unit.cooldowns[name] + ' (' + remaining + ' away)' : ''), acted || remaining);
   }
   html += '</div>';
@@ -2093,12 +2140,18 @@ function recruitProgression() {
     const after = profile.units[unit.id];
     const learned = after.unlocked.filter(trait => !before.unlocked.includes(trait));
     const tier = E.tierUnlocked(after, unit.branch) && !E.tierUnlocked(before, unit.branch);
+    const tier3 = E.tierUnlocked(after, unit.branch, 3) && !E.tierUnlocked(before, unit.branch, 3);
+    const technique = E.techniqueUnlocked(after, unit.branch) && !E.techniqueUnlocked(before, unit.branch);
+    const gear = Object.values(E.gearCatalog).filter(entry => before.level < entry.level && after.level >= entry.level);
     return '<li><strong>' + unit.name + '</strong><span>Level ' + before.level + ' → ' + after.level +
       ' · ' + unit.branch + ' clears ' + (before.progress[unit.branch] ?? 0) + ' → ' +
       after.progress[unit.branch] + '</span>' +
       (tier ? '<span class="gain">' + unit.branch + ' Tier 2 unlocked</span>' : '') +
+      (tier3 ? '<span class="gain">' + unit.branch + ' Tier 3 unlocked</span>' : '') +
+      (technique ? '<span class="gain">' + E.branchTechniques[unit.branch] + ' unlocked</span>' : '') +
+      (gear.length ? '<span class="gain">' + gear.map(entry => entry.name).join(', ') + ' available</span>' : '') +
       learned.map(trait => '<span class="gain">' + trait + ' unlocked</span>').join('') +
-      (learned.length ? button('review-loadout', 'Open ' + unit.name + '’s loadout', unit.id) : '') + '</li>';
+      (learned.length || tier || tier3 || technique || gear.length ? button('review-loadout', 'Open ' + unit.name + '’s loadout', unit.id) : '') + '</li>';
   }).join('');
   return '<h3>Recruit progression</h3><ul class="progression">' + cards + '</ul>';
 }
@@ -2515,7 +2568,7 @@ game.addEventListener('change', event => {
       loadout.branch = value;
       loadout.tier = 1;
     }
-    if (operation === 'tier') loadout.tier = Number(value);
+    if (operation === 'tier' && E.tierUnlocked(loadout, loadout.branch, Number(value))) loadout.tier = Number(value);
     if (operation === 'skill' || operation === 'trait') {
       const list = loadout[operation + 's'];
       if (checked) list.push(value);
@@ -2645,6 +2698,24 @@ game.addEventListener('click', event => {
           if (!save()) hubNotice += ' Browser storage is unavailable.';
         }
       }
+    }
+    if (['campaign', 'squad'].includes(menu) && ['gear-buy', 'gear-equip', 'gear-remove'].includes(action)) {
+      const [id, selection] = value.split('|');
+      const recruit = E.roster(profile).find(unit => unit.id === id);
+      const gear = Object.hasOwn(E.gearCatalog, selection) && E.gearCatalog[selection];
+      const previous = E.copy(profile);
+      const changed = action === 'gear-buy' ? E.purchaseGear(profile, id, selection) :
+        action === 'gear-equip' ? gear && E.equipGear(profile, id, gear.slot, selection) :
+        E.equipGear(profile, id, selection);
+      if (changed) {
+        hubNotice = recruit.name + ' · ' + (action === 'gear-remove' ? 'Equipment removed.' : gear.name + ' equipped.');
+        if (!save()) {
+          profile = previous;
+          hubNotice = 'Browser storage is unavailable. Equipment change cancelled.';
+        }
+      } else hubNotice = 'Equipment change unavailable.';
+      render();
+      return;
     }
     if (['campaign', 'squad', 'operations'].includes(menu)) {
       if (action === 'supply-edit' && Object.hasOwn(profile.units, value)) {

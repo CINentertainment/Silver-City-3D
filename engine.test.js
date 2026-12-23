@@ -1234,3 +1234,131 @@ test('directional cover protects west- and south-facing tiles as indicated by th
     assert.equal(E.forecast({...a,...flank},{...b,...defender},null,state).terrain.coverAvo,0);
   }
 });
+
+test('Equipment purchases are level-gated, permanent per recruit, and never double-charge', () => {
+  const profile = E.newProfile(), rook = profile.units.rook;
+  const before = E.copy(profile);
+  assert.equal(E.purchaseGear(profile, 'rook', 'reinforced-vest'), false);
+  assert.deepEqual(profile, before);
+  rook.level = 4;
+  profile.credits = 300;
+  assert.equal(E.purchaseGear(profile, 'rook', 'unknown'), false);
+  assert.equal(E.purchaseGear(profile, 'nobody', 'reinforced-vest'), false);
+  assert.equal(E.purchaseGear(profile, 'rook', 'reinforced-vest'), true);
+  assert.equal(profile.credits, 255);
+  assert.equal(rook.gear.armor, 'reinforced-vest');
+  assert.equal(E.purchaseGear(profile, 'rook', 'reinforced-vest'), false);
+  assert.equal(E.equipGear(profile, 'iven', 'armor', 'reinforced-vest'), false);
+  assert.equal(E.equipGear(profile, 'rook', 'module', 'reinforced-vest'), false);
+  assert.equal(E.purchaseGear(profile, 'rook', 'fieldweave'), true);
+  assert.equal(profile.credits, 180);
+  assert.deepEqual(rook.gearOwned, ['reinforced-vest', 'fieldweave']);
+  assert.equal(E.equipGear(profile, 'rook', 'armor', 'reinforced-vest'), true);
+  assert.equal(E.equipGear(profile, 'rook', 'armor'), true);
+  assert.equal(profile.credits, 180);
+  assert.deepEqual(rook.gear, {});
+  assert.equal(E.equipGear(profile, 'rook', 'armor', 'fieldweave'), true);
+  profile.credits = 0;
+  assert.equal(E.purchaseGear(profile, 'rook', 'targeting-lens'), false);
+  assert.equal(E.validGear(rook), true);
+  for (const bad of [
+    { gear: { module: 'fieldweave' } }, { gearOwned: ['fieldweave','fieldweave'] },
+    { gearOwned: [] }, { gear: { helmet:'fieldweave' } }, { gear: null }, { gearOwned: null }, { level:1 }
+  ]) assert.equal(E.validGear({ ...rook, ...bad }), false);
+  profile.expedition = { remaining:1, team:['rook'] };
+  assert.equal(E.equipGear(profile, 'rook', 'armor'), false);
+});
+
+test('Equipment modifies actual battle HP, range of movement, and initiative without altering snapshots', () => {
+  const profile = E.newProfile(), rook = profile.units.rook;
+  rook.level = 4; profile.credits = 200;
+  const plain = E.start(profile).units.find(unit => unit.id === 'rook');
+  assert.ok(E.purchaseGear(profile, 'rook', 'reinforced-vest'));
+  assert.ok(E.purchaseGear(profile, 'rook', 'mobility-actuator'));
+  const state = E.start(profile), field = state.units.find(unit => unit.id === 'rook');
+  assert.equal(field.maxHP, plain.maxHP + 4);
+  assert.equal(field.hp, field.maxHP);
+  for (const [stat, delta] of Object.entries({ defense:1, attack:-1, speed:-1, move:1 }))
+    assert.equal(E.stats(field)[stat], E.stats(plain)[stat] + delta, stat);
+  assert.equal(state.initiative.rook, E.stats(field).speed);
+  assert.equal(E.maxRecruitHP(E.recruits[0], rook), field.maxHP);
+  assert.ok(E.equipGear(profile, 'rook', 'module'));
+  assert.equal(field.gear.module, 'mobility-actuator');
+  assert.equal(state.snapshot.units.rook.gear.module, 'mobility-actuator');
+});
+
+test('Branch training unlocks unique bonus skills and Tier 3 only for the practiced branch', () => {
+  let profile = E.newProfile();
+  const branch = 'Sword', recruit = () => profile.units.rook;
+  assert.equal(Object.keys(E.branchTechniques).length, Object.keys(E.weapons).length);
+  assert.equal(new Set(Object.values(E.branchTechniques)).size, Object.keys(E.weapons).length);
+  for (let clear = 0; clear < 4; clear++) {
+    assert.equal(E.tierUnlocked(recruit(), branch, 3), false);
+    assert.equal(E.techniqueUnlocked(recruit(), branch), clear >= 2);
+    const state = E.start(profile);
+    state.index = state.order.indexOf('rook');
+    Object.assign(E.active(state), { x:9, y:2 });
+    assert.ok(E.interact(state, 9, 1));
+    profile = E.settle(state);
+  }
+  assert.equal(recruit().level, 5);
+  assert.equal(E.tierUnlocked(recruit(), branch, 3), true);
+  assert.equal(E.tierUnlocked(recruit(), 'Daggers', 3), false);
+  assert.equal(E.techniqueUnlocked(recruit(), 'Daggers'), false);
+  const tier1 = E.start(profile).units.find(unit => unit.id === 'rook');
+  recruit().tier = 3;
+  const state = E.start(profile), field = state.units.find(unit => unit.id === 'rook');
+  assert.equal(E.stats(field).attack, E.stats(tier1).attack + 2);
+  assert.deepEqual(field.skills, [...recruit().skills, 'Measured Cut']);
+  assert.equal(recruit().skills.length, 3);
+  assert.ok(state.units.filter(unit => unit.side === 'enemy').every(unit => !unit.skills.some(E.isTechnique)));
+  state.index = state.order.indexOf('rook'); field.activations = 1;
+  const watch = state.units.find(unit => unit.id === 'watch');
+  Object.assign(field, { x:4, y:3 }); Object.assign(watch, { x:5, y:3 });
+  assert.equal(E.attackBlock(state, watch, 'Measured Cut'), '');
+  assert.ok(E.attack(state, watch, 'Measured Cut', () => 0));
+  assert.equal(E.ready(field, 'Measured Cut'), 4);
+  assert.equal(watch.counter, true);
+  recruit().branch = 'Daggers'; recruit().tier = 1;
+  assert.equal(E.start(profile).units.find(unit => unit.id === 'rook').skills.some(E.isTechnique), false);
+});
+
+test('Squad presets restore purchased equipment and Tier 3; legacy presets do not erase gear', () => {
+  const profile = E.newProfile(), rook = profile.units.rook;
+  rook.level = 5; rook.progress.Sword = 4; rook.tier = 3;
+  assert.ok(E.purchaseGear(profile, 'rook', 'reinforced-vest'));
+  const preset = E.captureSquad(profile);
+  assert.equal(preset.units.rook.gear.armor, 'reinforced-vest');
+  assert.ok(E.equipGear(profile, 'rook', 'armor'));
+  const applied = E.applySquadPreset(profile, preset);
+  assert.equal(applied.units.rook.gear.armor, 'reinforced-vest');
+  assert.equal(applied.units.rook.tier, 3);
+  assert.equal(applied.credits, profile.credits);
+  const invalid = E.copy(preset);
+  invalid.units.rook.gear.armor = 'fieldweave';
+  assert.equal(E.applySquadPreset(profile, invalid), null);
+  const legacy = E.copy(preset);
+  delete legacy.units.rook.gear; legacy.units.rook.tier = 2;
+  assert.equal(E.applySquadPreset(applied, legacy).units.rook.gear.armor, 'reinforced-vest');
+  assert.equal(E.applySquadPreset(applied, { ...preset, units: { rook: { ...preset.units.rook, tier: 4 } } }), null);
+});
+
+test('Staff technique is an ally-only heal and conceal action and practice does not persist gear changes', () => {
+  const profile = E.newProfile();
+  profile.clears = { rescue:1 };
+  E.updateRoster(profile);
+  const dove = profile.units.dove;
+  dove.level = 3; dove.progress.Staff = 2;
+  assert.ok(E.setDeployment(profile, 'rook', false)); assert.ok(E.setDeployment(profile, 'dove', true));
+  const state = E.start(profile), field = state.units.find(unit => unit.id === 'dove');
+  state.index = state.order.indexOf('dove'); field.activations = 1; field.hp -= 5;
+  assert.ok(field.skills.includes('Field Ward'));
+  assert.ok(E.attack(state, field, 'Field Ward'));
+  assert.equal(field.hp, field.maxHP - 1);
+  assert.ok(field.status.smoke);
+  const before = E.copy(profile);
+  const drill = E.startTraining(profile, 'supplies', 'dove');
+  assert.ok(drill);
+  assert.equal(E.settle(drill), null);
+  assert.deepEqual(profile, before);
+});

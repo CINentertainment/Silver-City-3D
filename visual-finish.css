@@ -82,3 +82,21 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 }
 .field-settings summary,.field-legend summary{border:1px solid #74678c;background:#30283e;color:#e8daf8;border-radius:6px;padding:7px 10px}
 .field-settings summary:hover,.field-legend summary:hover{background:#473650;border-color:#c6aae9;color:#fff}
+
+/* Enhancement 003: weapon mastery and persistent per-recruit equipment. */
+.weapon-mastery{margin:10px 0;padding:11px 13px;border:1px solid #65577c;border-radius:9px;background:linear-gradient(135deg,#332942,#202938 85%);display:grid;gap:7px}
+.weapon-mastery progress{width:100%;height:8px;accent-color:#d0acfa}
+.weapon-mastery .mastery-technique{display:grid;gap:4px;border-top:1px solid #65577c;padding-top:8px}
+.mastery-technique strong{color:#eedbff}
+.mastery-technique span{font-size:12px}
+.gear-loadout{margin:8px 0}
+.gear-loadout>summary{overflow-wrap:anywhere}
+.gear-group{margin:10px 0;padding:10px;border:1px solid #535b70;border-radius:8px;background:#192332}
+.gear-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:8px;margin-top:8px}
+.gear-option{min-width:0;display:grid;grid-template-rows:auto auto 1fr auto;gap:7px;padding:10px;border:1px solid #555d76;background:#242b3c;border-radius:8px}
+.gear-option.gear-equipped{border-color:#bf9de8;background:linear-gradient(145deg,#3d3151,#253244);box-shadow:inset 0 0 0 1px #c4a6ed30}
+.gear-option small{display:block;line-height:1.4}
+.gear-option button{width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}
+.gear-group>.row{gap:8px}
+.gear-option .loss{color:#ffbda5}
+@media(max-width:480px){.gear-grid{grid-template-columns:1fr}}

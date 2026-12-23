@@ -1,3 +1,12 @@
+# Build 0.37.0 acceptance checklist
+
+1. Export a 0.36 backup and update at the same file path or server origin. Verify old progress and resume a prior suspended battle. The resumed mission should retain its prior stats and moves.
+2. Inspect a level 1 recruit: equipment and technique are locked. Clear missions on the same branch to level 2/one clear, level 3/two clears, and level 5/four clears; verify Tier 2, technique and Tier 3 unlocks and victory notices.
+3. Purchase armor and a module with earned Credits. Confirm balances, stats, initiative, starting HP and movement; swap or unequip owned pieces without additional cost. Verify insufficient-funds, level locks and equipment restriction during expeditions.
+4. Equip Tier 3 and try different branch techniques, including Staff's ally-targeted Field Ward. Confirm forecasts, targeting, statuses, counters and cooldowns. Switch to a branch without mastery; its technique and Tier 3 should be unavailable until trained.
+5. Save and apply a squad preset with equipped gear. Reload, export/import the backup, and suspend/resume a new battle with mastered loadouts; verify currency and ownership are unchanged.
+6. Verify desktop and narrow-width gear panels, readable text and keyboard focus in Squad and Campaign. Test gameplay at all difficulties with different combinations; balance and Windows live visual acceptance are not yet complete.
+
 # Build 0.36.0 acceptance checklist
 
 1. Export the previous save; retain the same file path or browser origin. Verify the earlier roster, clears, operation mastery, items and currency.

@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.37.0 · Character Mastery and Equipment
+
+- Added third weapon tier and 12 branch-specific techniques earned through recruit level and branch mission clears. Techniques use existing action/cooldown, support and status systems, without occupying Spirit skill slots.
+- Added two persistent gear slots and six purchasable pieces, with individual ownership, free swaps, real combat stat modifiers, and credit/level/expedition validation.
+- Added mastery indicators, gear catalog, styled purchase/equip/remove controls, upgraded readiness summaries and result unlock notices. Squad presets restore equipped pieces; legacy presets retain current gear.
+- Existing save key and backup version are retained. Existing profiles and suspended battles load without migration purchases; new save imports validate gear slots, ownership, levels, Tier 3 gating and technique separation.
+- No new story, roster, mission geometry or dependencies changed. Both standalone and web builds rebuilt.
+- Automated tests: 77 passed. Human balance and Windows browser visual acceptance remain pending.
+
 # Silver City 3D · Build 0.36.0 · Recovery Circuit
 
 - Three optional, sequential Field Command simulation missions unlock after either Annex Aftermath path: Service Spire, Floodgate Relief and Signal Bastion. Each gets all four campaign difficulties, original terrain, radio briefing/debrief, XP/supply rewards and archive history.
