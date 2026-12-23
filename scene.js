@@ -1703,6 +1703,15 @@ const Scene = (() => {
             }
             box(x-.055,y+.17,.265,.11,.025,.045,trim);
           }
+          if (unit.cosmetics?.outfit === 'gauntletcoat') {
+            const enamel=['#eee2ff','#52476c','#bba2e6'],metal=['#f8d9a1','#8b7351','#c4a373'];
+            for(const side of [-1,1]){
+              box(x+side*armor*.42-.044,y-.13,.46,.088,.19,.052,enamel);
+              box(x+side*armor*.33-.027,y+.15,.28,.054,.025,.17,metal);
+              box(x+side*armor*.32-.027,y-.16,.29,.054,.025,.14,metal);
+            }
+            box(x-.065,y+.175,.35,.13,.025,.065,enamel);
+          }
           // Functional loadout parts sit above the existing cosmetic outfit.
           const fabric = ['#66758d','#28364b','#425671'];
           const plating = ['#a6b5c6','#526477','#76899f'];

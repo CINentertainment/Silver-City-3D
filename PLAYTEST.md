@@ -1,3 +1,12 @@
+# Build 0.43.0 acceptance checklist
+
+1. Export the existing save. Open Gauntlets with a fresh profile; verify all tours locked. Unlock the required ordinary variants and register exactly four recruits. Check prerequisite descriptions.
+2. Complete the first operation with some HP loss and consumable use. Confirm leg rewards are granted, the next leg displays carried injury and remaining allowance, and reload preserves both. Test a changed squad and restore registered members. Run an ordinary operation and verify neither leg count nor saved injuries change.
+3. Exhaust the shared allowance; attempt Medkit and Relay Patch. Check blocked consumption, legal handoffs, innate aid and Tactical Orders. Confirm Sealed Supply Kits still blocks consumption even with allowance.
+4. Suspend and resume mid-leg. Abandon from both the battle HUD and suspended menu; verify no tour completion reward and earlier leg rewards remain. Lose a battle or win with one casualty; verify tour ends and no retry bypass. Register a new tour.
+5. Complete all three tours and replay one. Confirm first-clear rewards are one-time, best records prefer fewer consumables then fewer rounds, and Circuit Marshal unlocks once without a stat bonus. Inspect the Armory and Archive.
+6. Export/import between-leg progress and reject malformed roster, injuries, budget and award data. Check existing saves, all camera rotations, Grid, Enhanced and Performance settings, keyboard focus and responsive layout. Play several routes with legitimate human squad builds; automated prepared-squad victories do not establish universal balance.
+
 # Build 0.42.0 acceptance checklist
 
 1. Export an existing save backup and update both editions at their original origins. Check normal campaign, Field Directives, gear, honors, earned cosmetics, presets, balances and an old suspended battle.

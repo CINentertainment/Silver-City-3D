@@ -590,3 +590,62 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     }
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' registers, suspends, resumes, advances and abandons a Gauntlet, with backup validation',()=>{
+    const p=E.newProfile();
+    p.clears={rescue:1,siege:1,blackout:1};
+    p.records=Object.fromEntries(E.gauntlets.supplyline.legs.map(leg=>[leg.operation,{rounds:10,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(E.updateRoster(p))]]));
+    assert.match(game.panel.innerHTML,/Field Command Gauntlets/);
+    game.click('menu','gauntlets');
+    assert.match(game.panel.innerHTML,/Supplyline Traverse/);
+    assert.match(game.panel.innerHTML,/Relay Crossing/);
+    game.click('gauntlet-start','supplyline');
+    assert.equal(game.checkpoint().gauntletRun.team.length,4);
+    game.click('gauntlet-squad');game.click('menu','gauntlets');
+    game.click('gauntlet-deploy');
+    assert.match(game.panel.innerHTML,/Supplyline Traverse · Leg 1\/3/);
+    assert.match(game.panel.innerHTML,/6 shared uses left/);
+    assert.equal(game.checkpoint().suspended.battle.gauntlet.leg,0);
+    game.click('suspend-battle');
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/6 shared uses left/);
+    game.run("state.units.find(u=>u.id==='rook').hp-=7;state.suppliesUsed=2;state.phase='victory';render()");
+    assert.match(game.panel.innerHTML,/Leg cleared · 4 shared uses remain/);
+    game.click('prep');
+    assert.match(game.panel.innerHTML,/Injury carryover/);
+    assert.match(game.panel.innerHTML,/2 HP deficit next deployment/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).gauntletRun.legs.length"),1);
+    assert.throws(()=>game.run("(()=>{const bad=E.copy(profile);bad.gauntletRun.legs[0].supplies=99;return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:bad}));})()"),/Invalid save data/);
+    game.click('gauntlet-deploy');
+    assert.match(game.panel.innerHTML,/Supplyline Traverse · Leg 2\/3/);
+    assert.equal(game.run("state.units.find(u=>u.id==='rook').maxHP-state.units.find(u=>u.id==='rook').hp"),2);
+    game.run("state.index=state.order.indexOf('rook');E.active(state).items=['Medkit'];state.turn.acted=false;state.suppliesUsed=4;render()");
+    assert.match(game.panel.innerHTML,/Use item · budget exhausted/);
+    game.click('abort');
+    assert.equal(game.checkpoint().gauntletRun,undefined);
+    assert.equal(game.checkpoint().suspended,undefined);
+    game.click('gauntlet-start','supplyline');
+    game.click('gauntlet-ask');game.click('gauntlet-cancel');
+    assert.ok(game.checkpoint().gauntletRun);
+    game.click('gauntlet-deploy');game.click('suspend-battle');
+    game=openGame(file,game.storage);game.click('ask-discard');
+    assert.match(game.panel.innerHTML,/Abandoning ends the registered tour/);
+    game.click('confirm-discard');
+    assert.equal(game.checkpoint().gauntletRun,undefined);
+    assert.equal(game.checkpoint().suspended,undefined);
+    game.click('menu','gauntlets');game.click('gauntlet-start','supplyline');
+    for(let leg=0;leg<3;leg++){
+      game.click('gauntlet-deploy');game.run("state.phase='victory';render()");
+      if(leg===2)assert.match(game.panel.innerHTML,/Tour complete · First tour reward \+70 Credits and 25 Style Tokens/);
+      game.click('prep');
+    }
+    assert.equal(game.checkpoint().gauntletRecords.supplyline.clears,1);
+    assert.match(game.panel.innerHTML,/Clears 1 · Best/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).gauntletRecords.supplyline.clears"),1);
+    game.click('menu','archive');
+    game.run("archiveMission='field-relay-standard';render()");
+    assert.match(game.panel.innerHTML,/Supplyline Traverse · Leg 3 · completed/);
+  });
+}

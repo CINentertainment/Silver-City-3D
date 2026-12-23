@@ -445,6 +445,21 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.zone-held { box-shadow:inset 0 0 0 2px #d6c4ff; }
 .cell.objective-locked { box-shadow:inset 0 0 0 2px #ffad8b; }
 
+/* Linked field tours */
+.gauntlet-panel,.gauntlet-active{border-color:#8172a5;background:linear-gradient(145deg,rgba(119,93,174,.16),rgba(24,25,39,.86))}
+.gauntlet-grid{align-items:stretch}
+.gauntlet-route{display:flex;flex-direction:column;gap:.55rem}
+.gauntlet-route button:last-child{margin-top:auto;align-self:flex-start}
+.gauntlet-route.current-tour{border-color:#d0b8ff}
+.gauntlet-legs{list-style:none;padding:0;display:grid;gap:.55rem}
+.gauntlet-legs li{display:grid;gap:.35rem;padding:.7rem .85rem;border-inline-start:3px solid #62576e;background:rgba(130,112,166,.10);border-radius:4px}
+.gauntlet-legs .leg-complete{border-color:#a6e2d3}
+.gauntlet-legs .leg-current{border-color:#d6b9ff;background:rgba(156,119,214,.20)}
+.gauntlet-legs small,.gauntlet-injuries{color:#cfcae0}
+.gauntlet-budget{font-size:1.2rem;font-weight:700;color:#dfc9ff}
+.gauntlet-battle{display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center;justify-content:space-between;padding:.7rem .85rem;margin:.6rem 0;background:rgba(128,99,186,.18);border:1px solid #8d78b2;border-radius:8px;color:#e4d8ff}
+.gauntlet-history{color:#dfc9ff}
+
 </style>
 </head>
 <body>
@@ -746,6 +761,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     pumpjacket: { name: 'Pump Station Field Jacket', slot: 'outfit', mission: 'echoes', colors: ['#648884', '#263b42', '#3d625e'] },
     salvagespark: { name: 'Salvage Spark', slot: 'effect', expedition: true, colors: ['#ffc47e', '#8c4b49', '#ed8056'] },
     relaycrest: { name: 'Relay Crest', slot: 'effect', challenge: true, colors: ['#a8f6dc', '#3e9486', '#74cdb6'] },
+    gauntletcoat: { name: 'Circuit Marshal', slot: 'outfit', gauntlets: true, colors: ['#c6c5da','#30273f','#846e9c'] },
     glasslinecoat: { name: 'Glassline Fieldcoat', slot: 'outfit', mission: 'glasslineexit', colors: ['#c2b2ed','#24283e','#7379a8'] },
     commandweave: { name: 'Command Weave', slot: 'outfit', honors: 12, colors: ['#e2cfff','#33283f','#9b84bc'] },
     distinction: { name: 'Distinction Arc', slot: 'effect', honors: 30, colors: ['#fff3cd','#76548d','#d5b4fb'] },
@@ -760,7 +776,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function unlockCosmetic(profile, id) {
     if (!Object.hasOwn(cosmetics, id) || profile.cosmeticsOwned.includes(id)) return false;
     const item = cosmetics[id];
-    if (item.challenge || item.expedition || item.mission || item.honors || profile.styleTokens < item.cost) return false;
+    if (item.challenge || item.expedition || item.mission || item.honors || item.gauntlets || profile.styleTokens < item.cost) return false;
     profile.styleTokens -= item.cost;
     profile.cosmeticsOwned.push(id);
     return true;
@@ -1738,6 +1754,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     profile.bonds ??= {};
     profile.honors ??= {};
     profile.directiveClears ??= {};
+    profile.gauntletRecords ??= {};
     if (!profile.fieldKitsIssued) {
       profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
       profile.fieldKitsIssued = true;
@@ -1766,7 +1783,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validGauntlets(profile) && validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -2083,6 +2100,140 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return createBattle(profile,id,undefined,formation,'agent',directive||undefined);
   }
 
+  // Optional linked Field Command exercises. A leg is still a normal Field Operation
+  // but only a marked gauntlet deployment can advance the registered route.
+  const gauntlets = {
+    supplyline: {title:'Supplyline Traverse', budget:6, recovery:5, credits:70, style:25,
+      legs:[{operation:'field-supply-standard',directive:''},{operation:'field-sweep-standard',directive:'reinforced'},{operation:'field-relay-standard',directive:''}]},
+    crossline: {title:'Relay Crossing', requires:'supplyline', budget:5, recovery:4, credits:110, style:40,
+      legs:[{operation:'field-relay-veteran',directive:'surge'},{operation:'field-crossing-veteran',directive:'reinforced'},{operation:'field-cache-veteran',directive:''}]},
+    glassline: {title:'Glassline Vanguard', requires:'crossline', campaign:'glasslineexit', budget:4, recovery:3, credits:160, style:60,
+      legs:[{operation:'field-sweep-commander',directive:'reinforced'},{operation:'field-cache-commander',directive:'surge'},{operation:'field-crossing-commander',directive:'sealed'}]}
+  };
+  const gauntletRecord = (profile,id) => profile.gauntletRecords?.[id];
+  function gauntletUnlocked(profile,id) {
+    if(!Object.hasOwn(gauntlets,id))return false;
+    const route=gauntlets[id];
+    return (!route.requires||gauntletRecord(profile,route.requires)?.clears>0) &&
+      (!route.campaign||episodeClears(profile,route.campaign)>0) &&
+      route.legs.every(leg=>operationUnlocked(profile,leg.operation)&&Boolean(profile.records?.[leg.operation]));
+  }
+  const gauntletTeam = profile => roster(profile).filter(unit=>profile.units[unit.id].deployed).map(unit=>unit.id);
+  const sameTeam = (a,b) => Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(id=>b.includes(id));
+  const nonnegative = value=>Number.isSafeInteger(value)&&value>=0;
+  const positive = value=>Number.isSafeInteger(value)&&value>0;
+  function validGauntletRun(profile,run) {
+    if(!layoutObject(run)||!gauntletUnlocked(profile,run.id)||!Array.isArray(run.team)||
+      run.team.length!==deploymentLimit||new Set(run.team).size!==run.team.length||
+      !run.team.every(id=>typeof id==='string'&&roster(profile).some(unit=>unit.id===id))||
+      !Array.isArray(run.legs)||run.legs.length>=gauntlets[run.id].legs.length)return false;
+    const route=gauntlets[run.id];
+    return run.legs.every((leg,i)=>layoutObject(leg)&&leg.operation===route.legs[i].operation&&
+      positive(leg.rounds)&&nonnegative(leg.supplies)&&(!route.legs[i].directive||route.legs[i].directive!=='sealed'||leg.supplies===0)&&
+      layoutObject(leg.injuries)&&sameTeam(Object.keys(leg.injuries),run.team)&&Object.values(leg.injuries).every(h=>layoutObject(h)&&positive(h.hp)&&positive(h.maxHP)&&h.hp<=h.maxHP)) &&
+      run.legs.reduce((sum,leg)=>sum+leg.supplies,0)<=route.budget;
+  }
+  function validGauntlets(profile) {
+    const records=profile.gauntletRecords;
+    if(records!==undefined&&(!layoutObject(records)||!Object.entries(records).every(([id,record])=>
+      Object.hasOwn(gauntlets,id)&&layoutObject(record)&&gauntletUnlocked(profile,id)&&positive(record.clears)&&
+      positive(record.rounds)&&record.rounds>=gauntlets[id].legs.length&&nonnegative(record.supplies)&&record.supplies<=gauntlets[id].budget)))return false;
+    const owned=profile.cosmeticsOwned??[];
+    if(!Array.isArray(owned)||owned.filter(id=>id==='gauntletcoat').length>1||
+       owned.includes('gauntletcoat')!==Object.keys(gauntlets).every(id=>gauntletRecord(profile,id)?.clears>0))return false;
+    if(!owned.includes('gauntletcoat')&&!Object.values(profile.units??{}).every(unit=>!Object.values(unit.cosmetics??{}).includes('gauntletcoat')&&Object.values(unit.looks??{}).every(look=>!Object.values(look??{}).includes('gauntletcoat'))))return false;
+    return profile.gauntletRun===undefined||validGauntletRun(profile,profile.gauntletRun);
+  }
+  function gauntletReady(profile) {
+    const team=gauntletTeam(profile);
+    return team.length===deploymentLimit&&team.every(id=>!expeditionAway(profile,id)&&profile.units[id].items.length<=capacity(profile,id));
+  }
+  function beginGauntlet(profile,id) {
+    if(profile.gauntletRun||!validGauntlets(profile)||!gauntletUnlocked(profile,id)||!gauntletReady(profile))return false;
+    profile.gauntletRun={id,team:gauntletTeam(profile),legs:[]};
+    return true;
+  }
+  function abandonGauntlet(profile) {
+    if(!profile.gauntletRun)return false;
+    delete profile.gauntletRun;return true;
+  }
+  function gauntletRemaining(profile) {
+    const run=profile.gauntletRun;
+    return run?gauntlets[run.id].budget-run.legs.reduce((n,leg)=>n+leg.supplies,0):0;
+  }
+  function gauntletBudget(state) {
+    return state.gauntlet?gauntletRemaining(state.snapshot)-state.suppliesUsed:undefined;
+  }
+  function gauntletSupplyBlocked(state) {return state.gauntlet!==undefined&&gauntletBudget(state)<=0;}
+  function startGauntletLeg(profile) {
+    const run=profile.gauntletRun;
+    if(!run||!validGauntlets(profile)||!gauntletReady(profile)||!sameTeam(run.team,gauntletTeam(profile)))return null;
+    const route=gauntlets[run.id],index=run.legs.length,leg=route.legs[index];
+    const state=startOperation(profile,leg.operation,undefined,leg.directive);
+    if(!state)return null;
+    state.gauntlet={id:run.id,leg:index};
+    const injuries=run.legs.at(-1)?.injuries;
+    if(injuries)for(const unit of state.units.filter(u=>u.side==='ally'&&!u.civilian)){
+      const previous=injuries[unit.id],deficit=Math.max(0,previous.maxHP-previous.hp-route.recovery);
+      unit.hp=Math.max(1,unit.maxHP-deficit);
+    }
+    addLog(state,route.title+' · Leg '+(index+1)+'/3 · '+gauntletBudget(state)+' shared consumable uses left.');
+    return state;
+  }
+  function validGauntletState(state) {
+    if(state.gauntlet===undefined)return true;
+    const run=state.snapshot?.gauntletRun,marker=state.gauntlet;
+    if(!layoutObject(marker)||!run||!validGauntlets(state.snapshot)||state.practice||!state.tactical||
+      !gauntletReady(state.snapshot)||!sameTeam(run.team,gauntletTeam(state.snapshot))||
+      marker.id!==run.id||marker.leg!==run.legs.length||!Array.isArray(state.units))return false;
+    const leg=gauntlets[run.id].legs[marker.leg];
+    const team=state.units.filter(u=>u.side==='ally'&&!u.civilian);
+    return leg.operation===state.episode&&(state.directive??'')===leg.directive&&
+      sameTeam(team.map(u=>u.id),run.team)&&team.every(u=>!u.extracted&&positive(u.maxHP)&&nonnegative(u.hp)&&u.hp<=u.maxHP)&&
+      nonnegative(state.suppliesUsed)&&gauntletBudget(state)>=0;
+  }
+  function resolveGauntlet(profile,state) {
+    if(!state.gauntlet)return;
+    const run=profile.gauntletRun,route=gauntlets[run.id],leg=state.gauntlet.leg;
+    const team=state.units.filter(u=>u.side==='ally'&&!u.civilian);
+    const result={id:run.id,leg,status:'failed',credits:0,style:0};
+    if(state.phase==='victory'&&team.every(u=>u.hp>0)){
+      run.legs.push({operation:state.episode,rounds:state.round,supplies:state.suppliesUsed,
+        injuries:Object.fromEntries(team.map(u=>[u.id,{hp:u.hp,maxHP:u.maxHP}]))});
+      if(run.legs.length===route.legs.length){
+        result.status='completed';
+        const rounds=run.legs.reduce((n,l)=>n+l.rounds,0),supplies=run.legs.reduce((n,l)=>n+l.supplies,0),prior=gauntletRecord(profile,run.id);
+        profile.gauntletRecords??={};
+        const best=!prior||supplies<prior.supplies||supplies===prior.supplies&&rounds<prior.rounds;
+        profile.gauntletRecords[run.id]={clears:(prior?.clears??0)+1,rounds:best?rounds:prior.rounds,supplies:best?supplies:prior.supplies};
+        if(!prior){result.credits=route.credits;result.style=route.style;
+          profile.credits+=result.credits;profile.styleTokens+=result.style;
+          state.creditReward+=result.credits;state.styleReward+=result.style;
+        }
+        if(Object.keys(gauntlets).every(id=>gauntletRecord(profile,id)?.clears>0)&&!profile.cosmeticsOwned.includes('gauntletcoat')){
+          profile.cosmeticsOwned.push('gauntletcoat');result.cosmetic='gauntletcoat';
+        }
+        delete profile.gauntletRun;
+      }else result.status='advanced';
+    }else delete profile.gauntletRun;
+    state.gauntletResult=result;
+  }
+  function validGauntletArchive(profile,run,id) {
+    const result=run.gauntlet;
+    if(result===undefined)return true;
+    if(!layoutObject(result)||!Object.hasOwn(gauntlets,result.id)||!gauntletUnlocked(profile,result.id))return false;
+    const route=gauntlets[result.id],leg=route.legs[result.leg];
+    if(!Number.isInteger(result.leg)||!leg||leg.operation!==id||leg.directive!==(run.directive??'')||
+      !['advanced','completed','failed'].includes(result.status)||run.summary.deployed!==deploymentLimit||
+      !sameTeam(run.squad.map(u=>u.id),[...new Set(run.squad.map(u=>u.id))])||run.squad.length!==deploymentLimit||
+      run.summary.suppliesUsed>route.budget)return false;
+    const survived=run.won&&run.summary.standing===deploymentLimit;
+    if(result.status==='advanced'&&(!survived||result.leg===route.legs.length-1)||result.status==='completed'&&(!survived||result.leg!==route.legs.length-1||!gauntletRecord(profile,result.id))||result.status==='failed'&&survived)return false;
+    const reward=result.credits===route.credits&&result.style===route.style;
+    if(!(result.credits===0&&result.style===0||result.status==='completed'&&reward&&run.credits>=result.credits&&run.styleTokens>=result.style))return false;
+    return result.cosmetic===undefined||result.status==='completed'&&result.cosmetic==='gauntletcoat'&&profile.cosmeticsOwned?.includes('gauntletcoat');
+  }
+
   const challengeUnlocked = profile => episodeClears(profile, 'siege') > 0;
 
   function startChallenge(profile, formation, difficulty = 'agent') {
@@ -2277,7 +2428,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return true;
   }
   function validTacticalState(state) {
-    if(!validDirectiveState(state)||!validGlasslineState(state))return false;
+    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2950,7 +3101,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   function relayPatchAvailable(state, x, y, index) {
     const unit = active(state), relay = defendedRelay(state);
-    return Boolean(!supplySealed(state) && relay && state.phase === 'battle' && !state.turn.acted && unit.side === 'ally' &&
+    return Boolean(!supplySealed(state) && !gauntletSupplyBlocked(state) && relay && state.phase === 'battle' && !state.turn.acted && unit.side === 'ally' &&
       unit.items[index] === 'Relay Patch' && x === relay.x && y === relay.y &&
       distance(unit, relay) <= 1 && state.relayIntegrity < relay.integrity &&
       unitAt(state, x, y)?.side !== 'enemy');
@@ -2970,7 +3121,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if (state.phase !== 'battle' || state.turn.acted || unit.civilian || !item || !target ||
         target.extracted || target.hp <= 0 || target.side !== unit.side) return false;
     if (handoff) return !target.civilian && adjacent(unit, target) && target.items.length < target.cap;
-    return !supplySealed(state) && !item.relay && distance(unit, target) <= 1 &&
+    return !supplySealed(state) && !gauntletSupplyBlocked(state) && !item.relay && distance(unit, target) <= 1 &&
       (!item.crewOnly || (target.civilian && target.hp < target.maxHP));
   }
 
@@ -3440,15 +3591,18 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       contracts: [],
       ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
+      ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...details
     }, ...previous].slice(0, archiveLimit);
     return profile;
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state)) return null;
     state.settled = true;
-    return archiveRun(copy(state.snapshot), state);
+    const profile=copy(state.snapshot);
+    resolveGauntlet(profile,state);
+    return archiveRun(profile,state);
   }
 
   const operationFirstClear = { credits: 20, supplies: ['Medkit'] };
@@ -3473,7 +3627,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3539,6 +3693,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       profile.credits += state.creditReward;
       profile.stock.push(...state.supplyRewards);
       grantRecruitProgress(profile, state, levels);
+      resolveGauntlet(profile,state);
       return updateRoster(archiveRun(profile, state, {
         firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels, styleTokens: state.styleReward
       }));
@@ -3588,7 +3743,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
@@ -5299,6 +5454,15 @@ const Scene = (() => {
             }
             box(x-.055,y+.17,.265,.11,.025,.045,trim);
           }
+          if (unit.cosmetics?.outfit === 'gauntletcoat') {
+            const enamel=['#eee2ff','#52476c','#bba2e6'],metal=['#f8d9a1','#8b7351','#c4a373'];
+            for(const side of [-1,1]){
+              box(x+side*armor*.42-.044,y-.13,.46,.088,.19,.052,enamel);
+              box(x+side*armor*.33-.027,y+.15,.28,.054,.025,.17,metal);
+              box(x+side*armor*.32-.027,y-.16,.29,.054,.025,.14,metal);
+            }
+            box(x-.065,y+.175,.35,.13,.025,.065,enamel);
+          }
           // Functional loadout parts sit above the existing cosmetic outfit.
           const fabric = ['#66758d','#28364b','#425671'];
           const plating = ['#a6b5c6','#526477','#76899f'];
@@ -6375,7 +6539,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.42.0';
+const buildNumber = '0.43.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -6383,6 +6547,7 @@ const saveKey = 'silver-city-rescue-v1';
 const cloud = globalThis.SilverCloud;
 let suspendedBattle = null;
 let discardSuspend = false;
+let gauntletAbandon = false;
 let campaignReturn = null;
 let briefing = null;
 let profile = load();
@@ -6518,6 +6683,10 @@ function saveCamera() {
   }
 }
 
+function sameGauntletCheckpoint(battle,campaign) {
+  return JSON.stringify(battle.snapshot?.gauntletRun??null)===JSON.stringify(campaign.gauntletRun??null);
+}
+
 function load() {
   try {
     const saved = JSON.parse(cloud ? cloud.read() : localStorage.getItem(saveKey));
@@ -6533,7 +6702,7 @@ function load() {
       if (suspended?.version === 1 && battle?.phase === 'battle' && !battle.practice &&
           (Object.hasOwn(E.episodes, battle.episode) || battle.episode === E.relayChallenge.id || Object.hasOwn(E.operations, battle.episode)) &&
           battle.snapshot?.units && Array.isArray(battle.units) && battle.turn &&
-          Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle)) {
+          Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign)) {
         suspendedBattle = suspended;
       }
       return E.updateRoster(campaign);
@@ -6623,7 +6792,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) &&
+    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -6982,6 +7151,7 @@ function archiveMenu() {
       (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + ' · ' + (run.won ? 'Cleared' : 'Failed') +
       ' · ' + E.difficulties[run.difficulty ?? mission.difficulty ?? 'agent'].label + '</summary><p>' + run.squad.map(unit => (names.get(unit.id) ?? unit.id) + ' · ' + unit.branch).join(' | ') +
       '</p>' + missionMetrics(run.summary, mission) +
+      (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
@@ -6989,7 +7159,7 @@ function archiveMenu() {
     '<p>No recent runs recorded. Finish an attempt to add it to the archive.</p>') + '</section>';
 }
 
-const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', quests: 'Side quests', operations: 'Field Operations', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', challenges: 'Challenge Operations', archive: 'Archive' };
 
 function audioControls() {
@@ -7187,7 +7357,7 @@ function suspendedMenu() {
     '<div class="row">' + button('resume-battle', 'Resume battle', '', 'class="primary"') +
     (discardSuspend ? button('confirm-discard', 'Abandon suspended battle') +
       button('cancel-discard', 'Keep suspended battle') : button('ask-discard', 'Abandon battle')) +
-    '</div>' + (discardSuspend ? '<p>Abandoning returns you to your pre-mission campaign save.</p>' : '') + '</section>';
+    '</div>' + (discardSuspend ? '<p>'+(battle.gauntlet?'Abandoning ends the registered tour and preserves earlier leg rewards.':'Abandoning returns you to your pre-mission campaign save.')+'</p>' : '') + '</section>';
 }
 
 function handleSuspendedMenu(action) {
@@ -7217,11 +7387,14 @@ function handleSuspendedMenu(action) {
   else if (action === 'cancel-discard') discardSuspend = false;
   else if (action === 'confirm-discard' && discardSuspend) {
     const checkpoint = suspendedBattle;
+    const priorProfile=profile;
+    if(checkpoint.battle.gauntlet){profile=E.copy(profile);E.abandonGauntlet(profile);}
     suspendedBattle = null;
     if (save()) {
       discardSuspend = false;
       hubNotice = 'Suspended battle abandoned.';
     } else {
+      profile=priorProfile;
       suspendedBattle = checkpoint;
       hubNotice = 'Could not remove the suspended battle from browser storage.';
     }
@@ -7278,6 +7451,7 @@ function hub() {
   if (menu === 'campaign' || menu === 'squad') return top + prepare(menu === 'squad');
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
+  if (menu === 'gauntlets') return top + gauntletMenu();
   if (menu === 'expeditions') return top + expeditionMenu();
   if (menu === 'summons') return top + summonMenu();
   if (menu === 'cosmetics') return top + (squadReturn === 'campaign' ?
@@ -7547,7 +7721,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -7669,6 +7843,43 @@ function directiveSelector() {
     '<p>'+(fieldDirective?E.fieldDirectives[fieldDirective].detail:'Select an optional condition to replay a cleared difficulty variant.')+'</p>'+
     '<p class="muted">First clear per directive and difficulty variant · +'+E.directiveReward+' Style Tokens. No extra repeat bonus; normal operation rewards still apply.</p></section>';
 }
+function gauntletProgressPanel() {
+  const count=Object.keys(E.gauntlets).filter(id=>E.gauntletRecord(profile,id)).length,run=profile.gauntletRun;
+  return '<section class="panel gauntlet-panel"><div class="row spread"><h3>Field Command Gauntlets</h3><strong>'+count+' / 3 tours cleared</strong></div>'+
+    '<progress aria-label="Gauntlet tour progress" value="'+count+'" max="3"></progress><p>'+
+    (run?E.gauntlets[run.id].title+' · Leg '+(run.legs.length+1)+' / 3 ready for briefing.':'Linked operations. One squad. A shared supply allowance.')+
+    '</p>'+button('menu','Open Gauntlets','gauntlets','class="secondary"')+'</section>';
+}
+function gauntletMenu() {
+  const run=profile.gauntletRun,ready=E.gauntletReady(profile),same=run&&E.sameTeam(run.team,E.gauntletTeam(profile));
+  const names=Object.fromEntries(E.roster(profile).map(u=>[u.id,u.name]));
+  const active=run?'<section class="panel gauntlet-panel gauntlet-active"><div class="row spread"><h3>'+E.gauntlets[run.id].title+'</h3><strong>Leg '+(run.legs.length+1)+' / 3</strong></div>'+
+    '<progress aria-label="Current tour progress" value="'+run.legs.length+'" max="3"></progress><p class="gauntlet-budget">'+E.gauntletRemaining(profile)+' shared consumable uses remaining</p>'+
+    '<p>Registered squad · '+run.team.map(id=>names[id]).join(' · ')+'</p>'+
+    (run.legs.length?'<h4>Injury carryover</h4><ul class="gauntlet-injuries">'+Object.entries(run.legs.at(-1).injuries).map(([id,h])=>'<li>'+names[id]+' · '+h.hp+'/'+h.maxHP+' HP at extraction · '+Math.max(0,h.maxHP-h.hp-E.gauntlets[run.id].recovery)+' HP deficit next deployment</li>').join('')+'</ul>':'<p>First deployment starts at full HP.</p>')+
+    '<p>'+(!same?'Restore the four registered recruits to the deployed squad.':!ready?'Check squad supplies and expedition availability.':'Registered squad ready.')+'</p>'+
+    '<div class="row">'+button('gauntlet-deploy','Deploy next leg','',same&&ready?'class="primary"':'disabled')+button('gauntlet-squad','Manage squad')+
+    (gauntletAbandon?button('gauntlet-abandon','Confirm abandon')+button('gauntlet-cancel','Keep tour'):button('gauntlet-ask','Abandon tour'))+'</div>'+
+    (gauntletAbandon?'<p class="notice">Abandoning ends the tour. Prior mission rewards remain; the tour bonus is forfeited.</p>':'')+'</section>':'';
+  return '<section class="panel briefing"><h2>Field Command Gauntlets</h2><p>Optional tactical exercises using cleared operations. Register four recruits and keep every recruit standing across three linked deployments. Injuries persist with limited recovery. Consumables share one allowance; tactical orders and innate aid do not spend it.</p>'+
+    '<p>Gear, support and stock can be adjusted between legs. Ordinary missions do not change tour progress or carried injuries. Failure or abandonment ends the tour.</p><div class="row">'+button('gauntlet-squad','Manage squad')+button('menu','Field Operations','operations')+'</div></section>'+active+
+    '<div class="hub-grid gauntlet-grid">'+Object.entries(E.gauntlets).map(([id,route])=>{
+      const record=E.gauntletRecord(profile,id), unlocked=E.gauntletUnlocked(profile,id),current=run?.id===id;
+      return '<section class="panel gauntlet-route'+(current?' current-tour':'')+'"><h3>'+route.title+'</h3><p>'+route.budget+' shared uses · '+route.recovery+' HP recovery between legs</p>'+
+        '<ol class="gauntlet-legs">'+route.legs.map((leg,i)=>'<li class="'+(current&&i<run.legs.length?'leg-complete':current&&i===run.legs.length?'leg-current':'')+'"><strong>'+E.operations[leg.operation].name+' · '+E.difficulties[E.operations[leg.operation].difficulty].label+'</strong><small>'+(leg.directive?E.fieldDirectives[leg.directive].title:'Standard conditions')+' · '+(current&&i<run.legs.length?'Completed':current&&i===run.legs.length?'Next deployment':profile.records?.[leg.operation]?'Prerequisite cleared':'Clear ordinary variant first')+'</small></li>').join('')+'</ol>'+
+        (!unlocked?'<p class="operation-locked">'+(route.requires&&!E.gauntletRecord(profile,route.requires)?'Clear '+E.gauntlets[route.requires].title+' first. ': '')+(route.campaign&&!E.episodeClears(profile,route.campaign)?'Complete Glassline Circuit. ':'')+'Clear all listed ordinary operation variants.</p>':'')+
+        (record?'<p class="gain">Clears '+record.clears+' · Best '+record.supplies+' uses / '+record.rounds+' rounds</p>':'<p class="credit-text">First tour clear · '+route.credits+' Credits + '+route.style+' Style Tokens</p>')+
+        button('gauntlet-start',current?'Tour active':record?'Register replay':'Register tour',id,!run&&unlocked&&ready?'class="primary"':'disabled')+'</section>';
+    }).join('')+'</div><section class="panel"><h3>Circuit Marshal</h3><p>'+ (profile.cosmeticsOwned.includes('gauntletcoat')?'Outfit earned. Equip it in the Armory.':'Complete all three tours to earn the exclusive cosmetic outfit.')+'</p>'+button('menu','Open Armory','cosmetics')+'</section>';
+}
+function gauntletResultPanel() {
+  const result=state.gauntletResult;
+  if(!result)return '';
+  return '<section class="record gauntlet-panel"><h3>'+E.gauntlets[result.id].title+' · Leg '+(result.leg+1)+' / 3</h3><p>'+
+    (result.status==='completed'?'Tour complete · '+(result.credits?'First tour reward +'+result.credits+' Credits and '+result.style+' Style Tokens':'Replay recorded; first-clear bonus already earned')+(result.cosmetic?' · Circuit Marshal outfit earned':''):
+      result.status==='advanced'?'Leg cleared · '+E.gauntletRemaining(profile)+' shared uses remain. Injuries carry into the next leg.':'Tour ended · '+(state.phase==='victory'?'A registered recruit fell; ordinary operation rewards retained.':'Operation failed; no tour reward.'))+
+    '</p></section>';
+}
 function operationMenu() {
   const header = '<section class="panel briefing"><h2>Field Operations</h2>';
   if (!E.operationsUnlocked(profile)) return header + '<p>Clear Episode 1 to unlock repeatable operations.</p></section>';
@@ -7680,7 +7891,7 @@ function operationMenu() {
   return header + '<p>Earn recruit levels and supplies for the shared stockpile. Through level 7, recruits gain 1 max HP per level and 1 Attack every three levels.</p>' +
     '<p>' + assigned.length + '/' + E.deploymentLimit + ' recruits assigned' +
     (ready ? '.' : ' · Assign a valid squad and check carried supplies.') + '</p>' +
-    '<div class="row">' + button('operation-squad', 'Manage squad') + returnToCampaignButton() +
+    '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
     '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post orders per deployment: '+E.orderCapacity(profile,'field-supply-standard'):'Build a Command Post to enable tactical orders.')+'</p></section>' + directiveSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
@@ -7803,7 +8014,7 @@ function cosmeticMenu() {
       item.challenge ? '<span class="muted">Earn in Challenge Operations</span>' :
       item.mission ? '<span class="muted">Earn by clearing ' + E.episodes[item.mission].title + '</span>' :
       item.expedition ? '<span class="muted">Earn on the Hidden Freight Spur expedition</span>' :
-      item.honors ? '<span class="honor-inline">Earn '+item.honors+' Mission Honors ('+E.honorCount(profile)+' earned)</span>' :
+      item.gauntlets ? '<span class="honor-inline">Complete all three Gauntlets</span>' : item.honors ? '<span class="honor-inline">Earn '+item.honors+' Mission Honors ('+E.honorCount(profile)+' earned)</span>' :
       button('style-unlock', 'Unlock · ' + item.cost + ' Style Tokens', id,
         profile.styleTokens < item.cost ? 'disabled' : '');
     return '<section class="panel cosmetic-card"><div class="recruit-header">' + preview +
@@ -8035,7 +8246,7 @@ function prepare(squadOnly = false) {
   if (!squadOnly && assigned.length<(mission.minSquad??1)) html += '<p class="notice">This mission requires at least '+mission.minSquad+' deployed recruits.</p>';
   if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
-    button('menu', squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + squadSupplyOverview(assigned) + squadPresets();
+    button('menu', squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + squadSupplyOverview(assigned) + squadPresets();
   html += '<section class="panel"><div class="row spread"><h2>Support &amp; supplies</h2>' +
     select('support', Object.entries(E.supports).map(([id, entry]) =>
       option(id, entry.name + ' · ' + entry.role + ' · Lv ' + profile.supports[id].level, support)).join(''), 'Support') +
@@ -8524,9 +8735,10 @@ function battle() {
     (state.practice ? '' : ' · ' + E.difficulties[E.battleDifficulty(state)].label) + '</h2>' +
     (state.practice ? trainingControls() : '<div class="row">' +
       (state.episode === 'rescue' && (rescueTipsDismissed || (E.episodeClears(profile, 'rescue') && !replayRescueTips)) ?
-        button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', 'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
+        button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', state.gauntlet?'Abort gauntlet':'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
-    '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' +
+     '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' +
+    (state.gauntlet?'<div class="gauntlet-battle"><strong>'+E.gauntlets[state.gauntlet.id].title+' · Leg '+(state.gauntlet.leg+1)+'/3</strong><span>'+E.gauntletBudget(state)+' shared uses left · Keep all four recruits standing</span></div>':'')+
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
@@ -8601,7 +8813,7 @@ function commands(unit) {
   if (unit.items.length) {
     html += '<div class="row">' + select('battle-item', unit.items.map((name, index) =>
       option(String(index), name + ' · ' + E.items[name].description, String(itemIndex))).join(''), 'Carried item') +
-      cmd('use', E.supplySealed(state)?'Use item · sealed':'Use item', acted || E.supplySealed(state)) + cmd('handoff', 'Hand off', acted) + '</div>';
+      cmd('use', E.supplySealed(state)?'Use item · sealed':E.gauntletSupplyBlocked(state)?'Use item · budget exhausted':'Use item', acted || E.supplySealed(state) || E.gauntletSupplyBlocked(state)) + cmd('handoff', 'Hand off', acted) + '</div>';
   }
   if (unit.branch === 'Gun') html += cmd('overwatch', 'Preview Overwatch', acted);
   if (unit.technician) html += cmd('assist', 'Assist reposition', acted);
@@ -8822,7 +9034,7 @@ function results() {
     (state.campCredits ? '<p>Command Post bonus · +' + state.campCredits + ' Credits</p>' : '') +
     (state.campJobReady ? '<p>Workshop kit ready to collect at Base Camp.</p>' : '') +
     (state.expeditionRemaining !== undefined ? '<p>Expedition · ' + expeditionProgress(state.expeditionRemaining) + '</p>' : '') +
-    (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() +
+    gauntletResultPanel() + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() +
     (won && mission.departure ? boardingRoster() : '') +
     (state.fieldKitUses.length ? '<h3>Field kit effects</h3><ul>' + state.fieldKitUses.map(use =>
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
@@ -8836,8 +9048,8 @@ function results() {
     (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
-    '<p>' + (won ? resultNote : 'Retry with your original squad, branches, loadouts, and supplies.') + '</p>' +
-    '<div class="row">' + (!won ? button('retry', 'Retry mission', '', 'class="primary"') : '') +
+    '<p>' + (won ? resultNote : state.gauntlet ? 'Register a new tour to try again.' : 'Retry with your original squad, branches, loadouts, and supplies.') + '</p>' +
+    '<div class="row">' + (!won && !state.gauntlet ? button('retry', 'Retry mission', '', 'class="primary"') : '') +
     (won && state.episode === 'annexcommander' ? button('yard-open', 'Return to the freight yard', '', 'class="primary"') : '') +
     (won && next ? button('next', 'Prep for ' + E.episodes[next].title, '', 'class="primary"') : '') +
     (!won && Object.hasOwn(E.episodes, state.episode) && E.operationsUnlocked(profile) ?
@@ -8846,7 +9058,7 @@ function results() {
     (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
-    button('prep', operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
+    button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
 }
 
 function nextEpisode(id) {
@@ -9281,6 +9493,24 @@ game.addEventListener('click', event => {
     return;
   }
   if (!state) {
+    if(menu==='gauntlets'&&action.startsWith('gauntlet-')){
+      if(action==='gauntlet-squad'){squadReturn='gauntlets';menu='squad';}
+      if(action==='gauntlet-ask'&&profile.gauntletRun)gauntletAbandon=true;
+      if(action==='gauntlet-cancel')gauntletAbandon=false;
+      if(action==='gauntlet-start'||action==='gauntlet-abandon'&&gauntletAbandon){
+        const previous=E.copy(profile);
+        const changed=action==='gauntlet-start'?E.beginGauntlet(profile,value):E.abandonGauntlet(profile);
+        gauntletAbandon=false;
+        if(changed&&!save()){profile=previous;hubNotice='Browser storage unavailable. Tour change cancelled.';}
+        else if(changed)hubNotice=action==='gauntlet-start'?'Tour registered. Prepare for the first leg.':'Tour abandoned.';
+      }
+      if(action==='gauntlet-deploy'){
+        state=E.startGauntletLeg(profile);
+        if(state){fieldDirective=state.directive??'';gauntletAbandon=false;wireAnimations(state);resetControls();}
+        else hubNotice='Restore the registered squad and check supplies before deployment.';
+      }
+      render();return;
+    }
     if ((menu === 'camp' && action.startsWith('camp-')) || (menu === 'rooms' && action.startsWith('room-'))) {
       manageBase(action, value);
       render();
@@ -9609,7 +9839,7 @@ game.addEventListener('click', event => {
     state = E.startChallenge(profile, formations[E.relayChallenge.id], missionDifficulty);
     if (state) wireAnimations(state);
     resetControls();
-  } else if (action === 'deploy' || action === 'retry') {
+  } else if (action === 'deploy' || action === 'retry' && !state?.gauntlet) {
     state = action !== 'retry' ? E.start(profile, episode, formations[episode], missionDifficulty) :
       Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation, state.directive) :
       state.episode === E.relayChallenge.id ? E.startChallenge(profile, state.formation, E.battleDifficulty(state)) :
@@ -9622,7 +9852,7 @@ game.addEventListener('click', event => {
     resetControls();
   } else if (action === 'prep' || action === 'abort' || action === 'next' || action === 'review-loadout') {
     if(Object.hasOwn(E.operations,state?.episode))fieldDirective=state.directive??'';
-    menu = action === 'review-loadout' ? 'squad' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
+    menu = action === 'review-loadout' ? 'squad' : state?.gauntlet ? 'gauntlets' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
       state?.episode === E.relayChallenge.id ? 'challenges' : 'campaign';
     if (action === 'review-loadout') {
       revealLoadout = value;
@@ -9633,10 +9863,14 @@ game.addEventListener('click', event => {
       episode = nextEpisode(state.episode) ?? episode;
       rememberBriefing();
     }
-    if (suspendedBattle) {
+    const abortingGauntlet=action==='abort'&&state?.gauntlet;
+    if (suspendedBattle || abortingGauntlet) {
       const checkpoint = suspendedBattle;
+      const priorProfile=profile;
+      if(abortingGauntlet){profile=E.copy(profile);E.abandonGauntlet(profile);}
       suspendedBattle = null;
       if (!save()) {
+        profile=priorProfile;
         suspendedBattle = checkpoint;
         message = 'Could not remove the suspended battle from browser storage.';
         render();
@@ -9835,7 +10069,7 @@ cloud?.start({
     const { suspended, readinessReturn, briefing, ...candidate } = JSON.parse(data);
     readBackup(JSON.stringify({ format: 'silver-city-3d-save', version: 1, profile: candidate }));
     if (suspended && (!suspended.battle?.snapshot || suspended.version !== 1 ||
-        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle))) {
+        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle) || !sameGauntletCheckpoint(suspended.battle,candidate))) {
       throw new Error('The saved battle checkpoint is invalid.');
     }
   },

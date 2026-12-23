@@ -1,7 +1,21 @@
-> **Current build 0.42.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.43.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
 
+**Build 0.43.0 · Field Command Gauntlets**
+
+Open Gauntlets from Field Command or Field Operations. Each tour requires a standard clear of every listed operation/difficulty. Register exactly four combat recruits; all must stand at the conclusion of all three legs. Squad members may not be substituted between legs, but equipment, stock, support and other campaign progress remain editable.
+
+| Tour | Linked operations | Shared consumable uses | HP deficit recovered after each leg | First tour reward |
+| --- | --- | --- | --- | --- |
+| Supplyline Traverse | Agent Supply Run → Reinforced Maintenance Sweep → Relay Watch | 6 | 5 | 70 Credits + 25 Style Tokens |
+| Relay Crossing | Veteran Unstable Grid Relay Watch → Reinforced Crossing Watch → Signal Cache | 5 | 4 | 110 Credits + 40 Style Tokens |
+| Glassline Vanguard | Commander Reinforced Maintenance Sweep → Unstable Grid Signal Cache → Sealed Crossing Watch | 4 | 3 | 160 Credits + 60 Style Tokens |
+
+Tours unlock sequentially; Glassline Vanguard also requires Last Aperture. Every leg retains ordinary operation rewards, progression, honors and applicable directive first-clear rewards. At the next deployment, a recruit starts at their current max HP minus the previous extraction's unrecovered HP deficit (minimum 1). Consumed items, including Relay Patches, spend the shared allowance; handoffs, innate aid, technician repair and tactical orders do not. Ordinary missions between legs neither advance the tour nor erase stored injuries. Defeat, casualty victory or abandonment ends an active tour without a tour-completion bonus; already-earned leg rewards remain. A defeated or abandoned leg follows the normal pre-mission stock restoration rule. Replay completion is recorded without another tour bonus. The best record favors fewer consumables, then fewer rounds.
+
+Complete all three tours to earn **Circuit Marshal**, a cosmetic-only outfit. Track deployment eligibility, injuries, budget, first-clear rewards and progress in the Gauntlets panel; battle, results and Archive identify each leg. Suspension preserves the active tour; JSON backup includes between-leg progress and validates gauntlet data. No new story canon, purchases or dependencies. Keep the existing save origin; back up before upgrading and avoid downgrading.
+ 
 **Build 0.42.0 · Glassline Circuit**
 
 Complete either Annex Aftermath route, all three Recovery Circuit missions and all three Deepworks Trials to unlock Glassline Circuit. Field Command and Campaign track three sequential, replayable, original training simulations with all four campaign difficulties. These exercises add no story canon.

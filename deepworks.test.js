@@ -244,8 +244,8 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive=''){
-  const rng=seeded(seed),state=E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false){
+  const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
@@ -256,9 +256,9 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive=''){
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
     // Glassline uses legal actions only, with objectives pursued after the patrol.
-    if(mission.glassline&&!foes.length){
+    if((mission.glassline||mission.stationLog)&&!foes.length){
       let goals=[],range=0;
-      if(mission.cargoKeys){
+      if(mission.stationLog){
         if(state.stationLog.carrier===actor.id)goals=[{x:1,y:1}];
         else if(state.stationLog.carrier){E.guard(state);E.finishTurn(state);continue;}
         else {
@@ -275,7 +275,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive=''){
         const target=nextPosition(state,actor,positions,goals,range);
         if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
         if(state.phase!=='battle')continue;
-        if(mission.cargoKeys&&!state.stationLog.carrier){
+        if(mission.stationLog&&!state.stationLog.carrier){
           const g=goals.find(g=>E.distance(actor,g)<=1&&E.interaction(state,g.x,g.y).kind);
           if(g&&E.interact(state,g.x,g.y))interactions++;
         }
@@ -407,4 +407,26 @@ test('Seeded full Glassline circuit is winnable on all four difficulties with le
     }
     assert.ok(p.cosmeticsOwned.includes('glasslinecoat'));
   }
+});
+
+test('Seeded legal-action Gauntlet run completes all three tours with one prepared squad',()=>{
+  let p=trialProfile();
+  p.clears={...p.clears,siege:1,blackout:1,...Object.fromEntries([...E.deepworksEpisodes,...E.glasslineEpisodes].map(id=>[id,1]))};
+  p.cosmeticsOwned.push('glasslinecoat');
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  assert.ok(E.validCampaignProgression(p));
+  let index=0;
+  for(const [key,route] of Object.entries(E.gauntlets)){
+    assert.ok(E.beginGauntlet(p,key));
+    for(const leg of route.legs){
+      const {state,moves,attacks,interactions}=playTrial(p,leg.operation,'agent',3611+index++,false,leg.directive,true);
+      const summary=E.missionSummary(state);
+      console.log('Gauntlet legal-action',key,leg.operation,leg.directive||'normal',state.phase,'rounds',state.round,'standing',summary.standing,'uses',summary.suppliesUsed,'moves',moves,'attacks',attacks);
+      assert.equal(state.phase,'victory',JSON.stringify({id:leg.operation,round:state.round,log:state.log.slice(0,15)}));
+      assert.equal(summary.standing,4);
+      p=E.settle(state);assert.ok(E.validGauntlets(p));assert.ok(moves+attacks+interactions>0);
+    }
+    assert.equal(p.gauntletRecords[key].clears,1);assert.equal(p.gauntletRun,undefined);
+  }
+  assert.ok(p.cosmeticsOwned.includes('gauntletcoat'));
 });

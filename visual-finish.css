@@ -178,3 +178,18 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.control-zone { box-shadow:inset 0 0 0 2px #e9b877; }
 .cell.zone-held { box-shadow:inset 0 0 0 2px #d6c4ff; }
 .cell.objective-locked { box-shadow:inset 0 0 0 2px #ffad8b; }
+
+/* Linked field tours */
+.gauntlet-panel,.gauntlet-active{border-color:#8172a5;background:linear-gradient(145deg,rgba(119,93,174,.16),rgba(24,25,39,.86))}
+.gauntlet-grid{align-items:stretch}
+.gauntlet-route{display:flex;flex-direction:column;gap:.55rem}
+.gauntlet-route button:last-child{margin-top:auto;align-self:flex-start}
+.gauntlet-route.current-tour{border-color:#d0b8ff}
+.gauntlet-legs{list-style:none;padding:0;display:grid;gap:.55rem}
+.gauntlet-legs li{display:grid;gap:.35rem;padding:.7rem .85rem;border-inline-start:3px solid #62576e;background:rgba(130,112,166,.10);border-radius:4px}
+.gauntlet-legs .leg-complete{border-color:#a6e2d3}
+.gauntlet-legs .leg-current{border-color:#d6b9ff;background:rgba(156,119,214,.20)}
+.gauntlet-legs small,.gauntlet-injuries{color:#cfcae0}
+.gauntlet-budget{font-size:1.2rem;font-weight:700;color:#dfc9ff}
+.gauntlet-battle{display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center;justify-content:space-between;padding:.7rem .85rem;margin:.6rem 0;background:rgba(128,99,186,.18);border:1px solid #8d78b2;border-radius:8px;color:#e4d8ff}
+.gauntlet-history{color:#dfc9ff}

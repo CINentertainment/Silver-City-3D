@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.43.0 · Field Command Gauntlets
+
+- Three linked, optional tactical tours using nine existing Field Operation variants, sequential unlocks, fixed four-recruit squads and a shared consumable allowance.
+- Persistent injuries and limited between-leg recovery, casualty/failure/abandonment rules, one-time incremental tour rewards, repeatable best records and Circuit Marshal earned-only outfit.
+- Styled Gauntlet hub, deployment requirements, battle HUD, results, archive, Armory preview, local checkpoint and backup validation. Normal missions and story canon unchanged.
+- Both packaged editions rebuilt. Seeded legal-action completion of all nine legs, targeted reward, injury, supply, validation and UI scenarios, and all-angle geometry tests. Manual Windows gameplay and human balance acceptance pending.
+
 # Silver City 3D · Build 0.42.0 · Glassline Circuit
 
 - Added three original optional Field Command simulations after Deepworks: Keyline Recovery, Crossline Watch and Last Aperture, with sequential unlocks, four difficulties per mission and repeatable standard campaign rewards.

@@ -293,6 +293,8 @@ test('Honor outfit and Distinction Arc render unique finite geometry at every ca
     assert.notEqual(render(angle,{}),render(angle,{outfit:'commandweave'}));
     assert.notEqual(render(angle,{}),render(angle,{outfit:'glasslinecoat'}));
     assert.notEqual(render(angle,{outfit:'commandweave'}),render(angle,{outfit:'glasslinecoat'}));
+    assert.notEqual(render(angle,{}),render(angle,{outfit:'gauntletcoat'}));
+    assert.notEqual(render(angle,{outfit:'gauntletcoat'}),render(angle,{outfit:'glasslinecoat'}));
     assert.notEqual(render(angle,{},'weapon'),render(angle,{effect:'distinction'},'weapon'));
   }
 });
