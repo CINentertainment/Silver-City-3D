@@ -1,3 +1,14 @@
+# Build 0.41.0 acceptance checklist
+
+1. Export a 0.40 backup before updating. Confirm ordinary campaign, Field Operations, progression, Honors, equipment, cosmetics and existing suspended battles remain unchanged.
+2. Clear an individual Field Operation difficulty. Select each directive. Only the cleared variant may deploy under that condition; uncleared variants and locked operation families remain disabled. Select Standard operation and verify original controls and rewards.
+3. Reinforced Patrol: compare threat previews and count the extra Shield sentry. Verify Sweep requires defeating the additional patrol; for other operation types complete the normal objectives.
+4. Sealed Supply Kits: try Medkit and Relay Patch consumption; both must be blocked. Confirm handoffs, pickups, skills, Guard, technician repair and available Tactical Orders remain usable. Confirm carried unused items return on victory.
+5. Unstable Grid: confirm three marked floor tiles, a different pattern the next round, and the initial pattern the following round. Walk through a marked tile without ending there; no immediate shock. End an activation on a mark with and without Guard and check 2/4 HP damage, enemy effects, damage logs, and cargo drops if applicable. Test 3D Enhanced, Performance, camera rotations and Grid view.
+6. Suspend and reload a directive battle; condition, round, marks and actions must persist. Lose and retry; same condition. Abort and return to ordinary operation; no clearance or extra reward for defeat or abort.
+7. Win each condition for the first time and verify +20 Style Tokens, then win again and verify ordinary replay rewards only. Verify different difficulty variants count independently in Field Command, Field Operations, results, Archive and save export/import. Confirm normal records, builds and progression still work.
+8. Play several combinations with recruits at different progression levels. Automated engine/UI/canvas checks are not a substitute for Windows browser visuals or human balance acceptance.
+
 # Build 0.40.0 acceptance checklist
 
 1. Export a 0.39 backup and update at the same origin. Confirm existing progression, equipped gear, bonds, refinement, cosmetics, presets, currency and suspended battle. An old suspended battle must not gain new orders or Honors; deploy anew.

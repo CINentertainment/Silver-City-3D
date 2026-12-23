@@ -1804,9 +1804,9 @@ const Scene = (() => {
           environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
           environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
-        outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.pulseMarked ? '#653951' : tint,
-          tile.selected ? '#ffe09b' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
-          tile.selected ? 4 : tile.pulseMarked || tile.aim ? 3 : 1);
+        outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.gridSurge ? '#614524' : tile.pulseMarked ? '#653951' : tint,
+          tile.selected ? '#ffe09b' : tile.gridSurge ? '#ffca69' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
+          tile.selected ? 4 : tile.gridSurge || tile.pulseMarked || tile.aim ? 3 : 1);
         if (!tile.wall && !tile.water && !tile.fire) {
           const seam = elevation + .001;
           plate(x + .065, y + .07, .87, .014, seam, '#dee8ff24');
@@ -1856,6 +1856,12 @@ const Scene = (() => {
         if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
         if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);
         if (environment?.site === 'junction') junctionTile(tile, environment.gates, box, plate, face);
+        if (tile.gridSurge) {
+          // Angular amber lightning glyph, independent of target and path overlays.
+          const bolt=[[.55,.18],[.32,.52],[.52,.52],[.42,.82],[.73,.43],[.53,.43]];
+          const poly=bolt.map(([dx,dy])=>project(x+dx,y+dy,elevation+.026));
+          outline(poly,'#ffcf73','#fff1bd',1.4);
+        }
         if (environment?.site === 'annexcommander' || environment?.site === 'deepworks-sentinel') {
           if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, box, plate, enhanced);
           if (tile.shieldRelay) {

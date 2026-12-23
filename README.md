@@ -1,6 +1,18 @@
-> **Current build 0.40.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.41.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.41.0 · Field Directives**
+
+After clearing an individual Field Operation difficulty, revisit it with one optional deployment condition. Choose the directive in Field Operations and inspect the modified threat roster before deploying. A standard clear of the exact variant is required; campaign, Challenge Operations and training are unchanged.
+
+- **Reinforced Patrol:** one extra difficulty-scaled Shield sentry begins on clear floor. Complete the original objectives; Sweep requires removal of every patrol member, including the sentry.
+- **Sealed Supply Kits:** carried consumables, including Relay Patches, cannot be used. Handoffs, pickups, Spirit aid, technician repair, Guard and unlocked Tactical Orders still work.
+- **Unstable Grid:** three marked floor tiles alternate each round. Either side ending an activation on a marked tile takes 4 HP damage after status damage (2 while guarding). The 3D bolt, Grid view, battle log and movement preview show the current marks. Movement across a marked tile does not itself cause damage.
+
+Track up to 60 independent clearances (three conditions across all 20 existing operation variants). Each first directive clear grants 20 earned Style Tokens in addition to ordinary replay rewards; repeats, defeats and aborts do not award another directive bonus. Field Command, Field Operations, results and Archive display progress. Directives cannot stack, and replay rewards do not change earlier campaign events.
+
+The save key and backup format remain unchanged. Old profiles start with no directive clearances; older suspended standard battles retain their original rules. New directive checkpoints preserve their condition and exact round on resume; retry preserves the condition. Export a backup before updating, and do not downgrade after recording new progress. The standalone and web editions share the same source; no new dependencies or narrative canon.
 
 **Build 0.40.0 · Tactical Command and Mission Honors**
 

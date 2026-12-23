@@ -486,3 +486,44 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.match(game.panel.innerHTML,/Everyone Home/);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' exposes directive eligibility, save/resume, retry, reward, Archive and backup validation',()=>{
+    const p=E.newProfile(),id='field-supply-standard';
+    p.clears={rescue:1};p.records={[id]:{rounds:8,standing:3,deployed:3,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    p.units.rook.items=['Medkit'];
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    assert.match(game.panel.innerHTML,/Field Directives/);
+    game.click('menu','operations');game.change('field-directive','reinforced');
+    assert.match(game.panel.innerHTML,/Directive Sentry/);
+    assert.throws(()=>game.click('operation-deploy','field-supply-recruit'));
+    game.change('field-directive','surge');game.click('operation-deploy',id);
+    assert.match(game.panel.innerHTML,/Unstable Grid/);
+    assert.match(game.panel.innerHTML,/grid-surge/);
+    const marked=game.run("E.gridHazards(state).join(' ')");
+    const round=game.checkpoint().suspended.battle.round;
+    assert.equal(game.checkpoint().suspended.battle.directive,'surge');
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.equal(game.run("E.gridHazards(state).join(' ')"),marked);
+    assert.equal(game.checkpoint().suspended.battle.round,round);
+    game.run("state.phase='victory';render();");
+    assert.match(game.panel.innerHTML,/First clearance · \+20 Style Tokens/);
+    assert.deepEqual(game.checkpoint().directiveClears[id],['surge']);
+    assert.equal(game.checkpoint().runHistory[id][0].directiveReward,20);
+    game.click('prep');game.change('field-directive','sealed');game.click('operation-deploy',id);
+    game.run("state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};render();");
+    assert.match(game.panel.innerHTML,/Use item · sealed/);
+    assert.throws(()=>game.click('mode','use'));
+    game.run("state.phase='failure';render();");
+    assert.match(game.panel.innerHTML,/Not cleared/);
+    game.click('retry');assert.equal(game.run('state.directive'),'sealed');
+    game.click('abort');assert.equal(game.checkpoint().suspended,undefined);
+    assert.deepEqual(game.checkpoint().directiveClears[id],['surge']);
+    game.click('menu','archive');game.change('archive-mission',id);
+    assert.match(game.panel.innerHTML,/Unstable Grid/);assert.match(game.panel.innerHTML,/Sealed Supply Kits/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).directiveClears['field-supply-standard'][0]"),'surge');
+    for(const mutation of ["profile.directiveClears['field-supply-standard']=['surge','surge']","profile.runHistory['field-supply-standard'][0].directiveReward=20","profile.runHistory['field-supply-standard'][1].directive='sealed'"]){
+      assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+    }
+  });
+}

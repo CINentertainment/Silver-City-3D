@@ -150,3 +150,21 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .honor-inline{color:#e2c9ff;font-size:.85rem}
 .order-history{padding-left:1.4rem;color:#ded0f4;font-size:.9rem}
 @media(max-width:450px){.honor-milestones,.honor-list{grid-template-columns:1fr}.tactical-orders .row{gap:.35rem}}
+
+/* Enhancement 010 · Field Directives */
+.directive-progress,.directive-selector{display:grid;gap:.65rem;border-color:#66537e;background:linear-gradient(140deg,#252032,#1b1925)}
+.directive-selector label{display:grid;gap:.45rem;max-width:440px}
+.directive-selector select{width:100%}
+.directive-progress progress{width:100%;accent-color:#cdb3fe}
+.directive-total{color:#dccaff;font-variant-numeric:tabular-nums}
+.directive-status{display:grid;gap:.35rem;margin:.65rem 0}
+.directive-badges{display:flex;flex-wrap:wrap;gap:.35rem}
+.directive-badges span{font-size:.72rem;line-height:1.35;border:1px solid #635773;border-radius:6px;padding:.24rem .45rem;overflow-wrap:anywhere}
+.directive-complete{background:#373044;color:#f0dcff;border-color:#a18ac5!important}
+.directive-pending{background:#211e29;color:#c6bdcf}
+.directive-inline{color:#ffda98;line-height:1.5;overflow-wrap:anywhere}
+.directive-battle,.directive-result{border:1px solid #947448;background:#302719;border-radius:8px;padding:.75rem;margin:.7rem 0;color:#fff0d2}
+.directive-battle p,.directive-result p{margin:.25rem 0}
+.cell.grid-surge{outline:2px dashed #ffca69;outline-offset:-3px;background:#614524;color:#fff0cc}
+.cell.grid-surge.target{outline:3px solid #ffe6ac;outline-offset:-3px}
+@media(max-width:540px){.directive-selector label{max-width:none}.directive-badges span{flex:1 1 auto}}

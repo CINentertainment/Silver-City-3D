@@ -1060,6 +1060,61 @@
         debrief: '“Operation complete. Recovered supplies are in the shared stockpile.”'
       }];
     })));
+  // Optional, independent replay conditions; no change to ordinary operation maps.
+  const fieldDirectives = {
+    reinforced: {title:'Reinforced Patrol',detail:'An extra sentry begins on the far side of the field. Defeat it or complete the normal operation objective.'},
+    sealed: {title:'Sealed Supply Kits',detail:'Carried consumables and Relay Patches cannot be used. Spirit aid, Guard, handoffs, technician repair and Tactical Orders remain available.'},
+    surge: {title:'Unstable Grid',detail:'Three amber floor tiles alternate each round. Ending any activation on a marked tile deals 4 HP damage (2 with Guard) to either side.'}
+  };
+  const directiveReward = 20;
+  // Explicit original placements are on clear floor, never on objective or deployment tiles.
+  const directiveSpawns = {supply:[9,5],relay:[9,5],sweep:[9,2],crossing:[9,5],cache:[9,5]};
+  const surgePatterns = {
+    supply:[['3,2','5,3','7,3'],['3,3','7,4','6,5']],
+    relay:[['5,2','5,3','9,3'],['5,4','2,4','8,5']],
+    sweep:[['3,3','5,3','8,4'],['4,2','4,3','7,5']],
+    crossing:[['5,3','7,3','5,4'],['4,3','7,4','6,5']],
+    cache:[['4,3','5,2','8,3'],['5,3','5,4','7,5']]
+  };
+  function directiveUnlocked(profile,id,directive) {
+    return typeof directive==='string'&&Object.hasOwn(fieldDirectives,directive)&&operationUnlocked(profile,id)&&Boolean(profile.records?.[id]);
+  }
+  function directivesFor(profile,id) { return profile.directiveClears?.[id]??[]; }
+  function directiveCount(profile) { return Object.values(profile.directiveClears??{}).reduce((total,values)=>total+values.length,0); }
+  function validDirectives(profile) {
+    const data=profile.directiveClears;
+    return data===undefined || (Boolean(layoutObject(data))&&Object.entries(data).every(([id,values])=>
+      Object.hasOwn(operations,id)&&Array.isArray(values)&&values.length>0&&values.length<=Object.keys(fieldDirectives).length&&
+      new Set(values).size===values.length&&values.every(directive=>directiveUnlocked(profile,id,directive))));
+  }
+  function directiveMission(id,directive) {
+    const mission=operations[id];
+    if (!mission||directive!=='reinforced') return mission;
+    const [x,y]=directiveSpawns[mission.group];
+    const enemy=scaledEnemy({id:'directive-sentry',name:'Directive Sentry',branch:'Shield',hp:18,attack:1,speed:3,dex:1,x,y},difficulties[mission.difficulty]);
+    return {...mission,enemies:[...mission.enemies,enemy]};
+  }
+  function gridHazards(state) {
+    if(state.directive!=='surge'||!Object.hasOwn(operations,state.episode)||state.round<1)return [];
+    return surgePatterns[operations[state.episode].group][(state.round-1)%2].slice();
+  }
+  const supplySealed = state => state.directive==='sealed';
+  function gridDamage(state,unit) {
+    return gridHazards(state).includes(point(unit.x,unit.y))?(unit.guard?2:4):0;
+  }
+  function validDirectiveState(state) {
+    const sentries=Array.isArray(state.units)?state.units.filter(u=>u.id==='directive-sentry'):[];
+    if(state.directive===undefined)return sentries.length===0;
+    if(!state.snapshot||!state.tactical||state.practice||!validDirectives(state.snapshot)||
+       !directiveUnlocked(state.snapshot,state.episode,state.directive))return false;
+    if(supplySealed(state)&&(state.suppliesUsed!==0||!Array.isArray(state.fieldKitUses)||state.fieldKitUses.length))return false;
+    if(state.directive!=='reinforced')return sentries.length===0;
+    const enemy=directiveMission(state.episode,state.directive).enemies.at(-1);
+    const expected=combatant(enemy,{branch:enemy.branch},'enemy',0);
+    return sentries.length===1&&sentries[0].side==='enemy'&&sentries[0].branch===expected.branch&&
+      sentries[0].maxHP===expected.maxHP;
+  }
+
   const training = {
     title: 'Training Grounds', location: 'Practice floor',
     map: ['###########', '#.........#', '#.........#', '#.........#',
@@ -1088,7 +1143,7 @@
   const battleDifficulty = state => operations[state.episode]?.difficulty ??
     (Object.hasOwn(difficulties, state.difficulty) ? state.difficulty : 'agent');
 
-  const battleMission = state => difficultyMission(state.episode, battleDifficulty(state));
+  const battleMission = state => state.directive ? directiveMission(state.episode,state.directive) : difficultyMission(state.episode, battleDifficulty(state));
 
   const episodeClears = (profile, id) => profile.clears?.[id] ?? (id === 'rescue' ? profile.wins ?? 0 : 0);
   const aftermathRoutes = {
@@ -1169,6 +1224,7 @@
     profile.alloy ??= 0;
     profile.bonds ??= {};
     profile.honors ??= {};
+    profile.directiveClears ??= {};
     if (!profile.fieldKitsIssued) {
       profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
       profile.fieldKitsIssued = true;
@@ -1197,7 +1253,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validHonors(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -1509,8 +1565,9 @@
     return { cleared, total: variants.length, mastered: cleared === variants.length };
   }
 
-  function startOperation(profile, id, formation) {
-    return operationUnlocked(profile, id) ? createBattle(profile, id, undefined, formation) : null;
+  function startOperation(profile, id, formation, directive='') {
+    if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive))return null;
+    return createBattle(profile,id,undefined,formation,'agent',directive||undefined);
   }
 
   const challengeUnlocked = profile => episodeClears(profile, 'siege') > 0;
@@ -1707,6 +1764,7 @@
     return true;
   }
   function validTacticalState(state) {
+    if(!validDirectiveState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -1777,9 +1835,9 @@
     }
   }
 
-  function createBattle(profile, episode, practice, formation, difficulty = 'agent') {
+  function createBattle(profile, episode, practice, formation, difficulty = 'agent', directive) {
     difficulty = battleDifficulty({ episode, difficulty });
-    const mission = difficultyMission(episode, difficulty);
+    const mission = directive ? directiveMission(episode,directive) : difficultyMission(episode, difficulty);
     profile = updateRoster(copy(profile));
     if (practice) {
       for (const unit of Object.values(profile.units)) unit.deployed = false;
@@ -1804,6 +1862,7 @@
       suppliesUsed: 0, fieldKitUses: [], searched: [], relayIntegrity: (mission.defense ?? mission.departure)?.integrity,
       departureStage: mission.departure ? 'controls' : null
     };
+    if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
     if (!practice && honorEligible(episode)) state.tactical={capacity:orderCapacity(profile,episode),used:[]};
     if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
@@ -1860,6 +1919,7 @@
       return;
     }
     state.round++;
+    if(state.directive==='surge')addLog(state,'Unstable Grid · marked tiles: '+gridHazards(state).join(' / ')+'.');
     closeLockdownShutters(state, mission);
     deployReinforcements(state, mission);
     state.index = 0;
@@ -1938,6 +1998,10 @@
           if (--unit.status[effect] === 0) delete unit.status[effect];
           addLog(state, unit.name + ' takes ' + damage + ' ' + effect + ' damage.');
         }
+      }
+      if(unit.hp>0){
+        const damage=gridDamage(state,unit);
+        if(damage){unit.hp=Math.max(0,unit.hp-damage);addLog(state,'Grid surge hits '+unit.name+' for '+damage+' HP.');}
       }
       if (!skipped) unit.resistant = false;
     }
@@ -2293,7 +2357,7 @@
 
   function relayPatchAvailable(state, x, y, index) {
     const unit = active(state), relay = defendedRelay(state);
-    return Boolean(relay && state.phase === 'battle' && !state.turn.acted && unit.side === 'ally' &&
+    return Boolean(!supplySealed(state) && relay && state.phase === 'battle' && !state.turn.acted && unit.side === 'ally' &&
       unit.items[index] === 'Relay Patch' && x === relay.x && y === relay.y &&
       distance(unit, relay) <= 1 && state.relayIntegrity < relay.integrity &&
       unitAt(state, x, y)?.side !== 'enemy');
@@ -2313,7 +2377,7 @@
     if (state.phase !== 'battle' || state.turn.acted || unit.civilian || !item || !target ||
         target.extracted || target.hp <= 0 || target.side !== unit.side) return false;
     if (handoff) return !target.civilian && adjacent(unit, target) && target.items.length < target.cap;
-    return !item.relay && distance(unit, target) <= 1 &&
+    return !supplySealed(state) && !item.relay && distance(unit, target) <= 1 &&
       (!item.crewOnly || (target.civilian && target.hp < target.maxHP));
   }
 
@@ -2685,7 +2749,7 @@
     if (state.practice) return finishTurn(state);
     const relay = defendedRelay(state);
     if (relay) {
-      const strikePosition = options.find(position => distance(position, relay) <= 1);
+      const strikePosition = options.find(position => distance(position,relay)<=1&&!gridDamage(state,{...unit,...position})) ?? options.find(position => distance(position,relay)<=1);
       if (strikePosition) {
         move(state, strikePosition.x, strikePosition.y, rng);
         if (unit.hp <= 0) return finishTurn(state);
@@ -2725,7 +2789,7 @@
       const trade = tactical ? finishingBonus - retaliationRisk : shot.counter ? -4 : 0;
       const score = valid ? 40 + shot.damage * hitChance + trade + (skill ? 2 : 0) :
         relay ? -distance(source, relay) : -Math.abs(distance(source, target) - stats(unit).range[0]);
-      return { position, target, name, valid, score: score - (tile(position.x, position.y, state.episode) === '~' ? 5 : 0) };
+      return { position, target, name, valid, score: score - (tile(position.x, position.y, state.episode) === '~' ? 5 : 0) - (gridDamage(state,{...unit,...position})?8:0) };
     })));
     choices.sort((a, b) => b.score - a.score);
     const { position, target, name, valid } = choices[0];
@@ -2777,13 +2841,14 @@
       styleTokens: 0,
       contracts: [],
       ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
+      ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
       ...details
     }, ...previous].slice(0, archiveLimit);
     return profile;
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state)) return null;
     state.settled = true;
     return archiveRun(copy(state.snapshot), state);
   }
@@ -2810,7 +2875,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -2862,6 +2927,15 @@
       state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits +
         (state.masteryEarned ? operationMastery.credits : 0);
       state.styleReward = state.masteryEarned ? operationMastery.styleTokens : 0;
+      if(state.directive){
+        const completed=directivesFor(profile,operation.id);
+        state.directiveReward=completed.includes(state.directive)?0:directiveReward;
+        if(state.directiveReward){
+          profile.directiveClears??={};
+          profile.directiveClears[operation.id]=[...completed,state.directive];
+          state.styleReward+=state.directiveReward;
+        }
+      }
       profile.styleTokens += state.styleReward;
       state.supplyRewards = [...supplies, ...(firstClear ? operationFirstClear.supplies : [])];
       profile.credits += state.creditReward;
@@ -2916,7 +2990,7 @@
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;

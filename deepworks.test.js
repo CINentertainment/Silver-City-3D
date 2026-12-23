@@ -244,15 +244,15 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false){
-  const rng=seeded(seed),state=E.start(profile,id,undefined,difficulty);
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive=''){
+  const rng=seeded(seed),state=E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
     const actor=E.active(state),mission=E.battleMission(state);
     if(actor.side==='enemy'){E.enemyTurn(state,rng);continue;}
     let positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
-    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y));
+    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
     const goals=goalTiles(state),needsObjective=goals.length&&!foes.length;
@@ -343,4 +343,22 @@ test('Legal-action Deepworks campaign with Command Post orders earns persistent 
   assert.ok(total>0);
   assert.ok(E.honorCount(p)>0);
   assert.equal(p.alloy,9);
+});
+
+
+test('Field Directives: standard Sweep followed by each replay condition using legal actions',()=>{
+  let p=trialProfile();
+  const id='field-sweep-standard';
+  for(const [index,directive] of ['',...Object.keys(E.fieldDirectives)].entries()){
+    const {state,moves,attacks,interactions}=playTrial(p,id,'agent',6204+index,false,directive);
+    assert.equal(state.phase,'victory',JSON.stringify({directive,round:state.round,log:state.log.slice(0,15)}));
+    assert.ok(moves>0&&attacks>0);assert.equal(interactions,2);
+    if(directive==='sealed')assert.equal(state.suppliesUsed,0);
+    const before=p.styleTokens;
+    p=E.settle(state);
+    assert.ok(p);
+    if(directive){assert.ok(E.directivesFor(p,id).includes(directive));assert.equal(state.directiveReward,20);assert.equal(p.styleTokens-before,20);}
+    console.log('Field Directive legal-action run:',directive||'standard','rounds',state.round,'moves',moves,'attacks',attacks);
+  }
+  assert.equal(E.directiveCount(p),3);
 });

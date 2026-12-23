@@ -294,3 +294,22 @@ test('Honor outfit and Distinction Arc render unique finite geometry at every ca
     assert.notEqual(render(angle,{},'weapon'),render(angle,{effect:'distinction'},'weapon'));
   }
 });
+
+test('Unstable Grid shows a distinct amber bolt in both render settings at every camera angle',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const p=E.newProfile();p.clears={rescue:1};p.records={'field-supply-standard':{rounds:1}};
+  const state=E.startOperation(p,'field-supply-standard',undefined,'surge');
+  for(const detail of ['performance','enhanced'])for(const angle of scene.angles.keys()){
+    const paths=[],fills=[],strokes=[];const gradient=()=>({addColorStop(){}});
+    const ctx={beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.push([x,y]);},closePath(){},
+      fill(){fills.push(this.fillStyle)},stroke(){strokes.push(this.strokeStyle)},setTransform(){},clearRect(){},fillRect(){},
+      save(){},restore(){},translate(){},scale(){},createRadialGradient:gradient,createLinearGradient:gradient,fillText(){}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    const tiles=E.battleMission(state).map.flatMap((row,y)=>[...row].map((symbol,x)=>({x,y,wall:symbol==='#',cover:symbol==='C',
+      gridSurge:E.gridHazards(state).includes(x+','+y)})));
+    scene.paint(canvas,angle,tiles,[],[],new Map(),false,false,false,null,1,{detail});
+    assert.equal(fills.filter(f=>f==='#ffcf73').length,3);
+    assert.ok(strokes.includes('#fff1bd'));
+    assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
+  }
+});

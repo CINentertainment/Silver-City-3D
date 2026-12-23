@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.40.0';
+const buildNumber = '0.41.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -38,6 +38,7 @@ let squadView = 'all';
 let squadSpirit = '';
 let squadWeapon = '';
 let fieldDifficulty = 'all';
+let fieldDirective = '';
 let bannerStar = 0;
 let bannerPick = '';
 let styleRecruit = 'rook';
@@ -220,7 +221,7 @@ function readBackup(text) {
     optional(unit.promotion, value => count(value) && value <= E.promotionMax) &&
     optional(unit.cosmetics, look) &&
     optional(unit.looks, value => entries(value, (entry, slot) => ['1', '2'].includes(slot) && look(entry)));
-  const validRun = run => object(run) && typeof run.won === 'boolean' &&
+  const validRun = (run,id) => object(run) && typeof run.won === 'boolean' &&
     numbers(run.summary) && ['rounds', 'standing', 'deployed', 'suppliesUsed', 'crewExtracted', 'squadBoarded']
       .every(key => Object.hasOwn(run.summary, key)) &&
     Array.isArray(run.squad) && run.squad.length <= E.deploymentLimit &&
@@ -233,6 +234,11 @@ function readBackup(text) {
     optional(run.levels, count) && optional(run.alloy, value=>count(value)&&value<=4) && Array.isArray(run.contracts) &&
     run.contracts.every(id => E.contracts.some(contract => contract.id === id)) &&
     optional(run.summary.ordersUsed,value=>count(value)&&value<=2&&Array.isArray(run.orders)&&run.orders.length===value) &&
+    (run.directive===undefined ? run.directiveReward===undefined :
+      Object.hasOwn(E.operations,id)&&typeof run.directive==='string'&&E.directiveUnlocked(data,id,run.directive)&&
+      (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
+      [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
+      (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -265,7 +271,8 @@ function readBackup(text) {
         new Set(scene.boarded).size === scene.boarded.length) ||
       !optional(data.runHistory, value => entries(value, (runs, id) =>
         (Object.hasOwn(E.episodes, id) || id === E.relayChallenge.id || Object.hasOwn(E.operations, id)) &&
-        Array.isArray(runs) && runs.length <= E.archiveLimit && runs.every(validRun))) ||
+        Array.isArray(runs) && runs.length <= E.archiveLimit && runs.every(run=>validRun(run,id)) &&
+        new Set(runs.filter(run=>run.directiveReward).map(run=>run.directive)).size===runs.filter(run=>run.directiveReward).length)) ||
       !optional(data.expeditionClears, value => entries(value, (clears, id) =>
         count(clears) && clears > 0 && E.expeditionRouteUnlocked(data, id))) ||
       !optional(data.expedition, value => E.validExpedition(data, value)) ||
@@ -582,11 +589,12 @@ function archiveMenu() {
     '</label>' + (selectedId === 'lastlight' && savedEpilogue() ?
       (epiloguePage === null ? button('epilogue-replay', 'Replay epilogue') : epilogueScene(savedEpilogue(), true)) : '') +
     '<p>Cleared on: ' + (clearedLabels.join(', ') || 'No clears yet') + '</p>' +
-    missionHonorsPanel(selectedId) + comparison + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
+    missionHonorsPanel(selectedId) + (Object.hasOwn(E.operations,selectedId)?directiveStatus(profile,selectedId):'') + comparison + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
       '<details class="record" data-key="archive-' + selectedId + '-' + index + '"><summary>' +
       (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + ' · ' + (run.won ? 'Cleared' : 'Failed') +
       ' · ' + E.difficulties[run.difficulty ?? mission.difficulty ?? 'agent'].label + '</summary><p>' + run.squad.map(unit => (names.get(unit.id) ?? unit.id) + ' · ' + unit.branch).join(' | ') +
       '</p>' + missionMetrics(run.summary, mission) +
+      (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
       '<p>' + runRewards(run) + '</p></details>').join('') :
@@ -610,7 +618,7 @@ function backupPreview(candidate) {
   const clears = campaignEpisodes.filter(([id]) => E.episodeClears(candidate, id) > 0).length;
   return clears + '/' + campaignEpisodes.length + ' episodes cleared · ' +
     E.roster(candidate).length + ' recruits · ' + candidate.credits + ' Credits · ' + candidate.styleTokens + ' Style Tokens · ' +
-    (candidate.alloy??0)+' Field Alloy · '+E.deepworksEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Deepworks · '+E.honorCount(candidate)+' Mission Honors';
+    (candidate.alloy??0)+' Field Alloy · '+E.deepworksEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Deepworks · '+E.honorCount(candidate)+' Mission Honors · '+E.directiveCount(candidate)+' Field Directives';
 }
 
 function saveMenu() {
@@ -799,6 +807,7 @@ function handleSuspendedMenu(action) {
     state = E.copy(suspendedBattle.battle);
     if (Object.hasOwn(E.episodes, state.episode)) episode = state.episode;
     if (!Object.hasOwn(E.operations, state.episode)) missionDifficulty = E.battleDifficulty(state);
+    else fieldDirective=state.directive??'';
     resetControls();
     const view = suspendedBattle.view ?? {};
     if (Number.isInteger(view.cameraAngle) && view.cameraAngle >= 0 && view.cameraAngle < Scene.angles.length) {
@@ -1135,7 +1144,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() : '') + (cleared ? honorProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -1238,6 +1247,25 @@ function expeditionMenu() {
     }).join('') + '</div>';
 }
 
+function directiveProgressPanel() {
+  const count=E.directiveCount(profile), total=Object.keys(E.operations).length*Object.keys(E.fieldDirectives).length;
+  return '<section class="panel directive-progress"><div class="row spread"><h3>Field Directives</h3><strong class="directive-total">'+count+' / '+total+' cleared</strong></div>'+
+    '<p>Replay cleared Field Operation variants under optional conditions. Each first clear earns '+E.directiveReward+' Style Tokens.</p>'+
+    '<progress aria-label="Field Directive progress" value="'+count+'" max="'+total+'"></progress>'+
+    '<div class="row">'+button('menu','Open Field Operations','operations','class="secondary"')+'</div></section>';
+}
+function directiveStatus(candidate,id) {
+  const records=E.directivesFor(candidate,id);
+  return '<div class="directive-status"><span class="muted">Directive clearances · '+records.length+' / '+Object.keys(E.fieldDirectives).length+'</span>'+
+    '<div class="directive-badges">'+Object.entries(E.fieldDirectives).map(([key,d])=>
+      '<span class="'+(records.includes(key)?'directive-complete':'directive-pending')+'">'+(records.includes(key)?'✓ ':'')+d.title+'</span>').join('')+'</div></div>';
+}
+function directiveSelector() {
+  return '<section class="panel directive-selector"><div class="row spread"><h3>Field Directives</h3><strong class="directive-total">'+E.directiveCount(profile)+' cleared</strong></div>'+
+    '<label>Deployment condition '+select('field-directive',option('','Standard operation',fieldDirective)+Object.entries(E.fieldDirectives).map(([key,d])=>option(key,d.title,fieldDirective)).join(''),'Field Directive')+'</label>'+
+    '<p>'+(fieldDirective?E.fieldDirectives[fieldDirective].detail:'Select an optional condition to replay a cleared difficulty variant.')+'</p>'+
+    '<p class="muted">First clear per directive and difficulty variant · +'+E.directiveReward+' Style Tokens. No extra repeat bonus; normal operation rewards still apply.</p></section>';
+}
 function operationMenu() {
   const header = '<section class="panel briefing"><h2>Field Operations</h2>';
   if (!E.operationsUnlocked(profile)) return header + '<p>Clear Episode 1 to unlock repeatable operations.</p></section>';
@@ -1252,7 +1280,7 @@ function operationMenu() {
     '<div class="row">' + button('operation-squad', 'Manage squad') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
-    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post orders per deployment: '+E.orderCapacity(profile,'field-supply-standard'):'Build a Command Post to enable tactical orders.')+'</p></section>' + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
+    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post orders per deployment: '+E.orderCapacity(profile,'field-supply-standard'):'Build a Command Post to enable tactical orders.')+'</p></section>' + directiveSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
     groups.map(base => {
       const unlocked = E.operationUnlocked(profile, base.id);
       const progress = E.operationProgress(profile, base.id);
@@ -1270,16 +1298,21 @@ function operationMenu() {
           const { levels, credits, supplies } = operation.rewards;
           const label = E.difficulties[operation.difficulty].label;
           const record = profile.records?.[operation.id];
+          const directiveReady=!fieldDirective||E.directiveUnlocked(profile,operation.id,fieldDirective);
+          const directiveDone=fieldDirective&&E.directivesFor(profile,operation.id).includes(fieldDirective);
+          const previewMission=fieldDirective?E.directiveMission(operation.id,fieldDirective):operation;
           return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
             '</h4><p>' + operation.objective + '</p>' + missionHonorsPanel(operation.id,true) +
-            '<details><summary>Threat roster · ' + operation.enemies.length + ' enemies</summary><ul>' +
-            operation.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP</li>').join('') +
+            directiveStatus(profile,operation.id) +
+            (fieldDirective?'<p class="directive-inline">'+(!directiveReady?'Locked · Clear this difficulty first.':directiveDone?'Directive cleared · standard replay rewards.':'First directive clear · +'+E.directiveReward+' Style Tokens.')+'</p>':'') +
+            '<details><summary>Threat roster · ' + previewMission.enemies.length + ' enemies</summary><ul>' +
+            previewMission.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP</li>').join('') +
             '</ul></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
             ' Credits</p><p>' + supplies.join(', ') + '</p>' +
             (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
               ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '<p class="muted">Best clear · ' + record.rounds +
                 ' rounds · ' + record.standing + '/' + record.deployed + ' standing</p>') +
-            button('operation-deploy', 'Deploy · ' + label, operation.id, unlocked && ready ? 'class="primary"' : 'disabled') + '</div>';
+            button('operation-deploy', 'Deploy · ' + label + (fieldDirective?' · '+E.fieldDirectives[fieldDirective].title:''), operation.id, unlocked && ready && directiveReady ? 'class="primary"' : 'disabled') + '</div>';
         }).join('') + '</section>';
     }).join('') + '</div>';
 }
@@ -1777,6 +1810,7 @@ function board(unit) {
     const shieldRelay = mission.commander?.relays[symbol];
     const relayPowered = shieldRelay && state.commander.relays.includes(symbol);
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
+    const gridSurge = E.gridHazards(state).includes(coordinate(x,y));
     const terrain = (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
       (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
@@ -1791,7 +1825,7 @@ function board(unit) {
     const watchedTile = coverage && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
       E.inRange(unit, { x, y }, E.stats(unit).range, state);
     const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
-      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked,
+      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge,
       elevation: yard ? yard.high ? 0.25 : 0 : symbol === 'W' ? -0.28 : symbol === 'K' || (mission.rescueWindow && symbol === 'P') ? 0.16 : 0, wall: symbol === '#', fire: symbol === '~',
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
       aim: supplyTarget || assistTiles.has(key) ? 'aid' : aim.tiles.has(key) ? (aim.healing ? 'aid' : 'attack') : watchedTile ? 'overwatch' : '',
@@ -1799,12 +1833,12 @@ function board(unit) {
     drawnTiles.push(tile);
     const classes = ['cell', tile.wall && 'wall', tile.water && 'water', tile.fire && 'fire', (tile.vault || tile.power || tile.lift || tile.relay || tile.search || tile.extraction || tile.logHere || tile.booth || tile.tracePanel || gate || breaker || tile.station) && 'vault',
       pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
-      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
-    const label = [terrain, pulseMarked ? 'Command pulse target' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
+      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
+    const label = [terrain, pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
       .filter(Boolean).join(' · ');
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
-      : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
+      : gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
       'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
@@ -1837,6 +1871,7 @@ function board(unit) {
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
     (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
+    (state.directive==='surge'?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
     '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
     '<p class="legend">Select an enemy or its initiative entry to inspect basic attack range from its current tile.</p></details>';
 }
@@ -2076,6 +2111,7 @@ function battle() {
         button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', 'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
     '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' +
+    (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
     (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
     state.log.slice(0, 12).map(line => '<li>' + line + '</li>').join('') + '</ol></section></div>' +
@@ -2147,7 +2183,7 @@ function commands(unit) {
   if (unit.items.length) {
     html += '<div class="row">' + select('battle-item', unit.items.map((name, index) =>
       option(String(index), name + ' · ' + E.items[name].description, String(itemIndex))).join(''), 'Carried item') +
-      cmd('use', 'Use item', acted) + cmd('handoff', 'Hand off', acted) + '</div>';
+      cmd('use', E.supplySealed(state)?'Use item · sealed':'Use item', acted || E.supplySealed(state)) + cmd('handoff', 'Hand off', acted) + '</div>';
   }
   if (unit.branch === 'Gun') html += cmd('overwatch', 'Preview Overwatch', acted);
   if (unit.technician) html += cmd('assist', 'Assist reposition', acted);
@@ -2177,7 +2213,8 @@ function preview(unit) {
       const steps = route.length - 1;
       const pulse = state.commander?.marked.includes(coordinate(selected.x, selected.y)) ?
         '<p class="threat-note">This tile is marked for the command pulse.</p>' : '';
-      const exposure = pulse + (threatOverlay ? destinationThreat(unit, selected) : '');
+      const surge=E.gridHazards(state).includes(coordinate(selected.x,selected.y))?'<p class="directive-inline">Grid surge · ending here deals 4 HP (2 with Guard).</p>':'';
+      const exposure = pulse + surge + (threatOverlay ? destinationThreat(unit, selected) : '');
       return '<p>' + steps + (steps === 1 ? ' step' : ' steps') + ' to tile ' + coordinate(selected.x, selected.y) +
         '.</p>' + exposure + button('confirm-move', 'Confirm move', '', 'class="primary"') + button('cancel-move', 'Cancel route');
     }
@@ -2217,6 +2254,7 @@ function preview(unit) {
       (unit.items.length < unit.cap ? commit : '<p>Inventory full. Leave it or choose an item to swap.</p>' +
         unit.items.map((name, index) => button('swap', 'Swap ' + name, index)).join(''));
   }
+  if (mode === 'use' && E.supplySealed(state)) return '<p>Field consumables are sealed for this directive.</p>';
   if (mode === 'use' || mode === 'handoff') {
     const item = E.items[unit.items[itemIndex]];
     if (mode === 'use' && item?.relay) {
@@ -2369,6 +2407,7 @@ function results() {
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
     (won && state.newRecord ? '<p class="gain">New ' + (operation ? 'operation' : challenge ? 'challenge' : 'campaign') + ' record</p>' : '') +
     (won && !challenge ? recruitProgression() : '') +
+    (state.directive?'<section class="record directive-result"><h3>Field Directive · '+E.fieldDirectives[state.directive].title+'</h3><p>'+(won?state.directiveReward?'First clearance · +'+state.directiveReward+' Style Tokens':'Cleared again · normal operation rewards':'Not cleared · no directive reward')+'</p></section>':'') +
     (won && state.alloyReward !== undefined ? '<p class="gain">Field Alloy recovered · +'+state.alloyReward+' · Reserve '+profile.alloy+'</p>' : '') +
     (state.tactical?.used.length ? '<section class="record"><h3>Tactical orders issued</h3><ul class="order-history">'+state.tactical.used.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(state.units.find(u=>u.id===order.actor)?.name??'Recruit')+'</li>').join('')+'</ul></section>' : '') +
     (won && state.earnedHonors?.length ? '<section class="record mission-honors"><h3>Mission Honors</h3><div class="honor-list">'+state.earnedHonors.map(id=>'<div class="honor-earned"><strong>'+E.missionHonors[id].title+'</strong><small>'+(state.newHonors.includes(id)?'New commendation earned':'Previously earned')+'</small></div>').join('')+'</div>'+
@@ -2614,6 +2653,11 @@ game.addEventListener('change', event => {
   }
   if (!state && menu === 'squad' && operation === 'squad-weapon') {
     if (!value || Object.hasOwn(E.weapons, value)) squadWeapon = value;
+    render();
+    return;
+  }
+  if (!state && menu === 'operations' && operation === 'field-directive') {
+    if (value==='' || Object.hasOwn(E.fieldDirectives,value)) fieldDirective=value;
     render();
     return;
   }
@@ -3137,7 +3181,7 @@ game.addEventListener('click', event => {
     if (state) wireAnimations(state);
     resetControls();
   } else if (action === 'operation-deploy' && !state && menu === 'operations') {
-    state = E.startOperation(profile, value);
+    state = E.startOperation(profile, value, undefined, fieldDirective);
     if (state) wireAnimations(state);
     resetControls();
   } else if (action === 'challenge-deploy' && !state && menu === 'challenges') {
@@ -3146,7 +3190,7 @@ game.addEventListener('click', event => {
     resetControls();
   } else if (action === 'deploy' || action === 'retry') {
     state = action !== 'retry' ? E.start(profile, episode, formations[episode], missionDifficulty) :
-      Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation) :
+      Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation, state.directive) :
       state.episode === E.relayChallenge.id ? E.startChallenge(profile, state.formation, E.battleDifficulty(state)) :
       E.start(profile, state.episode, state.formation, E.battleDifficulty(state));
     if (state) wireAnimations(state);
@@ -3156,6 +3200,7 @@ game.addEventListener('click', event => {
     menu = 'home';
     resetControls();
   } else if (action === 'prep' || action === 'abort' || action === 'next' || action === 'review-loadout') {
+    if(Object.hasOwn(E.operations,state?.episode))fieldDirective=state.directive??'';
     menu = action === 'review-loadout' ? 'squad' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
       state?.episode === E.relayChallenge.id ? 'challenges' : 'campaign';
     if (action === 'review-loadout') {
@@ -3324,6 +3369,7 @@ function settleVictory() {
   if (Object.hasOwn(E.operations, state.episode)) {
     resultNote = 'Earned ' + state.creditReward + ' Credits. Added to shared stock: ' +
       state.supplyRewards.join(', ') + '.';
+    if (state.directiveReward) resultNote += ' First Field Directive clearance: +'+state.directiveReward+' Style Tokens.';
     if (state.masteryEarned) resultNote += ' Operation mastered! Includes ' + E.operationMastery.credits +
       ' bonus Credits and ' + state.styleReward + ' Style Tokens.';
     if (!save()) resultNote += ' Browser storage is unavailable. Progress will last for this session.';

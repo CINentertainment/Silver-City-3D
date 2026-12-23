@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.41.0 · Field Directives
+
+- Three optional, independent replay conditions for each previously cleared Field Operation difficulty variant: Reinforced Patrol, Sealed Supply Kits and Unstable Grid. Original maps, objectives, progression gates and campaign remain unchanged.
+- Reinforced adds one scaled Shield sentry; sealed disables consumable and Relay Patch consumption while preserving support and handoff; grid alternates three telegraphed tiles per round and damages either side at activation end (4 HP, 2 with Guard).
+- Added 60 persistent clearances with one-time 20 Style Token rewards. Ordinary replay rewards remain available; no directive award for repeat clears, failure or abort.
+- Added deployment selection and eligibility, modified threat rosters, progress badges, amber grid and 3D indicators, movement previews, results, archive and backup validation. Retry and suspend/resume preserve the active rule; old saves and checkpoints remain compatible.
+- Both standalone and integrated web editions rebuilt from shared source. No new dependencies or story canon. Automated verification: 119 game tests (60 valid deployment combinations, legal-action standard and directive Sweep clears, both packaged UI editions, and both-render-setting geometry), 76 paired CIN Studios Python tests, 10 Studio UI tests, and verified local launch routes. Manual Windows browser visuals and human balance qualification across every variant remain pending.
+
 # Silver City 3D · Build 0.40.0 · Tactical Command and Mission Honors
 
 - Command Post levels 1 and 2 grant one and two deployment-scoped orders after the opening rescue. Each consumes the active recruit's action, at most one order per round; training and Challenge Operations are excluded.
