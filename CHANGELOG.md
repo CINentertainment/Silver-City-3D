@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.42.0 · Glassline Circuit
+
+- Added three original optional Field Command simulations after Deepworks: Keyline Recovery, Crossline Watch and Last Aperture, with sequential unlocks, four difficulties per mission and repeatable standard campaign rewards.
+- Dual-key archive retrieval with a pickup-triggered countdown that persists after drops, concurrent end-of-round control-point holds with resets, and Warden-gated timed all-squad withdrawal with loss on casualty or expired window.
+- Earned-only Glassline Fieldcoat on the final first clear; no stat or monetary bonus. Existing mission honors, records, campaign economy and progression remain intact.
+- Added mission recon, live status, accessible objective marker labels, Archive metrics, lavender-accented panels, new original 3D environments and outfit geometry in both renderer settings. Existing save keys, backup version, and local/integrated deployment remain supported.
+- Automated qualification: 129 game tests, including seeded legal-action victories in all 12 mission/difficulty combinations with a prepared late-game squad, both packaged UI editions, and canvas geometry at all camera angles; paired CIN Studios regression and isolated route verification. Manual Windows visual and human balance playtesting remain pending. No new dependencies or established story canon.
+
 # Silver City 3D · Build 0.41.0 · Field Directives
 
 - Three optional, independent replay conditions for each previously cleared Field Operation difficulty variant: Reinforced Patrol, Sealed Supply Kits and Unstable Grid. Original maps, objectives, progression gates and campaign remain unchanged.

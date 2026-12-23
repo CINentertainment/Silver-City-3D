@@ -1,6 +1,18 @@
-> **Current build 0.41.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.42.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.42.0 · Glassline Circuit**
+
+Complete either Annex Aftermath route, all three Recovery Circuit missions and all three Deepworks Trials to unlock Glassline Circuit. Field Command and Campaign track three sequential, replayable, original training simulations with all four campaign difficulties. These exercises add no story canon.
+
+| Mission | Tactical objective | Recruit / Agent / Veteran / Commander |
+| --- | --- | --- |
+| Keyline Recovery | Search both key terminals in either order, then collect the signal archive and end the carrier’s activation at the west exit. Dropped cargo can be recovered without restarting the timer. | 9 / 8 / 7 / 6 additional rounds after pickup |
+| Crossline Watch | Deploy at least two recruits. Occupy both marked stations with living combat recruits at each round’s end. Vacant or hostile station resets the count. | 2 / 2 / 3 / 4 consecutive round-end holds |
+| Last Aperture | Defeat the Aperture Warden. End each deployed recruit’s activation at either west exit. First withdrawal starts the timer; every recruit must survive and evacuate. Other patrol members need not be eliminated. | 6 / 5 / 4 / 4 additional rounds after first withdrawal |
+
+Standard campaign rewards, honors, archive entries, and replays remain available. The first Last Aperture victory earns the **Glassline Fieldcoat** (cosmetic only, no purchase or stat bonus). New objective counters, status markers, recon, differentiated 3D environments, and Grid controls work in the standalone and integrated web builds. Mission state and deadlines survive suspend/resume; existing saves retain the same save key and backup format. Export a backup first and do not downgrade a new-format save.
 
 **Build 0.41.0 · Field Directives**
 

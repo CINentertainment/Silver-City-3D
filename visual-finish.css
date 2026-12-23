@@ -168,3 +168,13 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.grid-surge{outline:2px dashed #ffca69;outline-offset:-3px;background:#614524;color:#fff0cc}
 .cell.grid-surge.target{outline:3px solid #ffe6ac;outline-offset:-3px}
 @media(max-width:540px){.directive-selector label{max-width:none}.directive-badges span{flex:1 1 auto}}
+
+/* Glassline Circuit: visual hierarchy for objective and status controls. */
+.glassline-panel { border-color: #786392; background: linear-gradient(135deg,#292139,#1c202d); }
+.glassline-objective { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0; }
+.glassline-objective span { border:1px solid #827194; border-radius:.4rem; padding:.35rem .65rem; font-size:.87rem; }
+.glassline-objective .zone-ready { color:#eee2ff; background:#42335f; border-color:#c5adf0; }
+.glassline-objective .zone-wait { color:#ffe0a8; background:#3b3029; border-color:#a38760; }
+.cell.control-zone { box-shadow:inset 0 0 0 2px #e9b877; }
+.cell.zone-held { box-shadow:inset 0 0 0 2px #d6c4ff; }
+.cell.objective-locked { box-shadow:inset 0 0 0 2px #ffad8b; }

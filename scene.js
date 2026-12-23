@@ -13,6 +13,9 @@ const Scene = (() => {
   const scenery = {
     vault: ['#34364c', '#10101c', '#e5b780'],
     freight: ['#344754', '#101924', '#f4d389'],
+    'glassline-vault': ['#46375c','#10121f','#d8beff'],
+    'glassline-bridge': ['#30475e','#0d1524','#9ed7f5'],
+    'glassline-gantry': ['#594052','#171021','#f5b8cc'],
     'deepworks-switchyard': ['#54483e','#141017','#fac48f'],
     'deepworks-foundry': ['#283f51','#0c1626','#a8dfff'],
     'deepworks-sentinel': ['#49324e','#140d20','#dcacf9'],
@@ -1040,6 +1043,40 @@ const Scene = (() => {
     }
   }
 
+  function glasslineTile(tile, environment, time, box, plate, face, detail) {
+    const {x,y,elevation=0}=tile, site=environment.site;
+    const accent=site==='glassline-vault'?'#cdb6ff':site==='glassline-bridge'?'#9ed7f5':'#f4b1d0';
+    const alloy=site==='glassline-vault'?['#9686b9','#312944','#64537f']:site==='glassline-bridge'?['#80a9c6','#253b51','#526e8a']:['#b98a9e','#493044','#80576e'];
+    if(tile.wall){
+      box(x+.05,y+.05,0,.9,.9,.51,alloy);
+      box(x+.10,y+.10,.51,.8,.8,.045,alloy);
+      if(detail)for(const a of [.19,.65])box(x+a,y+.93,.09,.12,.035,.35,alloy);
+      plate(x+.14,y+.12,.72,.055,.559,accent);return;
+    }
+    if(tile.highGround||tile.stairs||tile.cover)deepworksTile(tile,environment,time,box,plate,face,detail);
+    if(!tile.selected&&!tile.path && (site==='glassline-vault'?y===3:site==='glassline-bridge'?x===5:y===4)){
+      for(const a of [.10,.86])plate(x+a,y+.08,.035,.84,elevation+.018,accent);
+    }
+    if(tile.search){
+      box(x+.22,y+.25,elevation,.56,.50,.27,alloy);
+      box(x+.29,y+.30,elevation+.27,.42,.37,.045,alloy);
+      plate(x+.34,y+.35,.32,.24,elevation+.318,tile.searched?'#8fa3b8':accent);
+    }
+    if(tile.keyLocked){
+      box(x+.20,y+.24,elevation,.60,.52,.18,alloy);
+      plate(x+.30,y+.34,.40,.32,elevation+.185,'#ffd28c');
+    }
+    if(tile.controlZone||tile.extraction){
+      const glow=tile.controlZone?(tile.controlZone.held?'#d6c4ff':'#e9b877'):(tile.lockedExit?'#ffad8b':accent);
+      for(const a of [.12,.84]){
+        plate(x+a,y+.12,.045,.76,elevation+.025,glow);
+        plate(x+.12,y+a,.76,.045,elevation+.025,glow);
+      }
+      plate(x+.38,y+.38,.24,.24,elevation+.027,glow);
+      if(detail&&tile.extraction)for(const a of [.12,.80])box(x+a,y+.12,elevation,.08,.12,.25,alloy);
+    }
+  }
+
   function commandTile(tile, box, plate) {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
@@ -1658,6 +1695,14 @@ const Scene = (() => {
               box(x+side*armor*.28-.019,y+.14,.352,.038,.024,.074,ribbon);
             }
           }
+          if (unit.cosmetics?.outfit === 'glasslinecoat') {
+            const trim=['#e3d8ff','#6b6089','#a79acb'];
+            for(const side of [-1,1]) {
+              box(x+side*armor*.42-.025,y+.145,.30,.05,.025,.16,trim);
+              box(x+side*armor*.42-.05,y-.10,.455,.10,.16,.038,trim);
+            }
+            box(x-.055,y+.17,.265,.11,.025,.045,trim);
+          }
           // Functional loadout parts sit above the existing cosmetic outfit.
           const fabric = ['#66758d','#28364b','#425671'];
           const plating = ['#a6b5c6','#526477','#76899f'];
@@ -1800,6 +1845,9 @@ const Scene = (() => {
           environment?.site === 'recovery-spire' ? (tile.highGround ? '#6c5b89' : '#343042') :
           environment?.site === 'recovery-flood' ? '#344b58' :
           environment?.site === 'recovery-bastion' ? (tile.highGround ? '#536c92' : '#293b51') :
+          environment?.site === 'glassline-vault' ? '#393048' :
+          environment?.site === 'glassline-bridge' ? '#293d51' :
+          environment?.site === 'glassline-gantry' ? '#493345' :
           environment?.site === 'deepworks-switchyard' ? (tile.highGround?'#756b62':'#383239') :
           environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
           environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
@@ -1850,6 +1898,7 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
+        if (environment?.site?.startsWith('glassline-')) glasslineTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
@@ -2053,7 +2102,7 @@ const Scene = (() => {
       if (!studio && !hideLabels) {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
-          const mark = tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
+          const mark = tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
             tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;

@@ -255,6 +255,35 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive=''){
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    // Glassline uses legal actions only, with objectives pursued after the patrol.
+    if(mission.glassline&&!foes.length){
+      let goals=[],range=0;
+      if(mission.cargoKeys){
+        if(state.stationLog.carrier===actor.id)goals=[{x:1,y:1}];
+        else if(state.stationLog.carrier){E.guard(state);E.finishTurn(state);continue;}
+        else {
+          goals=goalTiles(state);range=1;
+          if(!goals.length)goals=[{x:state.stationLog.x,y:state.stationLog.y}];
+        }
+      }else if(mission.controlZones){
+        if(E.controlStatus(state).some(z=>z.held&&z.x===actor.x&&z.y===actor.y)){
+          E.guard(state);E.finishTurn(state);continue;
+        }
+        goals=E.controlStatus(state).filter(z=>!z.held);
+      }else if(mission.evacuation)goals=[{x:1,y:1},{x:1,y:2}];
+      if(goals.length){
+        const target=nextPosition(state,actor,positions,goals,range);
+        if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
+        if(state.phase!=='battle')continue;
+        if(mission.cargoKeys&&!state.stationLog.carrier){
+          const g=goals.find(g=>E.distance(actor,g)<=1&&E.interaction(state,g.x,g.y).kind);
+          if(g&&E.interact(state,g.x,g.y))interactions++;
+        }
+      }
+      if(!state.turn.acted)E.guard(state);
+      if(state.phase==='battle')E.finishTurn(state);
+      continue;
+    }
     const goals=goalTiles(state),needsObjective=goals.length&&!foes.length;
     const choices=[];
     if(!needsObjective){
@@ -361,4 +390,21 @@ test('Field Directives: standard Sweep followed by each replay condition using l
     console.log('Field Directive legal-action run:',directive||'standard','rounds',state.round,'moves',moves,'attacks',attacks);
   }
   assert.equal(E.directiveCount(p),3);
+});
+
+
+test('Seeded full Glassline circuit is winnable on all four difficulties with legal actions',()=>{
+  for(const difficulty of Object.keys(E.difficulties)){
+    let p=trialProfile();
+    for(const id of E.deepworksEpisodes)p.clears[id]=1;
+    for(const [index,id] of E.glasslineEpisodes.entries()){
+      const {state,moves,attacks,interactions}=playTrial(p,id,difficulty,20261223+index);
+      assert.equal(state.phase,'victory',JSON.stringify({difficulty,id,round:state.round,log:state.log.slice(0,15)}));
+      assert.ok(moves>0&&attacks>0);assert.equal(interactions,index===0?3:0);
+      assert.ok(E.validTacticalState(state));p=E.settle(state);assert.ok(p);
+      assert.equal(p.clears[id],1);
+      console.log('Glassline legal-action run:',difficulty,id,'rounds',state.round,'standing',E.missionSummary(state).standing,'moves',moves,'attacks',attacks);
+    }
+    assert.ok(p.cosmeticsOwned.includes('glasslinecoat'));
+  }
 });

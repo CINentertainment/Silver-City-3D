@@ -527,3 +527,66 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     }
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' Glassline briefing, objective markers, exact checkpoint, sequential victory and earned cosmetic',()=>{
+    const p=E.newProfile();
+    p.clears=Object.fromEntries(Object.keys(E.episodes).filter(id=>!E.episodes[id].recovery&&!E.episodes[id].expedition&&!E.episodes[id].aftermath).map(id=>[id,1]));
+    p.annexAftermath='command';p.clears.ordertrace=1;
+    for(const id of [...E.recoveryEpisodes,...E.deepworksEpisodes])p.clears[id]=1;
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    assert.match(game.panel.innerHTML,/Glassline Circuit/);
+    game.click('glassline-open','glasslinecache');
+    assert.match(game.panel.innerHTML,/Keyline Recovery/);
+    assert.match(game.panel.innerHTML,/Clear Keyline Recovery/);
+    game.click('deploy');
+    assert.match(game.panel.innerHTML,/Terminal keys 0\/2/);
+    assert.match(game.panel.innerHTML,/objective-locked/);
+    game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:2,y:1});E.interact(state,3,1);render();");
+    assert.match(game.panel.innerHTML,/Terminal keys 1\/2/);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/Terminal keys 1\/2/);
+    game.run("state.index=state.order.indexOf('rook');state.turn.acted=false;Object.assign(E.active(state),{x:6,y:5});E.interact(state,7,5);state.turn.acted=false;Object.assign(E.active(state),{x:8,y:2});E.interact(state,9,2);render();");
+    assert.match(game.panel.innerHTML,/Extract by end of round/);
+    const deadline=game.checkpoint().suspended.battle.lockdownDeadline;
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.equal(game.checkpoint().suspended.battle.lockdownDeadline,deadline);
+    game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:1,y:1});E.finishTurn(state);render();");
+    assert.equal(game.checkpoint().clears.glasslinecache,1);
+    game.click('next');game.click('deploy');
+    assert.match(game.panel.innerHTML,/Consecutive round-end holds 0\//);
+    assert.match(game.panel.innerHTML,/control-zone/);
+    game.run(`for(const u of state.units.filter(u=>u.side==='enemy'))u.hp=0;
+      Object.assign(state.units.find(u=>u.id==='rook'),{x:4,y:1});
+      Object.assign(state.units.find(u=>u.id==='iven'),{x:6,y:5});
+      state.index=state.order.length-1;E.finishTurn(state);render();`);
+    assert.match(game.panel.innerHTML,/Consecutive round-end holds 1\//);
+    assert.match(game.panel.innerHTML,/zone-held/);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.equal(game.checkpoint().suspended.battle.controlHeld,1);
+    game.run("for(let i=0;i<25&&state.phase==='battle';i++)E.finishTurn(state);render();");
+    assert.equal(game.checkpoint().clears.glasslinewatch,1);
+    game.click('next');game.click('deploy');
+    assert.match(game.panel.innerHTML,/exits locked/);
+    game.run("state.units.find(u=>u.id==='aperture-warden').hp=0;state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:1,y:1});E.finishTurn(state);render();");
+    assert.match(game.panel.innerHTML,/Squad evacuated 1\//);
+    const evacStart=game.checkpoint().suspended.battle.evacStart;
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.equal(game.checkpoint().suspended.battle.evacStart,evacStart);
+    game.run(`for(const u of state.units.filter(u=>u.side==='ally'&&!u.extracted)){
+      state.index=state.order.indexOf(u.id);state.turn={moved:false,acted:false,reposition:false};
+      Object.assign(u,{x:1,y:2});E.finishTurn(state);
+    }render();`);
+    assert.equal(game.checkpoint().clears.glasslineexit,1);
+    assert.match(game.panel.innerHTML,/Glassline Fieldcoat unlocked/);
+    assert.ok(game.checkpoint().cosmeticsOwned.includes('glasslinecoat'));
+    game.click('results-home');assert.match(game.panel.innerHTML,/Circuit complete/);
+    game.click('menu','archive');game.change('archive-mission','glasslinewatch');
+    assert.match(game.panel.innerHTML,/Consecutive hold rounds/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).clears.glasslineexit"),1);
+    assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{delete profile.clears.glasslinewatch;readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+    for(const mutation of ["profile.runHistory.glasslinecache[0].summary.keysCollected=1","profile.runHistory.glasslinewatch[0].summary.controlHeld=99","profile.runHistory.glasslineexit[0].summary.squadBoarded=0"]){
+      assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+    }
+  });
+}

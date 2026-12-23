@@ -1,3 +1,13 @@
+# Build 0.42.0 acceptance checklist
+
+1. Export an existing save backup and update both editions at their original origins. Check normal campaign, Field Directives, gear, honors, earned cosmetics, presets, balances and an old suspended battle.
+2. Confirm Glassline is locked until either Annex Aftermath branch, all Recovery Circuit missions, and all Deepworks Trials are cleared. Each Glassline mission unlocks the next; try all four difficulty settings, recon, and styled controls.
+3. Keyline: attempt archive collection before keys, search one key twice, recover the second key, collect the archive, and confirm the exact countdown. Drop cargo onto a key tile, recover it with another recruit, reload, and return to the west exit. Confirm timer is unchanged; an expired timer causes failure and no clear reward.
+4. Crossline: deploy one recruit and confirm refusal. Occupy both stations at a round boundary, vacate one station, confirm reset, then hold both for the required consecutive rounds. A hostile/vacant station must not count. Losing the ability to staff both stations fails the mission. Reload during a partial hold.
+5. Last Aperture: end an activation on an exit before the Warden falls; no boarding. Defeat the Warden with patrol still present, stage the squad, then end an activation on an exit. Confirm timer starts and all deployed combatants must withdraw alive. Reload during withdrawal. Test casualty and expired-window failure, and complete a successful withdrawal without clearing the entire patrol.
+6. Verify first clear awards exactly one Glassline Fieldcoat; no purchase, no stat bonus, repeatable standard campaign awards only. Check Armory preview, Archive metrics, honors, export/import, and rejection of inconsistent unlocks or objective history. Test Enhanced, Performance, Grid view, camera rotations and keyboard focus.
+7. Run successful and failed missions with different legitimate squad builds and human play decisions on Windows. Automated seeded scenarios are reproducible qualification, not universal balance or visual acceptance.
+
 # Build 0.41.0 acceptance checklist
 
 1. Export a 0.40 backup before updating. Confirm ordinary campaign, Field Operations, progression, Honors, equipment, cosmetics and existing suspended battles remain unchanged.

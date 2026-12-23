@@ -435,6 +435,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.grid-surge.target{outline:3px solid #ffe6ac;outline-offset:-3px}
 @media(max-width:540px){.directive-selector label{max-width:none}.directive-badges span{flex:1 1 auto}}
 
+/* Glassline Circuit: visual hierarchy for objective and status controls. */
+.glassline-panel { border-color: #786392; background: linear-gradient(135deg,#292139,#1c202d); }
+.glassline-objective { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0; }
+.glassline-objective span { border:1px solid #827194; border-radius:.4rem; padding:.35rem .65rem; font-size:.87rem; }
+.glassline-objective .zone-ready { color:#eee2ff; background:#42335f; border-color:#c5adf0; }
+.glassline-objective .zone-wait { color:#ffe0a8; background:#3b3029; border-color:#a38760; }
+.cell.control-zone { box-shadow:inset 0 0 0 2px #e9b877; }
+.cell.zone-held { box-shadow:inset 0 0 0 2px #d6c4ff; }
+.cell.objective-locked { box-shadow:inset 0 0 0 2px #ffad8b; }
+
 </style>
 </head>
 <body>
@@ -736,6 +746,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     pumpjacket: { name: 'Pump Station Field Jacket', slot: 'outfit', mission: 'echoes', colors: ['#648884', '#263b42', '#3d625e'] },
     salvagespark: { name: 'Salvage Spark', slot: 'effect', expedition: true, colors: ['#ffc47e', '#8c4b49', '#ed8056'] },
     relaycrest: { name: 'Relay Crest', slot: 'effect', challenge: true, colors: ['#a8f6dc', '#3e9486', '#74cdb6'] },
+    glasslinecoat: { name: 'Glassline Fieldcoat', slot: 'outfit', mission: 'glasslineexit', colors: ['#c2b2ed','#24283e','#7379a8'] },
     commandweave: { name: 'Command Weave', slot: 'outfit', honors: 12, colors: ['#e2cfff','#33283f','#9b84bc'] },
     distinction: { name: 'Distinction Arc', slot: 'effect', honors: 30, colors: ['#fff3cd','#76548d','#d5b4fb'] },
     nightwatch: { name: 'Nightwatch', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#8770bd', '#342452', '#554174'] },
@@ -1378,6 +1389,62 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       route:'Split the squad to reach both conduits. Keep space between recruits when the Sentinel enters surge mode; marked tiles show where the next pulse lands.',
       victory:'Iron Sentinel defeated',
       debrief:'Deepworks Trials completed. Field Command has logged the squad’s simulation performance and fabrication materials.'
+    },
+    glasslinecache: {
+      title:'Keyline Recovery', recovery:true, glassline:true, requires:'deepworkssentinel', location:'Glassline · signal vault',
+      map:['###########','#X.Q.KKC..#','#..#....CD#','#.........#','#..##.##..#','#..C...Q..#','#.........#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      stationLog:{x:9,y:2},cargoName:'signal archive',cargoKeys:['3,1','7,5'],
+      pickupDeadline:{recruit:9,agent:8,veteran:7,commander:6},
+      highGroundTiles:'K',coverFacings:{'7,1':'south','8,2':'west','3,5':'east'},
+      enemies:[
+        {id:'keyline-warden',name:'Keyline Warden',branch:'Shield',hp:28,attack:3,speed:4,dex:2,x:7,y:3},
+        {id:'keyline-spotter',name:'Vault Spotter',branch:'Crossbow',hp:24,attack:3,speed:5,dex:3,x:8,y:1,spirit:'Ice',aiSkill:'Needle Frost'},
+        {id:'keyline-runner',name:'Vault Runner',branch:'Daggers',hp:24,attack:3,speed:6,dex:2,x:8,y:5},
+        {id:'keyline-sentry',name:'Archive Sentry',branch:'Gun',hp:25,attack:3,speed:4,dex:2,x:9,y:6}
+      ],
+      pickup:{x:3,y:5,item:'Smoke Canister'},
+      briefing:'Field Command simulation: two independent key terminals secure a portable signal archive. Recover both keys, collect the archive, and return to the west exit before the vault cycle closes.',
+      objective:'Search both key terminals, then extract with the signal archive before lockdown.',
+      route:'The two terminals sit on opposing routes. Search either first. The countdown begins only when the archive is collected; clear or evade the patrol.',
+      victory:'Signal archive recovered',debrief:'Both keys and the simulated archive have been recovered. Next, test the squad’s ability to control separated stations.'
+    },
+    glasslinewatch: {
+      title:'Crossline Watch', recovery:true, glassline:true, requires:'glasslinecache', location:'Glassline · observation bridge',
+      map:['###########','#...Z..KK.#','#..C#...C.#','#.........#','#..#...#..#','#..C..Z.C.#','#.........#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      controlZones:[{x:4,y:1,name:'North station'},{x:6,y:5,name:'South station'}],
+      controlRounds:{recruit:2,agent:2,veteran:3,commander:4},minSquad:2,
+      highGroundTiles:'K',coverFacings:{'3,2':'east','8,2':'south','3,5':'north','8,5':'west'},
+      enemies:[
+        {id:'crossline-anchor',name:'Bridge Anchor',branch:'Hammer',hp:30,attack:3,speed:4,dex:2,x:8,y:3},
+        {id:'crossline-pike',name:'Bridge Pike',branch:'Lance',hp:26,attack:3,speed:6,dex:2,x:8,y:2},
+        {id:'crossline-scout',name:'Bridge Scout',branch:'Carbine',hp:24,attack:3,speed:6,dex:3,x:9,y:5,spirit:'Spark',aiSkill:'Static Tap'},
+        {id:'crossline-mender',name:'Bridge Interdictor',branch:'Staff',hp:24,attack:2,speed:5,dex:3,x:6,y:6,spirit:'Bloom',aiSkill:'Spore Dart'}
+      ],
+      pickup:{x:3,y:5,item:'Medkit'},
+      briefing:'Field Command simulation: hold both observation stations at the same time. At each round’s end, a living recruit must occupy each station. Leave either vacant, and the consecutive hold count resets.',
+      objective:'Occupy both stations at the end of consecutive rounds.',
+      route:'Assign at least two combat recruits. Clear the bridge patrol or split into a holding and supporting formation. A hostile or empty station does not count.',
+      victory:'Observation bridge secured',debrief:'Both stations maintained continuous end-of-round coverage. The final exercise tests the squad’s withdrawal under pressure.'
+    },
+    glasslineexit: {
+      title:'Last Aperture', recovery:true, glassline:true, requires:'glasslinewatch', location:'Glassline · exit gantry',
+      map:['###########','#X..#..UKK#','#X.C#..C..#','#.........#','#..##.##..#','#...C.....#','#.........#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      evacuation:{target:'aperture-warden',windows:{recruit:6,agent:5,veteran:4,commander:4}},cosmetic:'glasslinecoat',
+      highGroundTiles:'K',coverFacings:{'3,2':'south','7,2':'west','4,5':'east'},
+      enemies:[
+        {id:'aperture-warden',name:'Aperture Warden',branch:'Greatsword',hp:42,attack:4,speed:4,dex:3,x:8,y:3},
+        {id:'aperture-support',name:'Gantry Support',branch:'Railgun',hp:25,attack:3,speed:5,dex:3,x:7,y:2,spirit:'Spark',aiSkill:'Arc Lance'},
+        {id:'aperture-flanker',name:'Gantry Flanker',branch:'Daggers',hp:25,attack:3,speed:7,dex:2,x:7,y:5},
+        {id:'aperture-anchor',name:'Gantry Anchor',branch:'Shield',hp:30,attack:3,speed:4,dex:2,x:9,y:6}
+      ],
+      pickup:{x:3,y:5,item:'Trauma Kit'},
+      briefing:'Field Command simulation: defeat the Aperture Warden to open the west exits. When the first recruit withdraws, a timed evacuation begins. Every deployed recruit must exit alive; remaining patrols need not be eliminated.',
+      objective:'Defeat the Aperture Warden, then evacuate every deployed recruit before the exit closes.',
+      route:'Prepare your retreat before sending the first recruit out. End each recruit’s activation on either marked exit after the Warden falls. The checkpoint will preserve the evacuation timer.',
+      victory:'Entire squad evacuated',debrief:'Glassline Circuit complete. Field Command records a full-squad withdrawal and issues the Glassline Fieldcoat, a simulation commendation.'
     }
   };
   const relayChallenge = {
@@ -1608,12 +1675,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function deepworksUnlocked(profile) {
     return recoveryUnlocked(profile) && recoveryEpisodes.every(id => episodeClears(profile,id) > 0);
   }
+  const glasslineEpisodes=['glasslinecache','glasslinewatch','glasslineexit'];
+  function glasslineUnlocked(profile) { return deepworksUnlocked(profile)&&deepworksEpisodes.every(id=>episodeClears(profile,id)>0); }
   function episodeUnlocked(profile, id) {
     if (!Object.hasOwn(episodes, id)) return false;
     const mission = episodes[id];
     if (mission.aftermath && profile.annexAftermath !== mission.aftermath) return false;
     if (mission.recovery && !recoveryUnlocked(profile)) return false;
     if (mission.deepworks && !deepworksUnlocked(profile)) return false;
+    if (mission.glassline && !glasslineUnlocked(profile)) return false;
     return mission.expedition ? expeditionUnlocked(profile) && profile.expeditionClears?.[mission.expedition] > 0 :
       !mission.requires || episodeClears(profile, mission.requires) > 0;
   }
@@ -1696,7 +1766,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -2207,7 +2277,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return true;
   }
   function validTacticalState(state) {
-    if(!validDirectiveState(state))return false;
+    if(!validDirectiveState(state)||!validGlasslineState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2294,7 +2364,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
         recruit.items.slice(0, capacity(profile, practice.recruitId));
     }
     const ready = roster(profile).filter(unit => profile.units[unit.id].deployed);
-    if (!ready.length || ready.length > deploymentLimit || ready.some(unit => profile.units[unit.id].items.length > capacity(profile, unit.id))) return null;
+    if (ready.length < (mission.minSquad??1) || ready.length > deploymentLimit || ready.some(unit => profile.units[unit.id].items.length > capacity(profile, unit.id))) return null;
     const snapshot = profile;
     const fieldBonus = !practice && episode !== relayChallenge.id ? 2 * campLevel(profile, 'clinic') : 0;
     const hpBonus = (profile.support === 'mira' ? 3 + profile.supports.mira.level : 0) + fieldBonus;
@@ -2307,6 +2377,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     };
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
     if (!practice && honorEligible(episode)) state.tactical={capacity:orderCapacity(profile,episode),used:[]};
+    if (mission.controlZones) state.controlHeld=0;
     if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
     if (mission.stationLog) state.stationLog = { ...mission.stationLog, carrier: null };
@@ -2336,7 +2407,73 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return state;
   }
 
+  function controlStatus(state) {
+    return (missionFor(state.episode)?.controlZones??[]).map(zone=>{
+      const occupant=unitAt(state,zone.x,zone.y);
+      return {...zone,held:Boolean(occupant?.side==='ally'&&!occupant.civilian&&occupant.hp>0&&!occupant.extracted)};
+    });
+  }
+  function controlRequired(state) { return missionFor(state.episode)?.controlRounds?.[battleDifficulty(state)]??0; }
+  function evacuationOpen(state) {
+    const target=missionFor(state.episode)?.evacuation?.target;
+    return Boolean(target&&state.units.some(unit=>unit.id===target&&unit.side==='enemy'&&unit.hp<=0));
+  }
+  function evacuationDeadline(state) {
+    return state.evacStart===undefined?undefined:state.evacStart+missionFor(state.episode).evacuation.windows[battleDifficulty(state)];
+  }
+  function validGlasslineProgression(profile) {
+    if(!glasslineEpisodes.every(id=>!episodeClears(profile,id)||Number.isSafeInteger(episodeClears(profile,id))&&episodeClears(profile,id)>0&&episodeUnlocked(profile,id)))return false;
+    const owned=profile.cosmeticsOwned??[];
+    if(!Array.isArray(owned)||owned.includes('glasslinecoat')!==Boolean(episodeClears(profile,'glasslineexit'))||owned.filter(id=>id==='glasslinecoat').length>1)return false;
+    return owned.includes('glasslinecoat')||Object.values(profile.units??{}).every(unit=>!Object.values(unit.cosmetics??{}).includes('glasslinecoat')&&Object.values(unit.looks??{}).every(look=>!Object.values(look??{}).includes('glasslinecoat')));
+  }
+  function validGlasslineState(state) {
+    const mission=episodes[state.episode];
+    if(!mission?.glassline)return state.controlHeld===undefined&&state.evacStart===undefined;
+    if(!state.snapshot||!state.tactical||state.practice||!validGlasslineProgression(state.snapshot)||!episodeUnlocked(state.snapshot,state.episode)||
+      !Number.isSafeInteger(state.round)||state.round<1||!Object.hasOwn(difficulties,state.difficulty)||!Array.isArray(state.units))return false;
+    const squad=state.units.filter(unit=>unit.side==='ally'&&!unit.civilian);
+    if(squad.length<(mission.minSquad??1)||squad.length>deploymentLimit||!mission.evacuation&&state.units.some(unit=>unit.extracted))return false;
+    if(mission.cargoKeys){
+      if(state.controlHeld!==undefined||state.evacStart!==undefined||!Array.isArray(state.searched)||new Set(state.searched).size!==state.searched.length||
+        state.searched.some(key=>!mission.cargoKeys.includes(key))||!state.stationLog)return false;
+      const opened=state.searched.length===mission.cargoKeys.length,log=state.stationLog;
+      if(!Number.isInteger(log.x)||!Number.isInteger(log.y)||['#','W'].includes(tile(log.x,log.y,state.episode)))return false;
+      if(!opened&&(log.carrier||log.dropped||state.lockdownDeadline!==undefined))return false;
+      if(!log.carrier&&!log.dropped&&(log.x!==mission.stationLog.x||log.y!==mission.stationLog.y||state.lockdownDeadline!==undefined))return false;
+      if(log.carrier&&!squad.some(unit=>unit.id===log.carrier&&unit.hp>0&&!unit.extracted))return false;
+      if(opened&&(log.carrier||log.dropped)&&(state.lockdownDeadline===undefined||!Number.isSafeInteger(state.lockdownDeadline)||state.lockdownDeadline<mission.pickupDeadline[battleDifficulty(state)]+1||state.lockdownDeadline>state.round+mission.pickupDeadline[battleDifficulty(state)]))return false;
+      if(state.phase==='battle'&&state.lockdownDeadline!==undefined&&state.round>state.lockdownDeadline)return false;
+      if(state.phase==='victory'&&(!opened||!squad.some(unit=>unit.id===log.carrier&&unit.hp>0&&tile(unit.x,unit.y,state.episode)==='X')))return false;
+    }
+    if(mission.controlZones){
+      if(state.evacStart!==undefined||!Number.isSafeInteger(state.controlHeld)||state.controlHeld<0||
+        state.controlHeld>Math.min(state.round,controlRequired(state))||state.phase==='battle'&&(state.controlHeld>=controlRequired(state)||state.controlHeld>=state.round||squad.filter(unit=>unit.hp>0).length<mission.minSquad)||
+        state.phase==='victory'&&(state.controlHeld!==controlRequired(state)||!controlStatus(state).every(z=>z.held)))return false;
+    }else if(state.controlHeld!==undefined)return false;
+    if(mission.evacuation){
+      const boarded=squad.filter(unit=>unit.extracted);
+      if(state.units.filter(unit=>unit.id===mission.evacuation.target&&unit.side==='enemy').length!==1)return false;
+      if(boarded.length&&(!evacuationOpen(state)||!Number.isSafeInteger(state.evacStart)||state.evacStart<1||state.evacStart>state.round||
+        boarded.some(unit=>unit.hp<=0||tile(unit.x,unit.y,state.episode)!=='X')))return false;
+      if(!boarded.length&&state.evacStart!==undefined)return false;
+      if(state.phase==='battle'&&(boarded.length===squad.length||squad.some(unit=>unit.hp<=0)||state.evacStart!==undefined&&state.round>evacuationDeadline(state)))return false;
+      if(state.phase==='victory'&&(boarded.length!==squad.length||!evacuationOpen(state)||state.round>evacuationDeadline(state)))return false;
+    }else if(state.evacStart!==undefined)return false;
+    return true;
+  }
   function nextRound(state) {
+    const exercise=missionFor(state.episode);
+    if(state.round>0&&exercise.controlZones){
+      if(checkFailure(state))return;
+      const held=controlStatus(state).every(z=>z.held);
+      state.controlHeld=held?state.controlHeld+1:0;
+      addLog(state,held?'Both stations held at round end · '+state.controlHeld+'/'+controlRequired(state)+'.':'Station coverage broken · hold count reset.');
+      if(state.controlHeld>=controlRequired(state)){state.phase='victory';addLog(state,exercise.victory+'.');return;}
+    }
+    if(exercise.evacuation&&state.evacStart!==undefined&&state.round>=evacuationDeadline(state)){
+      state.phase='failure';state.failureReason='Evacuation window expired';addLog(state,'The exit gantry closes before everyone boards.');return;
+    }
     if (state.departureStage === 'hold') {
       state.departureHeld = state.round - state.departureStart;
       if (checkFailure(state)) return;
@@ -2344,7 +2481,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const mission = battleMission(state);
     if (state.lockdownDeadline !== undefined && state.round >= state.lockdownDeadline) {
       state.phase = 'failure';
-      state.failureReason = mission.pickupDeadline ? 'Loading deck sealed' : mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
+      state.failureReason = mission.cargoKeys ? 'Signal vault sealed' : mission.pickupDeadline ? 'Loading deck sealed' : mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
       addLog(state, mission.location + ' seals before the ' + mission.cargoName + ' reaches extraction.');
       return;
     }
@@ -2460,6 +2597,11 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       addLog(state, unit.name + ' extracts with the ' + (missionFor(state.episode).cargoName ?? 'station log') + '.');
       return;
     }
+    if(mission.evacuation&&unit.side==='ally'&&!unit.civilian&&unit.hp>0&&!unit.extracted&&ground==='X'&&evacuationOpen(state)){
+      unit.extracted=true;
+      if(state.evacStart===undefined){state.evacStart=state.round;addLog(state,'Withdrawal started. Evacuate everyone by end of round '+evacuationDeadline(state)+'.');}
+      addLog(state,unit.name+' withdraws through the aperture.');
+    }
     const canBoard = state.departureStage ? (unit.civilian ? state.departureStage === 'hold' :
       unit.side === 'ally' && state.departureStage === 'board') : unit.civilian;
     if (canBoard && unit.hp > 0 && tile(unit.x, unit.y, state.episode) === 'X') {
@@ -2473,6 +2615,14 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   function checkFailure(state) {
     const mission = missionFor(state.episode);
+    if(mission.controlZones&&live(state).filter(unit=>unit.side==='ally'&&!unit.civilian).length<mission.minSquad){
+      state.phase='failure';state.failureReason='Too few recruits to hold both stations';return true;
+    }
+    if(mission.evacuation){
+      const squad=state.units.filter(unit=>unit.side==='ally'&&!unit.civilian);
+      if(squad.some(unit=>unit.hp<=0)){state.phase='failure';state.failureReason='A deployed recruit was lost';return true;}
+      if(squad.length&&squad.every(unit=>unit.extracted)){state.phase='victory';addLog(state,mission.victory+'.');return true;}
+    }
     if (state.stationLog?.carrier) {
       const carrier = state.units.find(unit => unit.id === state.stationLog.carrier);
       if (carrier.hp <= 0) {
@@ -2882,16 +3032,18 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the panel first.' };
       return { kind: 'start-trace', message: 'Start the trace from the ' + tracePanels[symbol] + '.' };
     }
-    if (symbol === 'Q') {
-      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
-      return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
-        { kind: 'sweep-bay', message: missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
-    }
     const stationLog = state.stationLog;
     if (stationLog && !stationLog.carrier && stationLog.x === x && stationLog.y === y) {
+      const keys=missionFor(state.episode).cargoKeys;
+      if(keys&&!keys.every(key=>state.searched.includes(key)))return {message:'The archive is locked. Recover both terminal keys first.'};
       return unitAt(state, x, y)?.side === 'enemy' ?
         { message: 'Clear the enemy off the objective first.' } :
         { kind: 'station-log', message: 'Take the ' + (missionFor(state.episode).cargoName ?? 'station log') + '. It uses no supply slots.' };
+    }
+    if (symbol === 'Q') {
+      if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
+      return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
+        { kind: 'sweep-bay', message: missionFor(state.episode).cargoKeys ? 'Recover this terminal key.' : missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
     }
     if (['P', 'V', 'S'].includes(symbol) && unitAt(state, x, y)?.side === 'enemy') {
       return { message: 'Clear the enemy off this tile first.' };
@@ -2990,7 +3142,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if (kind === 'sweep-bay') {
       state.searched.push(point(x, y));
       state.turn.acted = true;
-      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).cargoKeys ? 'key terminal.' : missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
       checkFailure(state);
       return true;
     }
@@ -3249,6 +3401,9 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       rounds: state.round, standing: squad.filter(unit => unit.hp > 0).length,
       deployed: squad.length, suppliesUsed: state.suppliesUsed,
       ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
+      ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
+      ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
+      ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
       relayIntegrity: state.relayIntegrity,
       squadBoarded: squad.filter(unit => unit.extracted).length,
       crewExtracted: state.units.filter(unit => unit.civilian && unit.extracted).length
@@ -3291,7 +3446,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state)) return null;
     state.settled = true;
     return archiveRun(copy(state.snapshot), state);
   }
@@ -3318,7 +3473,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3419,7 +3574,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       state.newRecord = true;
     }
     profile.stock.push('Medkit');
-    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch', deepworkssurvey:'Smoke Canister', deepworksfoundry:'Relay Patch', deepworkssentinel:'Medkit' }[state.episode];
+    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch', deepworkssurvey:'Smoke Canister', deepworksfoundry:'Relay Patch', deepworkssentinel:'Medkit', glasslinecache:'Smoke Canister', glasslinewatch:'Relay Patch', glasslineexit:'Trauma Kit' }[state.episode];
     if (fieldReward) profile.stock.push(fieldReward);
     profile.supports[profile.support].level++;
     grantRecruitProgress(profile, state, 1);
@@ -3431,7 +3586,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
@@ -3454,6 +3609,9 @@ const Scene = (() => {
   const scenery = {
     vault: ['#34364c', '#10101c', '#e5b780'],
     freight: ['#344754', '#101924', '#f4d389'],
+    'glassline-vault': ['#46375c','#10121f','#d8beff'],
+    'glassline-bridge': ['#30475e','#0d1524','#9ed7f5'],
+    'glassline-gantry': ['#594052','#171021','#f5b8cc'],
     'deepworks-switchyard': ['#54483e','#141017','#fac48f'],
     'deepworks-foundry': ['#283f51','#0c1626','#a8dfff'],
     'deepworks-sentinel': ['#49324e','#140d20','#dcacf9'],
@@ -4481,6 +4639,40 @@ const Scene = (() => {
     }
   }
 
+  function glasslineTile(tile, environment, time, box, plate, face, detail) {
+    const {x,y,elevation=0}=tile, site=environment.site;
+    const accent=site==='glassline-vault'?'#cdb6ff':site==='glassline-bridge'?'#9ed7f5':'#f4b1d0';
+    const alloy=site==='glassline-vault'?['#9686b9','#312944','#64537f']:site==='glassline-bridge'?['#80a9c6','#253b51','#526e8a']:['#b98a9e','#493044','#80576e'];
+    if(tile.wall){
+      box(x+.05,y+.05,0,.9,.9,.51,alloy);
+      box(x+.10,y+.10,.51,.8,.8,.045,alloy);
+      if(detail)for(const a of [.19,.65])box(x+a,y+.93,.09,.12,.035,.35,alloy);
+      plate(x+.14,y+.12,.72,.055,.559,accent);return;
+    }
+    if(tile.highGround||tile.stairs||tile.cover)deepworksTile(tile,environment,time,box,plate,face,detail);
+    if(!tile.selected&&!tile.path && (site==='glassline-vault'?y===3:site==='glassline-bridge'?x===5:y===4)){
+      for(const a of [.10,.86])plate(x+a,y+.08,.035,.84,elevation+.018,accent);
+    }
+    if(tile.search){
+      box(x+.22,y+.25,elevation,.56,.50,.27,alloy);
+      box(x+.29,y+.30,elevation+.27,.42,.37,.045,alloy);
+      plate(x+.34,y+.35,.32,.24,elevation+.318,tile.searched?'#8fa3b8':accent);
+    }
+    if(tile.keyLocked){
+      box(x+.20,y+.24,elevation,.60,.52,.18,alloy);
+      plate(x+.30,y+.34,.40,.32,elevation+.185,'#ffd28c');
+    }
+    if(tile.controlZone||tile.extraction){
+      const glow=tile.controlZone?(tile.controlZone.held?'#d6c4ff':'#e9b877'):(tile.lockedExit?'#ffad8b':accent);
+      for(const a of [.12,.84]){
+        plate(x+a,y+.12,.045,.76,elevation+.025,glow);
+        plate(x+.12,y+a,.76,.045,elevation+.025,glow);
+      }
+      plate(x+.38,y+.38,.24,.24,elevation+.027,glow);
+      if(detail&&tile.extraction)for(const a of [.12,.80])box(x+a,y+.12,elevation,.08,.12,.25,alloy);
+    }
+  }
+
   function commandTile(tile, box, plate) {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
@@ -5099,6 +5291,14 @@ const Scene = (() => {
               box(x+side*armor*.28-.019,y+.14,.352,.038,.024,.074,ribbon);
             }
           }
+          if (unit.cosmetics?.outfit === 'glasslinecoat') {
+            const trim=['#e3d8ff','#6b6089','#a79acb'];
+            for(const side of [-1,1]) {
+              box(x+side*armor*.42-.025,y+.145,.30,.05,.025,.16,trim);
+              box(x+side*armor*.42-.05,y-.10,.455,.10,.16,.038,trim);
+            }
+            box(x-.055,y+.17,.265,.11,.025,.045,trim);
+          }
           // Functional loadout parts sit above the existing cosmetic outfit.
           const fabric = ['#66758d','#28364b','#425671'];
           const plating = ['#a6b5c6','#526477','#76899f'];
@@ -5241,6 +5441,9 @@ const Scene = (() => {
           environment?.site === 'recovery-spire' ? (tile.highGround ? '#6c5b89' : '#343042') :
           environment?.site === 'recovery-flood' ? '#344b58' :
           environment?.site === 'recovery-bastion' ? (tile.highGround ? '#536c92' : '#293b51') :
+          environment?.site === 'glassline-vault' ? '#393048' :
+          environment?.site === 'glassline-bridge' ? '#293d51' :
+          environment?.site === 'glassline-gantry' ? '#493345' :
           environment?.site === 'deepworks-switchyard' ? (tile.highGround?'#756b62':'#383239') :
           environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
           environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
@@ -5291,6 +5494,7 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
+        if (environment?.site?.startsWith('glassline-')) glasslineTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
@@ -5494,7 +5698,7 @@ const Scene = (() => {
       if (!studio && !hideLabels) {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
-          const mark = tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
+          const mark = tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
             tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;
@@ -5915,7 +6119,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.41.0';
+const buildNumber = '0.42.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -6135,6 +6339,16 @@ function readBackup(text) {
     optional(unit.promotion, value => count(value) && value <= E.promotionMax) &&
     optional(unit.cosmetics, look) &&
     optional(unit.looks, value => entries(value, (entry, slot) => ['1', '2'].includes(slot) && look(entry)));
+  const validGlasslineRun=(run,id)=>{
+    const mission=E.episodes[id],summary=run.summary;
+    if(!mission?.glassline)return !['keysCollected','controlHeld','wardenDown'].some(key=>Object.hasOwn(summary,key));
+    if(!Object.hasOwn(E.difficulties,run.difficulty)||summary.standing>summary.deployed||summary.squadBoarded>summary.standing)return false;
+    if(mission.cargoKeys)return count(summary.keysCollected)&&summary.keysCollected<=2&&(!run.won||summary.keysCollected===2)&&!run.cosmetic;
+    if(mission.controlZones)return count(summary.controlHeld)&&summary.controlHeld<=mission.controlRounds[run.difficulty]&&
+      summary.controlHeld<=summary.rounds&&summary.deployed>=2&&(!run.won||summary.controlHeld===mission.controlRounds[run.difficulty])&&!run.cosmetic;
+    return [0,1].includes(summary.wardenDown)&&(!run.won||summary.wardenDown===1&&summary.deployed===summary.squadBoarded)&&
+      (!run.cosmetic||run.won&&run.firstClear&&run.cosmetic==='glasslinecoat');
+  };
   const validRun = (run,id) => object(run) && typeof run.won === 'boolean' &&
     numbers(run.summary) && ['rounds', 'standing', 'deployed', 'suppliesUsed', 'crewExtracted', 'squadBoarded']
       .every(key => Object.hasOwn(run.summary, key)) &&
@@ -6153,6 +6367,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
+    validGlasslineRun(run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -6383,6 +6598,9 @@ function missionMetricRows(summary, mission) {
       ['Squad boarded', summary.squadBoarded + '/' + summary.deployed],
       ['Signal integrity', summary.relayIntegrity + '/' + mission.departure.integrity]);
   }
+  if (mission.cargoKeys) metrics.push(['Keys recovered',(summary.keysCollected??0)+'/'+mission.cargoKeys.length]);
+  if (mission.controlZones) metrics.push(['Consecutive hold rounds',summary.controlHeld??0]);
+  if (mission.evacuation) metrics.push(['Warden defeated',summary.wardenDown?'Yes':'No'],['Squad evacuated',summary.squadBoarded+'/'+summary.deployed]);
   if (mission.defense) metrics.push(['Relay integrity', summary.relayIntegrity + '/' + mission.defense.integrity]);
   return metrics;
 }
@@ -6532,7 +6750,7 @@ function backupPreview(candidate) {
   const clears = campaignEpisodes.filter(([id]) => E.episodeClears(candidate, id) > 0).length;
   return clears + '/' + campaignEpisodes.length + ' episodes cleared · ' +
     E.roster(candidate).length + ' recruits · ' + candidate.credits + ' Credits · ' + candidate.styleTokens + ' Style Tokens · ' +
-    (candidate.alloy??0)+' Field Alloy · '+E.deepworksEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Deepworks · '+E.honorCount(candidate)+' Mission Honors · '+E.directiveCount(candidate)+' Field Directives';
+    (candidate.alloy??0)+' Field Alloy · '+E.deepworksEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Deepworks · '+E.glasslineEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Glassline · '+E.honorCount(candidate)+' Mission Honors · '+E.directiveCount(candidate)+' Field Directives';
 }
 
 function saveMenu() {
@@ -6580,12 +6798,12 @@ function tacticalRecon(mission, source) {
     '#': ['■', 'Wall'], C: ['▧', 'Cover'], '~': ['▲', 'Fire hazard'],
     V: ['◇', 'Vault relay'], P: ['ϟ', 'Power junction'], L: ['⇧', 'Freight lift'],
     R: ['◈', 'Evacuation relay'], S: ['?', 'Search site'], X: ['↥', 'Extraction'],
-    Q: ['?', mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
+    Q: ['?', mission.cargoKeys ? 'Key terminal' : mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
     D: ['◆', mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? mission.cargoName + ' terminal' : 'Record terminal'], O: ['▫', 'Dispatch office'], U: ['≋', 'Service stairs'],
     N: ['Ⅰ', mission.tracePanels?.N ?? 'North access panel'], T: ['Ⅱ', mission.tracePanels?.T ?? 'South access panel'], W:['≈','Deep water · Impassable'],
     a: ['Ⅰ', 'North breaker'], b: ['Ⅱ', 'South breaker'],
     A: ['▥', 'North gate (offline)'], B: ['▥', 'South gate (offline)'],
-    J: ['◆', 'Control station'], F: ['◆', 'Departure console']
+    J: ['◆', 'Control station'], F: ['◆', 'Departure console'], Z: ['◎', 'Control station · occupy at round end']
   };
   if (mission.highGroundTiles) {
     symbols.K = ['▲', 'High ground'];
@@ -7018,6 +7236,21 @@ function deepworksPanel(inCampaign = false) {
     }).join('')+'</nav>':'')+'</section>';
 }
 
+function glasslinePanel(inCampaign=false) {
+  const unlocked=E.glasslineUnlocked(profile),cleared=E.glasslineEpisodes.filter(id=>E.episodeClears(profile,id)>0).length;
+  const next=E.glasslineEpisodes.find(id=>E.episodeUnlocked(profile,id)&&!E.episodeClears(profile,id));
+  return '<section class="panel glassline-panel"><div class="row spread"><h3>Glassline Circuit</h3><span class="tag">Field Command simulation</span></div>'+
+    '<p>'+(unlocked?cleared===3?'Circuit complete. Replay at any difficulty.':'Recover a secured archive, hold separated stations, and withdraw the entire squad.':'Complete all three Deepworks Trials to unlock Glassline Circuit.')+'</p>'+
+    '<div class="operation-progress"><progress value="'+cleared+'" max="3" aria-label="Glassline Circuit progress"></progress><span>'+cleared+' / 3 missions cleared</span></div>'+
+    '<p class="muted">First clear of Last Aperture · Glassline Fieldcoat (cosmetic only).</p>'+
+    (!inCampaign&&unlocked?button('glassline-open',next?'Continue Glassline Circuit':'Replay Glassline Circuit',next??E.glasslineEpisodes[0],'class="primary"'):'')+
+    (inCampaign?'<nav class="recovery-nav" aria-label="Glassline Circuit missions">'+E.glasslineEpisodes.map(id=>{
+      const available=E.episodeUnlocked(profile,id),entry=E.episodes[id];
+      const detail=E.episodeClears(profile,id)?'Cleared · replay available':available?'Ready to deploy':!unlocked?'Complete Deepworks':'Clear '+E.episodes[entry.requires].title;
+      return button('episode','<strong>'+entry.title+'</strong><span>'+detail+'</span>',id,'aria-pressed="'+(episode===id)+'"'+(episode===id?' class="chosen"':'')+(!available?' disabled':''));
+    }).join('')+'</nav>':'')+'</section>';
+}
+
 function commandRoom() {
   const episodes = campaignEpisodes.map(([id]) => id);
   const next = briefing?.episode ?? nextCampaignOperation();
@@ -7058,7 +7291,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -7423,6 +7656,9 @@ function secondSignalBriefing() {
 function objectivePrep(mission) {
   const exitRow = mission.map.findIndex(row => row.includes('X'));
   const exit = exitRow < 0 ? '' : ' at tile ' + coordinate(mission.map[exitRow].indexOf('X'), exitRow);
+  if(mission.cargoKeys)return 'Use Interact at both key terminals. The archive unlocks only after both keys. Collect it to start the '+mission.pickupDeadline[missionDifficulty]+'-round withdrawal window; end the carrier’s activation on the west exit.';
+  if(mission.controlZones)return 'Deploy at least two recruits. Occupy both ◎ stations at each round’s end for '+mission.controlRounds[missionDifficulty]+' consecutive rounds. If either station is empty or hostile, the count resets.';
+  if(mission.evacuation)return 'Defeat the Aperture Warden. End each recruit’s activation on either west exit. The first departure starts a '+mission.evacuation.windows[missionDifficulty]+'-round evacuation window; every deployed recruit must survive and exit.';
   if (mission.departure) return 'Open the boarding lane and hold the signal for ' + mission.departure.rounds +
     ' full ' + (mission.departure.rounds === 1 ? 'round' : 'rounds') +
     '. End crew activations on the transport' + exit + ', then board the surviving squad.';
@@ -7527,9 +7763,9 @@ function prepare(squadOnly = false) {
     '<li>On your turn, choose a highlighted tile to move. Then choose an action and a target.</li>' +
     '<li>Review the forecast before confirming. Choose End activation when finished.</li></ol>' +
     '<p>Grid view gives you a flat map. Select an enemy in the timeline to inspect its attack range.</p></details>';
-  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
+  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + glasslinePanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
     '<summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + help +
-    '<section class="panel briefing"><div class="tag">' + (mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
+    '<section class="panel briefing"><div class="tag">' + (mission.glassline ? 'Glassline Circuit / ' : mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
     '<h2>' + mission.title + '</h2><div class="radio"><strong>' +
     (mission.recovery ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
     '<p>' + mission.briefing + '</p>' + (mission.escort?.caller ? secondSignalBriefing() : '') + '</div>' +
@@ -7540,7 +7776,8 @@ function prepare(squadOnly = false) {
     '<div class="row spread"><span class="muted">' + assigned.length + ' / ' + E.deploymentLimit + ' field units · 1 support · ' +
     E.episodeClears(profile, episode) + ' mission clears</span></div>' + (over.length ? '<p class="notice">Return excess supplies from ' +
       over.map(unit => unit.name).join(', ') + ' or reassign the extra slot before deploying.</p>' : '') + '</section>';
-  if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length > 0 && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
+  if (!squadOnly && assigned.length<(mission.minSquad??1)) html += '<p class="notice">This mission requires at least '+mission.minSquad+' deployed recruits.</p>';
+  if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
     button('menu', squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + squadSupplyOverview(assigned) + squadPresets();
   html += '<section class="panel"><div class="row spread"><h2>Support &amp; supplies</h2>' +
@@ -7725,9 +7962,12 @@ function board(unit) {
     const relayPowered = shieldRelay && state.commander.relays.includes(symbol);
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
     const gridSurge = E.gridHazards(state).includes(coordinate(x,y));
-    const terrain = (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
+    const controlZone = mission.controlZones&&E.controlStatus(state).find(zone=>zone.x===x&&zone.y===y);
+    const lockedExit=Boolean(mission.evacuation&&symbol==='X'&&!E.evacuationOpen(state));
+    const keyLocked=Boolean(logHere&&mission.cargoKeys&&!mission.cargoKeys.every(key=>state.searched.includes(key)));
+    const terrain = (controlZone?controlZone.name+' · '+(controlZone.held?'Occupied by squad':'Not held'):'') || (lockedExit?'Evacuation exit · locked until Warden defeated':'') || (keyLocked?'Archive terminal · locked until both keys recovered':'') || (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
-      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
+      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.cargoKeys?'Key terminal':mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
     const key = coordinate(x, y);
     const danger = threats?.get(key);
     const threat = danger?.length || (!threatOverlay && watched?.side === 'enemy' && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
@@ -7739,7 +7979,7 @@ function board(unit) {
     const watchedTile = coverage && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
       E.inRange(unit, { x, y }, E.stats(unit).range, state);
     const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
-      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge,
+      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge, controlZone, lockedExit,keyLocked,
       elevation: yard ? yard.high ? 0.25 : 0 : symbol === 'W' ? -0.28 : symbol === 'K' || (mission.rescueWindow && symbol === 'P') ? 0.16 : 0, wall: symbol === '#', fire: symbol === '~',
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
       aim: supplyTarget || assistTiles.has(key) ? 'aid' : aim.tiles.has(key) ? (aim.healing ? 'aid' : 'attack') : watchedTile ? 'overwatch' : '',
@@ -7747,12 +7987,12 @@ function board(unit) {
     drawnTiles.push(tile);
     const classes = ['cell', tile.wall && 'wall', tile.water && 'water', tile.fire && 'fire', (tile.vault || tile.power || tile.lift || tile.relay || tile.search || tile.extraction || tile.logHere || tile.booth || tile.tracePanel || gate || breaker || tile.station) && 'vault',
       pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
-      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
+      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
     const label = [terrain, pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
       .filter(Boolean).join(' · ');
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
-      : gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
+      : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
       'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
@@ -7784,7 +8024,7 @@ function board(unit) {
     '<span class="field-location">Lower Section · ' + mission.location + '</span></div>' +
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
-    (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
+    (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
     (state.directive==='surge'?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
     '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
     '<p class="legend">Select an enemy or its initiative entry to inspect basic attack range from its current tile.</p></details>';
@@ -7997,7 +8237,13 @@ function battle() {
     (command.surge ? 'Phase 3 · Sentinel surge incoming · wider marked area and +2 damage' : 'Phase 2 · Command pulse incoming on marked tiles at the commander’s next activation') :
     command.recovering ? 'Phase 2 · Commander recovering · +4 base damage and no counters' :
     'Phase 2 · Shield down · Defeat the '+(mission.deepworks?'Iron Sentinel':'commander'));
-  const objective = civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
+  const glasslineObjective=mission.cargoKeys?(state.searched.length<mission.cargoKeys.length?
+    'Terminal keys '+state.searched.length+'/'+mission.cargoKeys.length+' · Recover both before opening the archive':
+    'Both keys recovered · '+(state.lockdownDeadline===undefined?'Collect the archive to start the timer':logObjective+' · Extract by end of round '+state.lockdownDeadline)):
+    mission.controlZones? 'Stations '+E.controlStatus(state).filter(z=>z.held).length+'/2 occupied · Consecutive round-end holds '+state.controlHeld+'/'+E.controlRequired(state):
+    mission.evacuation?(!E.evacuationOpen(state)?'Defeat the Aperture Warden · exits locked':
+      'Exit open · Squad evacuated '+E.missionSummary(state).squadBoarded+'/'+E.missionSummary(state).deployed+' · '+(state.evacStart===undefined?'First departure starts the timer':'Exit closes at end of round '+E.evacuationDeadline(state))):'';
+  const objective = glasslineObjective || civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
     'Activate both breakers' : 'Both breakers online · Reach the control station') +
     ' · ' + Object.entries(junction).map(([id, gate]) => (id === 'A' ? 'Ⅰ ' : 'Ⅱ ') + gate.name + ' gate ' + state.gates[id]).join(' · ') :
     escort ? (state.units.some(actor => actor.civilian) ?
@@ -8025,6 +8271,8 @@ function battle() {
         button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', 'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
     '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' +
+    (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
+    (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
     (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
@@ -8253,6 +8501,9 @@ const fieldRecaps = {
 };
 
 function fieldEnvironment() {
+  if(state?.episode==='glasslinecache')return {site:'glassline-vault',keyReady:state.searched.length===2};
+  if(state?.episode==='glasslinewatch')return {site:'glassline-bridge'};
+  if(state?.episode==='glasslineexit')return {site:'glassline-gantry',open:E.evacuationOpen(state),alarm:state.evacStart!==undefined};
   if (state?.episode === 'deepworkssurvey') return {site:'deepworks-switchyard'};
   if (state?.episode === 'deepworksfoundry') return {site:'deepworks-foundry',panel:state.tracePanel,panels:state.traceActivated,
     integrity:state.relayIntegrity,capacity:E.episodes.deepworksfoundry.defense.integrity};
@@ -8908,7 +9159,7 @@ game.addEventListener('click', event => {
       }
     }
     if (menu==='home' && ((action==='recovery-open'&&E.recoveryEpisodes.includes(value))||
-      (action==='deepworks-open'&&E.deepworksEpisodes.includes(value))) && E.episodeUnlocked(profile,value)) {
+      (action==='deepworks-open'&&E.deepworksEpisodes.includes(value))||(action==='glassline-open'&&E.glasslineEpisodes.includes(value))) && E.episodeUnlocked(profile,value)) {
       episode = value;
       menu = 'campaign';
       hubNotice = '';
@@ -9312,6 +9563,7 @@ function settleVictory() {
   if (state.episode==='recoverybastion' && E.deepworksUnlocked(profile) && !E.deepworksUnlocked(state.snapshot)) {
     resultNote += 'Deepworks Trials unlocked at Field Command. ';
   }
+  if(state.episode==='deepworkssentinel'&&E.glasslineUnlocked(profile)&&!E.glasslineUnlocked(state.snapshot))resultNote+='Glassline Circuit unlocked at Field Command. ';
   if (E.episodes[state.episode]?.aftermath) {
     resultNote += 'Lower Section arc complete. Recovery Circuit unlocked at Field Command. ';
   }

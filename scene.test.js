@@ -291,6 +291,8 @@ test('Honor outfit and Distinction Arc render unique finite geometry at every ca
   }
   for(const angle of scene.angles.keys()){
     assert.notEqual(render(angle,{}),render(angle,{outfit:'commandweave'}));
+    assert.notEqual(render(angle,{}),render(angle,{outfit:'glasslinecoat'}));
+    assert.notEqual(render(angle,{outfit:'commandweave'}),render(angle,{outfit:'glasslinecoat'}));
     assert.notEqual(render(angle,{},'weapon'),render(angle,{effect:'distinction'},'weapon'));
   }
 });
@@ -312,4 +314,34 @@ test('Unstable Grid shows a distinct amber bolt in both render settings at every
     assert.ok(strokes.includes('#fff1bd'));
     assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
   }
+});
+
+test('Glassline environments, locked exits and station markers render at every angle in both settings',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const p=E.newProfile();p.annexAftermath='command';p.clears={rescue:1,annexcommander:1,ordertrace:1,
+    ...Object.fromEntries([...E.recoveryEpisodes,...E.deepworksEpisodes,...E.glasslineEpisodes.slice(0,2)].map(id=>[id,1]))};
+  const signatures=[];
+  for(const [n,id] of E.glasslineEpisodes.entries()){
+    const state=E.start(p,id),mission=E.battleMission(state);
+    const tiles=mission.map.flatMap((row,y)=>[...row].map((symbol,x)=>{
+      const terrain=E.yardTerrain(x,y,id);
+      return {x,y,actor:E.unitAt(state,x,y),wall:symbol==='#',highGround:terrain?.high,elevation:terrain?.high?.25:0,
+        cover:symbol==='C',coverFacing:terrain?.cover,stairs:symbol==='U',search:symbol==='Q',logHere:symbol==='D',
+        keyLocked:symbol==='D',extraction:symbol==='X',lockedExit:n===2&&symbol==='X',
+        controlZone:symbol==='Z'?{held:false}:undefined};
+    }));
+    for(const detail of ['performance','enhanced'])for(const angle of scene.angles.keys()){
+      const fills=[],labels=[],paths=[];const gradient=()=>({addColorStop(){}});
+      const ctx={beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.push([x,y]);},closePath(){},stroke(){},
+        fill(){fills.push(this.fillStyle)},setTransform(){},clearRect(){},fillRect(){},save(){},restore(){},translate(){},scale(){},
+        createRadialGradient:gradient,createLinearGradient:gradient,fillText(t){labels.push(t)}};
+      const canvas={isConnected:true,getContext:()=>ctx};
+      scene.paint(canvas,angle,tiles,[],[],new Map(),false,false,false,{site:['glassline-vault','glassline-bridge','glassline-gantry'][n]},1,{detail});
+      assert.ok(paths.length>100&&paths.every(pair=>pair.every(Number.isFinite)));
+      assert.ok(labels.includes(n===1?'◎':'×'));
+      assert.ok(fills.includes(n===0?'#cdb6ff':n===1?'#9ed7f5':'#f4b1d0'));
+      if(angle===0&&detail==='enhanced')signatures.push(JSON.stringify(fills));
+    }
+  }
+  assert.equal(new Set(signatures).size,3);
 });
