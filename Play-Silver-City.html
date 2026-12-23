@@ -375,6 +375,27 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .combat-outcome li.exchange-aid{color:#b7f4e3;border-left:2px solid #91d8cb;padding-left:9px}
 .combat-outcome li.exchange-critical{color:#ffe0a7;border-left:2px solid #efbf7e;padding-left:9px}
 
+/* Enhancement 006 — Deepworks campaign and persistent loadout controls. */
+.deepworks-panel{border-color:#806c9d;background:linear-gradient(125deg,#24203a,#181d2a);margin-block:.8rem}
+.deepworks-panel .tag{color:#ead9ff}
+.deepworks-panel .recovery-nav{margin-top:.8rem}
+.specialization-panel{border:1px solid #4d4565;border-radius:9px;margin:.7rem 0;padding:.6rem .75rem;background:#1e1b29}
+.specialization-panel summary{cursor:pointer;font-weight:700;color:#e8d7ff}
+.specialization-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(133px,1fr));gap:.55rem;align-items:start;padding-top:.7rem}
+.specialization-grid>label,.specialization-grid>small{grid-column:1/-1}
+.specialization-grid select{width:100%;min-width:0}
+.specialization-option{display:grid;gap:.25rem;background:#2b2539;border:1px solid #564969;border-radius:7px;padding:.55rem}
+.specialization-option span{color:#dac6ff;font-size:.84rem}
+.specialization-option small{color:#c7c0d6}
+.bond-summary{border-top:1px solid #4d4565;margin-top:.7rem;padding-top:.65rem}
+.bond-list{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.4rem}
+.bond-list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(45px,.7fr) auto;align-items:center;gap:.5rem;font-size:.83rem}
+.bond-list progress{width:100%;accent-color:#bba1f1}
+.gear-option:has([data-action="gear-refine"]){min-width:0}
+.gear-option button[data-action="gear-refine"]{border-color:#876ea9;white-space:normal}
+@media(max-width:520px){.specialization-grid{grid-template-columns:1fr}.bond-list li{grid-template-columns:minmax(0,1fr) minmax(40px,.6fr) auto}}
+.alloy-balance{color:#bfe4f8;border:1px solid #617b9b;padding:7px 12px;border-radius:5px;background:#1c293b}
+
 </style>
 </head>
 <body>
@@ -493,6 +514,26 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     'guard-matrix': { slot:'module', name:'Guard Matrix', level:3, price:60, bonuses:{ defense:1, hit:-3 } },
     'mobility-actuator': { slot:'module', name:'Mobility Actuator', level:4, price:75, bonuses:{ move:1, attack:-1 } }
   };
+  const refinementCost = { alloy: 2, credits: 40 };
+  const refinementBonus = gear => gear.slot === 'armor' ? { defense: 1 } : { hit: 4 };
+  const specializations = {
+    vanguard: { name:'Vanguard', bonuses:{ hp:3, defense:1, speed:-1 }, detail:'Hold the line with extra durability.' },
+    pathfinder: { name:'Pathfinder', bonuses:{ move:1, defense:-1 }, detail:'Reach objectives and flank faster at a defensive cost.' },
+    marksman: { name:'Marksman', bonuses:{ hit:6, attack:1, hp:-3 }, detail:'Improve precise attacks at the cost of starting HP.' }
+  };
+  function specializationUnlocked(unit) {
+    return unit.level >= 5 && Object.keys(weapons).reduce((sum, branch) => sum + (unit.progress?.[branch] ?? 0), 0) >= 4;
+  }
+  function validSpecialization(unit) {
+    return unit.specialization === undefined || unit.specialization === '' ||
+      (typeof unit.specialization === 'string' && Object.hasOwn(specializations, unit.specialization) && specializationUnlocked(unit));
+  }
+  function setSpecialization(profile, id, role) {
+    const unit = Object.hasOwn(profile.units, id) && profile.units[id];
+    if (!unit || typeof role !== 'string' || expeditionAway(profile, id) || !validSpecialization({ ...unit, specialization:role })) return false;
+    unit.specialization = role;
+    return true;
+  }
   const isTechnique = name => Object.values(branchTechniques).includes(name);
   function techniqueUnlocked(unit, branch = unit.branch) {
     return Object.hasOwn(branchTechniques, branch) && unit.level >= 3 && (unit.progress?.[branch] ?? 0) >= 2;
@@ -503,7 +544,10 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if (!Array.isArray(owned) || new Set(owned).size !== owned.length ||
         !owned.every(id => typeof id === 'string' && Object.hasOwn(gearCatalog, id) && unit.level >= gearCatalog[id].level) ||
         !equipped || typeof equipped !== 'object' || Array.isArray(equipped)) return false;
-    return Object.entries(equipped).every(([slot, id]) =>
+    const refined = unit.gearRefined === undefined ? [] : unit.gearRefined;
+    return Array.isArray(refined) && new Set(refined).size === refined.length &&
+      refined.every(id => owned.includes(id) && unit.level >= 5) &&
+      Object.entries(equipped).every(([slot, id]) =>
       gearSlots.includes(slot) && owned.includes(id) && gearCatalog[id].slot === slot);
   }
   function gearBonuses(unit) {
@@ -513,8 +557,36 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       for (const [stat, value] of Object.entries(gearCatalog[id].bonuses)) {
         bonuses[stat] = (bonuses[stat] ?? 0) + value;
       }
+      if (unit.gearRefined?.includes(id)) for (const [stat,value] of Object.entries(refinementBonus(gearCatalog[id]))) {
+        bonuses[stat] = (bonuses[stat] ?? 0) + value;
+      }
     }
     return bonuses;
+  }
+  function loadoutBonuses(unit) {
+    const bonuses = gearBonuses(unit);
+    if (validSpecialization(unit) && unit.specialization) {
+      for (const [stat,value] of Object.entries(specializations[unit.specialization].bonuses)) {
+        bonuses[stat] = (bonuses[stat] ?? 0) + value;
+      }
+    }
+    return bonuses;
+  }
+  function canRefineGear(profile, recruitId, id) {
+    const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
+    return Boolean(unit && Object.hasOwn(gearCatalog, id) && validGear(unit) && unit.level >= 5 &&
+      campLevel(profile, 'workshop') >= 2 && !expeditionAway(profile, recruitId) &&
+      unit.gearOwned?.includes(id) && !unit.gearRefined?.includes(id) &&
+      Number.isSafeInteger(profile.credits) && profile.credits >= refinementCost.credits &&
+      Number.isSafeInteger(profile.alloy) && profile.alloy >= refinementCost.alloy);
+  }
+  function refineGear(profile, recruitId, id) {
+    if (!canRefineGear(profile, recruitId, id)) return false;
+    profile.credits -= refinementCost.credits;
+    profile.alloy -= refinementCost.alloy;
+    const unit = profile.units[recruitId];
+    unit.gearRefined = [...(unit.gearRefined ?? []), id];
+    return true;
   }
   function purchaseGear(profile, recruitId, id) {
     const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
@@ -1181,6 +1253,90 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       route: 'The upper access panel has high ground. The lower maintenance passage has a spare Relay Patch. Establish a defensive formation around the uplink before starting the trace.',
       victory: 'Emergency uplink secured',
       debrief: 'Recovery Circuit completed. Your squad has demonstrated extraction, evacuation and relay defense readiness. Field Command will archive the results.'
+    },
+    deepworkssurvey: {
+      title:'Switchyard Survey', recovery:true, deepworks:true, requires:'recoverybastion', location:'Deepworks · abandoned switchyard',
+      map:[
+        '###########',
+        '#...Q.KK..#',
+        '#..##...C.#',
+        '#...C.....#',
+        '#..#..#Q..#',
+        '#..C......#',
+        '#.....Q...#',
+        '###########'
+      ],
+      deploy:{ rook:{x:2,y:3}, iven:{x:1,y:3}, nera:{x:2,y:4}, tarn:{x:1,y:4} },
+      sweep:true, sweepCount:3, highGroundTiles:'K', coverFacings:{'8,2':'south','4,3':'east','3,5':'east'},
+      enemies:[
+        {id:'switchyard-keeper',name:'Switchyard Keeper',branch:'Shield',hp:27,attack:3,speed:5,dex:2,x:7,y:3},
+        {id:'switchyard-marksman',name:'Switchyard Marksman',branch:'Railgun',hp:22,attack:3,speed:5,dex:2,x:8,y:1,spirit:'Spark',aiSkill:'Arc Lance'},
+        {id:'switchyard-runner',name:'Switchyard Runner',branch:'Daggers',hp:22,attack:3,speed:7,dex:2,x:8,y:5,spirit:'Fire',aiSkill:'Heel Check'},
+        {id:'switchyard-mender',name:'Switchyard Interdictor',branch:'Staff',hp:21,attack:2,speed:5,dex:3,x:5,y:6,spirit:'Ice',aiSkill:'Frost Pin'}
+      ],
+      pickup:{x:3,y:5,item:'Medkit'},
+      briefing:'Field Command simulation: three switchyard bays contain salvage records. Recover all three and remove the training patrol.',
+      objective:'Search all three survey bays and defeat the patrol.',
+      route:'Use the north catwalk to approach the upper bay. The middle and southern lanes offer alternate access to the other two bays.',
+      victory:'Switchyard survey complete',
+      debrief:'All three records recovered. Use the survey to prepare the foundry transfer circuit.'
+    },
+    deepworksfoundry: {
+      title:'Foundry Transfer', recovery:true, deepworks:true, requires:'deepworkssurvey', location:'Deepworks · transfer foundry',
+      map:[
+        '###########',
+        '#..NKK....#',
+        '#..#..C...#',
+        '#.....R...#',
+        '#..WW.....#',
+        '#..W...C..#',
+        '#..T..C...#',
+        '###########'
+      ],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      tracePanels:{N:'upper transfer panel',T:'lower transfer panel'}, traceRequired:2,
+      defense:{x:6,y:3,integrity:10,rounds:3}, highGroundTiles:'KN',
+      coverFacings:{'6,2':'east','7,5':'west','6,6':'north'},
+      enemies:[
+        {id:'foundry-anchor',name:'Foundry Anchor',branch:'Hammer',hp:30,attack:3,speed:4,dex:2,x:8,y:3},
+        {id:'foundry-bolt',name:'Foundry Bolt',branch:'Crossbow',hp:24,attack:3,speed:5,dex:3,x:8,y:1,spirit:'Ice',aiSkill:'Needle Frost'},
+        {id:'foundry-hunter',name:'Foundry Hunter',branch:'Carbine',hp:23,attack:3,speed:7,dex:2,x:8,y:5,spirit:'Bloom',aiSkill:'Spore Dart'},
+        {id:'foundry-breacher',name:'Foundry Breacher',branch:'Axe',hp:25,attack:3,speed:5,dex:1,x:9,y:6}
+      ],
+      pickup:{x:4,y:6,item:'Relay Patch'},
+      briefing:'Restore the transfer circuit from both panels. Only when the second panel is activated does the relay come online and attract attacks.',
+      objective:'Activate both transfer panels, then protect the relay for three full rounds.',
+      route:'Power the two panels in either order. Position your squad around the relay or defeat the opposing units before activating the second panel.',
+      victory:'Foundry transfer secured',
+      debrief:'Transfer completed. The final trial is a confrontation against the simulated Iron Sentinel.'
+    },
+    deepworkssentinel: {
+      title:'Iron Sentinel', recovery:true, deepworks:true, requires:'deepworksfoundry', location:'Deepworks · sentinel chamber',
+      map:[
+        '###########',
+        '#.UKKN....#',
+        '#...##..C.#',
+        '#..C......#',
+        '#.....C...#',
+        '#..##.....#',
+        '#...T..C..#',
+        '###########'
+      ],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      highGroundTiles:'KN',coverFacings:{'8,2':'west','3,3':'east','6,4':'south','7,6':'west'},
+      commander:{id:'iron-sentinel',relays:{N:'Upper conduit',T:'Lower conduit'},
+        pulse:{recruit:5,agent:7,veteran:9,commander:11},surge:true},
+      enemies:[
+        {id:'iron-sentinel',name:'Iron Sentinel',branch:'Greatsword',hp:46,attack:4,speed:5,dex:3,x:8,y:3},
+        {id:'sentinel-warden',name:'Conduit Warden',branch:'Shield',hp:28,attack:3,speed:4,dex:1,x:6,y:4},
+        {id:'sentinel-scout',name:'Conduit Scout',branch:'Carbine',hp:22,attack:3,speed:7,dex:3,x:8,y:6,spirit:'Spark',aiSkill:'Static Tap'}
+      ],
+      pickup:{x:3,y:4,item:'Smoke Canister'},
+      briefing:'The Iron Sentinel projects an invulnerable shield through two conduits. Once both are offline it cycles through marked pulses and recovery. At half health it marks a wider, stronger pulse.',
+      objective:'Disable both shield conduits and defeat the Iron Sentinel.',
+      route:'Split the squad to reach both conduits. Keep space between recruits when the Sentinel enters surge mode; marked tiles show where the next pulse lands.',
+      victory:'Iron Sentinel defeated',
+      debrief:'Deepworks Trials completed. Field Command has logged the squad’s simulation performance and fabrication materials.'
     }
   };
   const relayChallenge = {
@@ -1325,7 +1481,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const rules = difficulties[difficulty];
     const defense = mission.defense && { ...mission.defense, rounds: Math.max(2, mission.defense.rounds + rules.rounds) };
     const departure = mission.departure && { ...mission.departure, rounds: Math.max(1, mission.departure.rounds + rules.rounds) };
-    const objective = mission.tracePanels ? 'Power the trace from either access panel, then protect the relay for ' +
+    const objective = mission.tracePanels ? (mission.traceRequired === 2 ? 'Activate both access panels, then protect the relay for ' : 'Power the trace from either access panel, then protect the relay for ') +
       defense.rounds + ' full rounds.' : defense ? 'Hold the relay for ' + defense.rounds + ' full rounds.' +
       (id === relayChallenge.id ? ' Finish at 6/6 integrity to earn Relay Crest.' : '') : mission.objective;
     return { ...mission, defense, departure, objective, enemies: mission.enemies.map(enemy => scaledEnemy(enemy, rules)) };
@@ -1352,11 +1508,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const route = aftermathRoutes[profile.annexAftermath];
     return Boolean(route && episodeClears(profile, 'annexcommander') && episodeClears(profile, route.episode));
   }
+  const deepworksEpisodes = ['deepworkssurvey','deepworksfoundry','deepworkssentinel'];
+  function deepworksUnlocked(profile) {
+    return recoveryUnlocked(profile) && recoveryEpisodes.every(id => episodeClears(profile,id) > 0);
+  }
   function episodeUnlocked(profile, id) {
     if (!Object.hasOwn(episodes, id)) return false;
     const mission = episodes[id];
     if (mission.aftermath && profile.annexAftermath !== mission.aftermath) return false;
     if (mission.recovery && !recoveryUnlocked(profile)) return false;
+    if (mission.deepworks && !deepworksUnlocked(profile)) return false;
     return mission.expedition ? expeditionUnlocked(profile) && profile.expeditionClears?.[mission.expedition] > 0 :
       !mission.requires || episodeClears(profile, mission.requires) > 0;
   }
@@ -1407,6 +1568,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     profile.contracts ??= {};
     profile.styleTokens ??= 60 + 15 * Object.keys(episodes).filter(id => episodeClears(profile, id) > 0).length;
     profile.cosmeticsOwned ??= [];
+    profile.alloy ??= 0;
+    profile.bonds ??= {};
     if (!profile.fieldKitsIssued) {
       profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
       profile.fieldKitsIssued = true;
@@ -1423,6 +1586,39 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   const roster = profile => [...recruits, technician, ...summonPool].filter(unit => profile.units[unit.id]);
 
+  const bondKey = (a,b) => [a,b].sort().join('|');
+  const bondClearTarget = 3;
+  function bondCount(profile,a,b) {
+    return a === b ? 0 : profile.bonds?.[bondKey(a,b)] ?? 0;
+  }
+  function bondBonus(profile,id,partners) {
+    return Math.min(2, [...new Set(partners)].filter(other => other !== id &&
+      Object.hasOwn(profile.units,other) && bondCount(profile,id,other) >= bondClearTarget).length);
+  }
+  function validCampaignProgression(profile) {
+    const alloy = profile.alloy;
+    const bonds = profile.bonds;
+    return (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+      (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
+        Object.entries(bonds).every(([key,value]) => {
+          const [a,b,...rest] = key.split('|');
+          return !rest.length && a && b && a !== b && key === bondKey(a,b) &&
+            Object.hasOwn(profile.units,a) && Object.hasOwn(profile.units,b) &&
+            Number.isInteger(value) && value > 0 && value <= bondClearTarget;
+        })));
+  }
+  function grantBonds(profile,state) {
+    const standing = state.units.filter(unit => unit.side === 'ally' && !unit.civilian && unit.hp > 0);
+    profile.bonds ??= {};
+    state.newBonds = [];
+    for (let i=0;i<standing.length;i++) for (let j=i+1;j<standing.length;j++) {
+      const first=standing[i], second=standing[j], key=bondKey(first.id,second.id);
+      const before=bondCount(profile,first.id,second.id);
+      if (before >= bondClearTarget) continue;
+      profile.bonds[key] = before+1;
+      if (before+1===bondClearTarget) state.newBonds.push([first.name,second.name]);
+    }
+  }
   function summon(profile, rng = Math.random) {
     if (profile.credits < summonPrice) return null;
     let roll = rng() * 100;
@@ -1612,8 +1808,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function captureSquad(profile) {
     const units = Object.fromEntries(roster(profile).filter(unit => profile.units[unit.id].deployed)
       .map(({ id }) => {
-        const { branch, tier, skills, gear } = profile.units[id];
-        return [id, { branch, tier, skills: [...skills], gear: { ...gear } }];
+        const { branch, tier, skills, gear, specialization } = profile.units[id];
+        return [id, { branch, tier, skills: [...skills], gear: { ...gear }, specialization: specialization ?? '' }];
       }));
     return { units, support: profile.support, extra: profile.extra };
   }
@@ -1632,6 +1828,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
         tierUnlocked(profile.units[id], loadout.branch, loadout.tier) &&
         Number.isInteger(loadout.tier) &&
         (loadout.gear === undefined || validGear({ ...profile.units[id], gear: loadout.gear })) &&
+        (loadout.specialization === undefined || validSpecialization({...profile.units[id],specialization:loadout.specialization})) &&
         Array.isArray(loadout.skills) && loadout.skills.length <= 3 &&
         new Set(loadout.skills).size === loadout.skills.length &&
         loadout.skills.every(name => recruit.learning.includes(name));
@@ -1651,6 +1848,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       if (loadout) {
         Object.assign(unit, { branch: loadout.branch, tier: loadout.tier, skills: [...loadout.skills] });
         if (loadout.gear !== undefined) unit.gear = { ...loadout.gear };
+        if (loadout.specialization !== undefined) unit.specialization = loadout.specialization;
       }
     }
     return candidate;
@@ -1659,7 +1857,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   const levelGrowth = level => Math.min(6, Math.max(0, (level ?? 1) - 1));
 
   const maxRecruitHP = (unit, loadout) =>
-    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout) + (gearBonuses(loadout).hp ?? 0);
+    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout) + (loadoutBonuses(loadout).hp ?? 0);
 
   function stats(unit) {
     if (unit.civilian) return { attack: 0, defense: 1, speed: 4 - (unit.status.slow ? 4 : 0),
@@ -1667,7 +1865,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const weapon = weapons[unit.branch];
     const bonus = name => unit.traits.reduce((sum, trait) => sum + (traits[trait][name] ?? 0), 0);
     const growth = starGrowth(unit);
-    const gear = gearBonuses(unit);
+    const gear = loadoutBonuses(unit);
     const promotion = promotionOf(unit);
     return {
       attack: unit.attack + growth + Math.floor(promotion / 3) + weapon.attack + (unit.tier === 3 ? 2 : unit.tier === 2 ? 1 : 0) + Math.floor(levelGrowth(unit.level) / 3) + (gear.attack ?? 0),
@@ -1757,7 +1955,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   const campFacilities = {
     clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
-    workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks an engineering kit.' },
+    workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks engineering kits and armor/module refinement.' },
     command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear.' }
   };
   const campRecipes = {
@@ -1873,6 +2071,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       suppliesUsed: 0, fieldKitUses: [], searched: [], relayIntegrity: (mission.defense ?? mission.departure)?.integrity,
       departureStage: mission.departure ? 'controls' : null
     };
+    if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
     if (mission.stationLog) state.stationLog = { ...mission.stationLog, carrier: null };
     const trainingTargets = [
@@ -1884,7 +2083,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const opponents = !practice ? mission.enemies : practice.drill === 'counter' ? [trainingTargets[0]] : trainingTargets;
     state.units = [
       ...deployed
-        .map(unit => combatant(unit, snapshot.units[unit.id], 'ally', capacity(profile, unit.id), hpBonus)),
+        .map(unit => combatant(unit, snapshot.units[unit.id], 'ally', capacity(profile, unit.id), hpBonus +
+          (!practice && episode !== relayChallenge.id ? bondBonus(profile,unit.id,deployed.map(u=>u.id)) : 0))),
       ...opponents.map(unit => combatant(unit, { branch: unit.branch }, 'enemy', 0))
     ];
     for (const unit of state.units) unit.episode = episode;
@@ -2083,7 +2283,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       addLog(state, mission.victory + '.');
       return true;
     }
-    if (mission.sweep && state.searched.length === 2 && !live(state).some(unit => unit.side === 'enemy')) {
+    if (mission.sweep && state.searched.length === (mission.sweepCount ?? 2) && !live(state).some(unit => unit.side === 'enemy')) {
       state.phase = 'victory';
       addLog(state, mission.victory + '.');
       return true;
@@ -2436,13 +2636,14 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const tracePanels = missionFor(state.episode).tracePanels;
     if (tracePanels?.[symbol]) {
       if (state.traceStart !== undefined) return { message: 'The trace is already running.' };
+      if (state.traceActivated?.includes(symbol)) return { message: 'This panel is already online. Activate the remaining panel.' };
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the panel first.' };
       return { kind: 'start-trace', message: 'Start the trace from the ' + tracePanels[symbol] + '.' };
     }
     if (symbol === 'Q') {
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
       return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
-        { kind: 'sweep-bay', message: missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
+        { kind: 'sweep-bay', message: missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
     }
     const stationLog = state.stationLog;
     if (stationLog && !stationLog.carrier && stationLog.x === x && stationLog.y === y) {
@@ -2528,16 +2729,26 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       return true;
     }
     if (kind === 'start-trace') {
-      state.traceStart = state.round;
-      state.tracePanel = tile(x, y, state.episode);
+      const mission = missionFor(state.episode);
+      const symbol = tile(x,y,state.episode);
       state.turn.acted = true;
+      if (mission.traceRequired) {
+        state.traceActivated ??= [];
+        state.traceActivated.push(symbol);
+        if (state.traceActivated.length < mission.traceRequired) {
+          addLog(state, unit.name + ' activates ' + mission.tracePanels[symbol] + '. The relay remains offline until both panels are online.');
+          return true;
+        }
+      }
+      state.traceStart = state.round;
+      state.tracePanel = symbol;
       addLog(state, unit.name + ' starts the trace. The first full hold round begins next round.');
       return true;
     }
     if (kind === 'sweep-bay') {
       state.searched.push(point(x, y));
       state.turn.acted = true;
-      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
       checkFailure(state);
       return true;
     }
@@ -2696,9 +2907,10 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   function commanderTurn(state, unit, allies) {
     const phase = state.commander;
+    const config = missionFor(state.episode).commander;
     if (!phase.relays.length) {
       if (phase.marked.length) {
-        const damage = missionFor(state.episode).commander.pulse[battleDifficulty(state)];
+        const damage = config.pulse[battleDifficulty(state)] + (phase.surge ? 2 : 0);
         for (const target of allies) {
           if (!phase.marked.includes(point(target.x, target.y))) continue;
           const amount = target.guard ? Math.ceil(damage / 2) : damage;
@@ -2707,16 +2919,21 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
           addLog(state, 'Command pulse hits ' + target.name + ' for ' + amount + '.');
         }
         phase.marked = [];
+        phase.surge = false;
         phase.recovering = true;
         addLog(state, 'The commander is recovering. Attacks deal +4 base damage.');
       } else {
         const target = [...allies].sort((a, b) => distance(a, unit) - distance(b, unit))[0];
-        phase.marked = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+        const expanded = Boolean(config.surge && unit.hp <= unit.maxHP / 2);
+        if (config.surge) phase.surge = expanded;
+        const shape = [[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+        if (expanded) shape.push([2,0],[-2,0],[0,2],[0,-2]);
+        phase.marked = shape
           .map(([dx, dy]) => [target.x + dx, target.y + dy])
           .filter(([x, y]) => !blocked(x, y, state.episode, state))
           .map(([x, y]) => point(x, y));
         phase.recovering = false;
-        addLog(state, 'Command pulse marked. Leave the highlighted tiles before the commander next acts.');
+        addLog(state, expanded ? 'Sentinel surge marked. Wider pulse deals +2 damage; leave the highlighted tiles.' : 'Command pulse marked. Leave the highlighted tiles before the commander next acts.');
       }
     }
     finishTurn(state);
@@ -2882,6 +3099,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
         cosmetic: state.challengeReward ? 'relaycrest' : ''
       });
     }
+    grantBonds(profile,state);
     const campCredits = 8 * campLevel(profile, 'command');
     if (campCredits) state.campCredits = campCredits;
     if (profile.camp?.job?.remaining === 1) {
@@ -2920,6 +3138,11 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     profile.wins = profile.clears.rescue;
     const summary = missionSummary(state);
     const priorClears = episodeClears(state.snapshot, state.episode);
+    if (missionFor(state.episode).deepworks) {
+      const alloy = (priorClears ? 1 : 3) + (['veteran','commander'].includes(battleDifficulty(state)) ? 1 : 0);
+      state.alloyReward = Math.min(alloy,999-(profile.alloy ?? 0));
+      profile.alloy = (profile.alloy ?? 0) + state.alloyReward;
+    }
     const cosmetic = !priorClears && missionFor(state.episode).cosmetic;
     if (cosmetic && !profile.cosmeticsOwned.includes(cosmetic)) {
       profile.cosmeticsOwned.push(cosmetic);
@@ -2941,19 +3164,20 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       state.newRecord = true;
     }
     profile.stock.push('Medkit');
-    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch' }[state.episode];
+    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch', deepworkssurvey:'Smoke Canister', deepworksfoundry:'Relay Patch', deepworkssentinel:'Medkit' }[state.episode];
     if (fieldReward) profile.stock.push(fieldReward);
     profile.supports[profile.support].level++;
     grantRecruitProgress(profile, state, 1);
     return updateRoster(archiveRun(profile, state, {
       firstClear: priorClears === 0, credits: state.creditReward, styleTokens: state.styleReward,
-      cosmetic: state.missionCosmetic ?? '', contracts: state.contractRewards.map(contract => contract.id)
+      cosmetic: state.missionCosmetic ?? '', contracts: state.contractRewards.map(contract => contract.id),
+      ...(state.alloyReward !== undefined ? {alloy:state.alloyReward} : {})
     }));
   }
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
@@ -2975,6 +3199,9 @@ const Scene = (() => {
   const scenery = {
     vault: ['#34364c', '#10101c', '#e5b780'],
     freight: ['#344754', '#101924', '#f4d389'],
+    'deepworks-switchyard': ['#54483e','#141017','#fac48f'],
+    'deepworks-foundry': ['#283f51','#0c1626','#a8dfff'],
+    'deepworks-sentinel': ['#49324e','#140d20','#dcacf9'],
     'recovery-spire': ['#433957', '#100e1c', '#c5a4ff'],
     'recovery-flood': ['#1e4657', '#071923', '#7edbdf'],
     'recovery-bastion': ['#2f425e', '#0b1322', '#a5c6ff'],
@@ -3932,6 +4159,73 @@ const Scene = (() => {
     }
   }
 
+  // Distinct Deepworks environments, using the same selectable board projection.
+  function deepworksTile(tile, environment, time, box, plate, face, detail) {
+    const {x,y,elevation=0}=tile;
+    const foundry=environment.site==='deepworks-foundry';
+    const sentinel=environment.site==='deepworks-sentinel';
+    const alloy=foundry?['#7595a9','#28435b','#3e637c']:
+      sentinel?['#9a84b4','#362642','#604c72']:['#a88e74','#483a35','#826953'];
+    const accent=foundry?'#9fe6ff':sentinel?'#dbafff':'#ffd09c';
+    if(tile.wall){
+      const edge=x===0||y===0||x===10||y===7;
+      const z=edge ? .28 : .61;
+      box(x+.04,y+.04,0,.92,.92,z,alloy);
+      box(x+.09,y+.11,z,.82,.78,.045,[alloy[2],alloy[1],alloy[2]]);
+      if(detail){
+        for(const a of [.17,.64]) box(x+a,y+.95,.035,.16,.035,z*.8,alloy);
+        box(x+.12,y+.97,z*.62,.76,.02,.045,[accent,accent,accent]);
+        if(!edge)box(x+.17,y+.18,z+.05,.66,.22,.105,alloy);
+      }
+      return;
+    }
+    if(tile.water){
+      galleryTile(tile,Boolean(environment.panel),time,box,plate,face,detail);
+      return;
+    }
+    if(tile.highGround){
+      box(x+.04,y+.04,0,.92,.92,elevation,alloy);
+      plate(x+.09,y+.10,.82,.045,elevation+.012,accent);
+    }
+    if(tile.stairs)for(let i=0;i<4;i++)box(x+.11+i*.19,y+.22,0,.19,.56,.06*(i+1),alloy);
+    if(tile.cover){
+      const c=tile.coverFacing;
+      const [cx,cy,w,d]=c==='east'?[.78,.13,.17,.74]:c==='west'?[.05,.13,.17,.74]:
+        c==='north'?[.13,.05,.74,.17]:[.13,.78,.74,.17];
+      box(x+cx,y+cy,elevation,w,d,.32,alloy);
+      plate(x+cx,y+cy,w,d,elevation+.323,accent);
+    }
+    if(tile.search){
+      const lid=tile.searched?'#718c9a':accent;
+      box(x+.15,y+.21,elevation,.70,.56,.23,alloy);
+      box(x+.19,y+.25,elevation+.23,.62,.48,.054,[lid,alloy[1],alloy[2]]);
+      if(detail)for(const a of [.24,.68])box(x+a,y+.24,elevation+.285,.07,.50,.025,alloy);
+    }
+    if(tile.tracePanel){
+      const online=environment.panels?.includes(tile.tracePanel)||environment.panel===tile.tracePanel;
+      const lamp=online?'#a8f8e9':'#edb67b';
+      box(x+.20,y+.18,elevation,.60,.55,.36,alloy);
+      box(x+.30,y+.25,elevation+.36,.40,.35,.05,[lamp,lamp,lamp]);
+      if(detail)box(x+.38,y+.25,elevation+.41,.24,.16,.035,[alloy[1],alloy[1],alloy[1]]);
+    }
+    if(tile.relay){
+      platformTile(tile,{...environment,integrity:environment.panel?environment.integrity:0},box,plate);
+      for(const a of [.10,.81])box(x+a,y+.13,elevation,.09,.74,.16,alloy);
+    }
+    if(!tile.path&&!tile.selected&&!tile.pulseMarked){
+      if(!foundry&&!sentinel&&(y===3||y===6)){
+        for(const a of [.18,.8])plate(x+.08,y+a,.84,.03,elevation+.014,accent);
+        if(detail)for(const a of [.16,.46,.76])plate(x+a,y+.20,.025,.58,elevation+.013,alloy[2]);
+      }else if(foundry&&(x===5||x===6)){
+        for(const a of [.12,.83])plate(x+a,y+.07,.04,.86,elevation+.014,accent);
+      }else if(sentinel&&(x===4||x===7||y===3)){
+        const glow=environment.surge?'#ff9cab':'#c0a5ff';
+        plate(x+.10,y+.86,.8,.035,elevation+.014,glow);
+        if(detail)plate(x+.86,y+.10,.035,.8,elevation+.014,glow);
+      }
+    }
+  }
+
   function commandTile(tile, box, plate) {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
@@ -4431,14 +4725,14 @@ const Scene = (() => {
       }
 
       function model(unit, x, y, pose, elevation) {
-        const tint = unit.side === 'enemy' ? '#ff967c' : palette[unit.spirit] ?? '#78e4cb';
+        const tint = unit.id === 'iron-sentinel' ? '#d7aaff' : unit.side === 'enemy' ? '#ff967c' : palette[unit.spirit] ?? '#78e4cb';
         const dark = ['#414451', '#23242e', '#30323d'];
         const steel = ['#a0a3ae', '#606470', '#767987'];
         const heavy = ['Shield', 'Hammer', 'Axe'].includes(unit.branch);
         const armor = { rook: 0.25, iven: 0.40, tarn: 0.38, nera: 0.24, vey: 0.30,
-          cairn: 0.37, sable: 0.23, lumen: 0.27 }[unit.id] ?? (heavy ? 0.38 : 0.28);
+          cairn: 0.37, sable: 0.23, lumen: 0.27, 'iron-sentinel': .42 }[unit.id] ?? (heavy ? 0.38 : 0.28);
         const coat = globalThis.Silver?.cosmetics[unit.cosmetics?.outfit]?.colors ?? (unit.side === 'enemy' ?
-          ['#827062', '#302831', '#554149'] : unit.appearance ?
+          (unit.id==='iron-sentinel'?['#9a8aae','#30243b','#6c5b86']:['#827062', '#302831', '#554149']) : unit.appearance ?
             [unit.appearance.uniform, '#262937', unit.appearance.uniform] : ['#596272', '#242b38', '#3a4253']);
         const weaponStyle = globalThis.Silver?.cosmetics[unit.cosmetics?.effect]?.colors;
         const stride = time < 1 && lastActors.get(unit.id)?.x !== undefined &&
@@ -4452,10 +4746,11 @@ const Scene = (() => {
           py + (pose.dy ?? 0) * z * pose.tilt + z * fall * 0.6,
           z * (1 - pose.crouch) * (1 - fall * 0.83) + pose.lift + elevation);
         if (unit.side === 'enemy' && !unit.civilian) {
-          const helmet = ['#908581', '#392e36', '#60505a'];
+          const sentinel = unit.id === 'iron-sentinel';
+          const helmet = sentinel?['#b7a3cb','#30243c','#6d598b']:['#908581', '#392e36', '#60505a'];
           const boss = environment?.boss?.x === unit.x && environment?.boss?.y === unit.y;
-          const trim = boss ? ['#efbe7f', '#6a4432', '#ae7752'] : steel;
-          const visor = ['#ffac8a', '#772d31', '#cc584e'];
+          const trim = sentinel?['#e7c5ff','#644b83','#a18bc5']:boss ? ['#efbe7f', '#6a4432', '#ae7752'] : steel;
+          const visor = sentinel?['#f7cfff','#614183','#cc97f2']:['#ffac8a', '#772d31', '#cc584e'];
           for (const side of [-1, 1]) {
             const leg = x + side * 0.085;
             sculpt(leg, y + side * stride, [[0.015, .108, .19], [.09, .105, .17], [.25, .09, .11]], dark);
@@ -4481,7 +4776,12 @@ const Scene = (() => {
               sculpt(x,y-.012,[[.76,.15,.13],[.82,.115,.10],[.88,.048,.05]],trim);
             }
           }
-          if (boss) {
+          if (sentinel) {
+            sculpt(x,y+.133,[[.365,.16,.07],[.44,.22,.08],[.51,.16,.05]],trim);
+            box(x-.042,y+.19,.421,.084,.035,.062,visor);
+            sculpt(x,y-.125,[[.13,.37,.06,0,-.12],[.51,.33,.06]],['#6c5c91','#332741','#4f406d']);
+            for(const a of [-.12,.12])box(x+a-.036,y-.02,.74,.072,.085,.12,trim);
+          } else if (boss) {
             sculpt(x, y - .15, [[.08, .40, .06, 0, -.12], [.50, .30, .05]], ['#9b5556','#4a252f','#713d47']);
             sculpt(x, y, [[.766, .182, .127], [.824, .152, .107], [.861, .065, .073]], trim);
           }
@@ -4678,6 +4978,9 @@ const Scene = (() => {
           environment?.site === 'recovery-spire' ? (tile.highGround ? '#6c5b89' : '#343042') :
           environment?.site === 'recovery-flood' ? '#344b58' :
           environment?.site === 'recovery-bastion' ? (tile.highGround ? '#536c92' : '#293b51') :
+          environment?.site === 'deepworks-switchyard' ? (tile.highGround?'#756b62':'#383239') :
+          environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
+          environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
         outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.pulseMarked ? '#653951' : tint,
           tile.selected ? '#ffe09b' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
@@ -4725,13 +5028,14 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
+        if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
         if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
         if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);
         if (environment?.site === 'junction') junctionTile(tile, environment.gates, box, plate, face);
-        if (environment?.site === 'annexcommander') {
-          northAnnexTile(tile, environment, time, box, plate, enhanced);
+        if (environment?.site === 'annexcommander' || environment?.site === 'deepworks-sentinel') {
+          if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, box, plate, enhanced);
           if (tile.shieldRelay) {
             const lamp = tile.relayPowered ? '#78d8ff' : '#68717d';
             box(x + .25, y + .25, elevation, .50, .50, .33, ['#879eaf', '#304159', '#536b82']);
@@ -4878,7 +5182,7 @@ const Scene = (() => {
         const [px, py] = project(tile.x + .50, tile.y + .50, heightAt(tile) + .08);
         light(ctx, px, py, 36, tile.fire ? '#fc8e52' : '#84f1ec', .27, .60);
       }
-      if (environment?.site === 'annexcommander' && environment.boss && !environment.alarm) {
+      if (['annexcommander','deepworks-sentinel'].includes(environment?.site) && environment.boss && !environment.alarm) {
         const boss = environment.boss;
         const [bx, by] = project(boss.x + .5, boss.y + .46, .55);
         for (const relay of tiles.filter(tile => tile.relayPowered)) {
@@ -4922,7 +5226,7 @@ const Scene = (() => {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
           const mark = tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
-            tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
+            tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;
           const [px,py]=project(tile.x+.5,tile.y+.5,heightAt(tile)+.44);
@@ -5333,7 +5637,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.38.0';
+const buildNumber = '0.39.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -5546,7 +5850,7 @@ function readBackup(text) {
   const validUnit = (unit, id) => Object.hasOwn(roster, id) && object(unit) &&
     roster[id].branches.includes(unit.branch) && [1, 2, 3].includes(unit.tier) &&
     count(unit.level) && unit.level > 0 && numbers(unit.progress) &&
-    (unit.tier !== 3 || E.tierUnlocked(unit, unit.branch, 3)) && E.validGear(unit) &&
+    (unit.tier !== 3 || E.tierUnlocked(unit, unit.branch, 3)) && E.validGear(unit) && E.validSpecialization(unit) &&
     list(unit.skills, E.skills) && unit.skills.every(name => !E.isTechnique(name)) && list(unit.traits, E.traits) && list(unit.unlocked, E.traits) &&
     list(unit.items, E.items) && optional(unit.deployed, value => typeof value === 'boolean') &&
     optional(unit.promotion, value => count(value) && value <= E.promotionMax) &&
@@ -5562,7 +5866,7 @@ function readBackup(text) {
     typeof run.firstClear === 'boolean' && typeof run.bonus === 'boolean' &&
     (run.cosmetic === '' || (typeof run.cosmetic === 'string' && Object.hasOwn(E.cosmetics, run.cosmetic))) &&
     count(run.credits) && count(run.styleTokens) && optional(run.supplies, value => list(value, E.items)) &&
-    optional(run.levels, count) && Array.isArray(run.contracts) &&
+    optional(run.levels, count) && optional(run.alloy, value=>count(value)&&value<=4) && Array.isArray(run.contracts) &&
     run.contracts.every(id => E.contracts.some(contract => contract.id === id));
   if (!object(data) || !entries(data.units, validUnit) ||
       !E.recruits.every(unit => Object.hasOwn(data.units, unit.id)) ||
@@ -5573,6 +5877,7 @@ function readBackup(text) {
       !list(data.stock, E.items) || !optional(data.wins, count) ||
       !optional(data.credits, count) || !optional(data.styleTokens, count) ||
       !optional(data.clears, numbers) || !optional(data.contracts, value => entries(value, entry => typeof entry === 'boolean')) ||
+      !E.validCampaignProgression(data) ||
       !optional(data.camp, E.validCamp) || !optional(data.rooms, E.validRooms) ||
       !optional(data.annexAftermath, value => typeof value === 'string' &&
         Object.hasOwn(E.aftermathRoutes, value) && E.episodeClears(data, 'annexcommander') > 0) ||
@@ -5718,6 +6023,28 @@ function weaponMastery(unit, loadout) {
     '<small>' + E.skills[technique].description + ' · CD ' + E.skills[technique].cd + '</small></div></div>';
 }
 
+function specializationPanel(unit, loadout) {
+  const mastered = E.specializationUnlocked(loadout);
+  const active = E.specializations[loadout.specialization];
+  const deployed = E.roster(profile).filter(u=>profile.units[u.id].deployed).map(u=>u.id);
+  const partners = E.roster(profile).filter(u=>u.id!==unit.id && E.bondCount(profile,unit.id,u.id)>0)
+    .sort((a,b)=>E.bondCount(profile,unit.id,b.id)-E.bondCount(profile,unit.id,a.id)||a.name.localeCompare(b.name));
+  return '<details class="specialization-panel" data-key="' + unit.id + '-specialization"><summary>Specialization &amp; squad bonds · ' +
+    (active?.name ?? 'Generalist') + '</summary><div class="specialization-grid">' +
+    '<label>Tactical role ' + select('specialization',option('','Generalist',loadout.specialization??'') +
+      Object.entries(E.specializations).map(([id,role])=>option(id,role.name,loadout.specialization??'')).join(''),
+      unit.name+' tactical specialization','data-id="'+unit.id+'"'+(!mastered||E.expeditionAway(profile,unit.id)?' disabled':'')) + '</label>' +
+    (mastered ? '<small class="muted">Free swaps · applies on next deployment.</small>' :
+      '<small class="muted">Unlock at level 5 and 4 total weapon branch clears.</small>') +
+    Object.values(E.specializations).map(role=>'<div class="specialization-option"><strong>'+role.name+'</strong><span>'+gearStatText(role.bonuses)+'</span><small>'+role.detail+'</small></div>').join('') +
+    '</div><div class="bond-summary"><strong>Squad bonds</strong><p class="muted">Survive 3 campaign or Field Operations victories together to bond. Each bonded, deployed partner grants +1 starting HP (max +2). No bond progression in practice or challenges.</p>' +
+    (loadout.deployed && E.bondBonus(profile,unit.id,deployed) ? '<span class="gain">Next deployment · +'+E.bondBonus(profile,unit.id,deployed)+' bond HP</span>' : '') +
+    (partners.length ? '<ul class="bond-list">'+partners.map(other=>{
+      const clears=E.bondCount(profile,unit.id,other.id);
+      return '<li><span>'+other.name+'</span><progress value="'+clears+'" max="'+E.bondClearTarget+'" aria-label="'+unit.name+' and '+other.name+' shared victories"></progress><span class="'+(clears===E.bondClearTarget?'gain':'muted')+'">'+(clears===E.bondClearTarget?'Bonded':clears+'/'+E.bondClearTarget)+'</span></li>';
+    }).join('')+'</ul>' : '<small class="muted">No shared victories recorded yet.</small>')+'</div></details>';
+}
+
 function equipmentPanel(unit, loadout) {
   const away = E.expeditionAway(profile, unit.id);
   const current = E.gearSlots.map(slot => E.gearCatalog[loadout.gear?.[slot]]?.name ?? 'Empty').join(' / ');
@@ -5728,11 +6055,16 @@ function equipmentPanel(unit, loadout) {
       const locked = loadout.level < gear.level;
       const label = equipped ? 'Equipped' : owned ? 'Equip' : locked ? 'Locked · Level ' + gear.level : 'Buy &amp; equip · ' + gear.price + ' Credits';
       const disabled = away || equipped || locked || (!owned && profile.credits < gear.price);
+      const refined = loadout.gearRefined?.includes(id);
+      const refinement = owned ? '<small class="' + (refined?'gain':'muted') + '">' +
+        (refined ? 'Refined · '+gearStatText(E.refinementBonus(gear)) : 'Refinement · '+gearStatText(E.refinementBonus(gear))) + '</small>' +
+        (!refined ? button('gear-refine','Refine · '+E.refinementCost.alloy+' Alloy / '+E.refinementCost.credits+' Credits',unit.id+'|'+id,
+          (!E.canRefineGear(profile,unit.id,id)?'disabled':'')+' aria-label="Refine '+gear.name+' for '+unit.name+'"') : '') : '';
       return '<div class="gear-option' + (equipped ? ' gear-equipped' : '') + '"><strong>' + gear.name + '</strong>' +
         '<small>' + gearStatText(gear.bonuses) + '</small><small class="muted">' +
         (owned ? 'Owned' : 'Level ' + gear.level + (profile.credits < gear.price ? ' · Not enough Credits' : '')) + '</small>' +
         button(owned ? 'gear-equip' : 'gear-buy', label, unit.id + '|' + id,
-          'aria-label="' + gear.name + ' for ' + unit.name + ': ' + label.replace('&amp;', '&') + '"' + (disabled ? ' disabled' : '')) + '</div>';
+          'aria-label="' + gear.name + ' for ' + unit.name + ': ' + label.replace('&amp;', '&') + '"' + (disabled ? ' disabled' : '')) + refinement + '</div>';
     }).join('');
     return '<div class="gear-group"><div class="row spread"><strong>' + (slot === 'armor' ? 'Armor' : 'Module') + '</strong>' +
       button('gear-remove', 'Unequip', unit.id + '|' + slot,
@@ -5741,7 +6073,7 @@ function equipmentPanel(unit, loadout) {
   }).join('');
   return '<details class="gear-loadout" data-key="' + unit.id + '-gear"><summary>Equipment · ' + current + '</summary>' +
     '<p class="muted">Credits: ' + profile.credits + ' · Gear belongs to this recruit. Swap owned pieces free; DEF cannot drop below zero.' +
-    (away ? ' Equipment unavailable during expedition.' : '') + '</p>' + groups + '</details>';
+    (away ? ' Equipment unavailable during expedition.' : '') + '</p><p class="muted">Field Alloy: ' + profile.alloy + ' · Refine owned gear once at recruit level 5 and Workshop level 2. Alloy is earned through Deepworks Trials.</p>' + groups + '</details>';
 }
 
 function missionMetricRows(summary, mission) {
@@ -5781,6 +6113,7 @@ function runRewards(run) {
   if (run.levels) rewards.push('+' + run.levels + (run.levels === 1 ? ' level' : ' levels') + ' per recruit');
   if (run.supplies?.length) rewards.push(run.supplies.join(', '));
   if (run.styleTokens) rewards.push(run.styleTokens + ' Style Tokens');
+  if (run.alloy) rewards.push(run.alloy+' Field Alloy');
   for (const id of run.contracts) rewards.push(E.contracts.find(contract => contract.id === id).title);
   return rewards.length ? rewards.join(' · ') : 'No rewards';
 }
@@ -5879,7 +6212,8 @@ function audioControls() {
 function backupPreview(candidate) {
   const clears = campaignEpisodes.filter(([id]) => E.episodeClears(candidate, id) > 0).length;
   return clears + '/' + campaignEpisodes.length + ' episodes cleared · ' +
-    E.roster(candidate).length + ' recruits · ' + candidate.credits + ' Credits · ' + candidate.styleTokens + ' Style Tokens';
+    E.roster(candidate).length + ' recruits · ' + candidate.credits + ' Credits · ' + candidate.styleTokens + ' Style Tokens · ' +
+    (candidate.alloy??0)+' Field Alloy · '+E.deepworksEpisodes.filter(id=>E.episodeClears(candidate,id)>0).length+'/3 Deepworks';
 }
 
 function saveMenu() {
@@ -5927,9 +6261,9 @@ function tacticalRecon(mission, source) {
     '#': ['■', 'Wall'], C: ['▧', 'Cover'], '~': ['▲', 'Fire hazard'],
     V: ['◇', 'Vault relay'], P: ['ϟ', 'Power junction'], L: ['⇧', 'Freight lift'],
     R: ['◈', 'Evacuation relay'], S: ['?', 'Search site'], X: ['↥', 'Extraction'],
-    Q: ['?', mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
+    Q: ['?', mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
     D: ['◆', mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? mission.cargoName + ' terminal' : 'Record terminal'], O: ['▫', 'Dispatch office'], U: ['≋', 'Service stairs'],
-    N: ['Ⅰ', 'North access panel'], T: ['Ⅱ', 'South access panel'],
+    N: ['Ⅰ', mission.tracePanels?.N ?? 'North access panel'], T: ['Ⅱ', mission.tracePanels?.T ?? 'South access panel'], W:['≈','Deep water · Impassable'],
     a: ['Ⅰ', 'North breaker'], b: ['Ⅱ', 'South breaker'],
     A: ['▥', 'North gate (offline)'], B: ['▥', 'South gate (offline)'],
     J: ['◆', 'Control station'], F: ['◆', 'Departure console']
@@ -6142,7 +6476,7 @@ function hub() {
   const top = '<div class="hub-bar"><nav class="row" aria-label="Main menu">' + navigation + '</nav>' +
     '<div class="command-wallet row" aria-label="Currency balances"><span class="credit-balance"><strong>' +
     profile.credits + '</strong> Credits</span><span class="style-balance"><strong>' +
-    profile.styleTokens + '</strong> Style Tokens</span></div></div>' +
+    profile.styleTokens + '</strong> Style Tokens</span>' + ((profile.alloy || E.deepworksUnlocked(profile)) ? '<span class="alloy-balance"><strong>'+profile.alloy+'</strong> Field Alloy</span>' : '') + '</div></div>' +
     audioControls() + (hubNotice ? '<p class="notice hub-notice" role="status">' + hubNotice + '</p>' : '');
   if (menu === 'camp') return top + baseCamp();
   if (menu === 'rooms') return top + decorateRooms();
@@ -6204,7 +6538,9 @@ function baseCamp() {
   return '<section class="panel camp-plan"><h2>Base Camp</h2><p>' + (selected ?
     'Choose an open plot for the ' + selected.label + '.' : 'Choose a facility to build, or select a building to move it.') +
     '</p><canvas class="estate-preview" aria-hidden="true"></canvas><div class="camp-plots" aria-label="Camp layout">' + plots + '</div><small>Facility benefits apply to campaign missions and Field Operations.</small></section>' +
-    '<div class="hub-grid">' + facilities + '</div>' + work;
+    '<div class="hub-grid">' + facilities + '</div>' + work +
+    '<section class="panel"><h3>Equipment refinement</h3><p>Field Alloy '+profile.alloy+' · '+profile.credits+' Credits · Workshop level '+E.campLevel(profile,'workshop')+'</p><p class="muted">Upgrade the Workshop to level 2, reach recruit level 5 and refine each owned item once for 2 Alloy and 40 Credits. Earn Alloy in Deepworks Trials.</p>'+
+    button('menu','Manage equipment','squad')+'</section>';
 }
 
 function decorateRooms() {
@@ -6344,6 +6680,24 @@ function recoveryPanel(inCampaign = false) {
       }).join('') + '</nav>' : '') + '</section>';
 }
 
+function deepworksPanel(inCampaign = false) {
+  const unlocked=E.deepworksUnlocked(profile);
+  const cleared=E.deepworksEpisodes.filter(id=>E.episodeClears(profile,id)>0).length;
+  const next=E.deepworksEpisodes.find(id=>E.episodeUnlocked(profile,id)&&!E.episodeClears(profile,id));
+  return '<section class="panel deepworks-panel"><div class="row spread"><h3>Deepworks Trials</h3><span class="tag">Optional campaign</span></div>' +
+    '<p>'+(unlocked ? cleared===E.deepworksEpisodes.length ? 'Trials complete. Replay higher difficulties to recover additional Field Alloy.' :
+      'Survey three bays, restore the transfer circuit from both panels, and face the Iron Sentinel.' :
+      'Complete all three Recovery Circuit missions to unlock the Deepworks Trials.')+'</p>' +
+    '<div class="operation-progress"><progress value="'+cleared+'" max="'+E.deepworksEpisodes.length+'" aria-label="Deepworks Trials progress"></progress><span>'+cleared+' / '+E.deepworksEpisodes.length+' missions cleared</span></div>' +
+    '<p class="muted">Field Alloy '+profile.alloy+' · First clears grant 3; repeats grant 1. Veteran/Commander grants +1. Refine owned equipment at the Workshop.</p>' +
+    (!inCampaign&&unlocked?button('deepworks-open',next?'Continue Deepworks Trials':'Replay Deepworks Trials',next??E.deepworksEpisodes[0],'class="primary"'):'') +
+    (inCampaign?'<nav class="recovery-nav" aria-label="Deepworks Trials missions">'+E.deepworksEpisodes.map(id=>{
+      const available=E.episodeUnlocked(profile,id),entry=E.episodes[id];
+      const detail=E.episodeClears(profile,id)?'Cleared · Replay available':available?'Ready to deploy':!unlocked?'Finish Recovery Circuit':'Clear '+E.episodes[entry.requires].title;
+      return button('episode','<strong>'+entry.title+'</strong><span>'+detail+'</span>',id,'aria-pressed="'+(episode===id)+'"'+(episode===id?' class="chosen"':'')+(!available?' disabled':''));
+    }).join('')+'</nav>':'')+'</section>';
+}
+
 function commandRoom() {
   const episodes = campaignEpisodes.map(([id]) => id);
   const next = briefing?.episode ?? nextCampaignOperation();
@@ -6384,7 +6738,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + (arcComplete ? recoveryPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -6678,15 +7032,18 @@ function squadPresets() {
   let preview = '';
   if (candidate) {
     const roster = E.roster(profile);
+    const effective = E.captureSquad(candidate);
+    const describe = entry => entry.branch+' Tier '+entry.tier+' · '+(entry.skills.join(', ')||'No skills equipped')+' · '+
+      (E.specializations[entry.specialization]?.name??'Generalist')+' · '+E.gearSlots.map(slot=>E.gearCatalog[entry.gear?.[slot]]?.name??'Empty').join(' / ');
     const changes = roster.flatMap(({ id, name }) => {
       const before = current.units[id];
-      const after = preset.units[id];
+      const after = effective.units[id];
       if (!before && !after) return [];
       if (!after) return [name + ' moves to reserve'];
-      const detail = after.branch + ' Tier ' + after.tier + ' · ' + (after.skills.join(', ') || 'No skills equipped');
+      const detail = describe(after);
       if (!before) return [name + ' deploys · ' + detail];
       if (JSON.stringify(before) === JSON.stringify(after)) return [];
-      return [name + ' · ' + before.branch + ' Tier ' + before.tier + ' · ' + (before.skills.join(', ') || 'No skills equipped') + ' → ' + detail];
+      return [name + ' · ' + describe(before) + ' → ' + detail];
     });
     const over = roster.filter(({ id }) => candidate.units[id].items.length > E.capacity(candidate, id));
     const describeSupport = ({ support, extra }) => E.supports[support].name + (support === 'vale' ?
@@ -6706,7 +7063,7 @@ function squadPresets() {
   } else if (preset) {
     preview = '<p class="notice">This preset no longer matches your available squad.</p>';
   }
-  return '<section class="panel"><h3>Squad loadout presets</h3><p>Save your deployed squad and support. Supplies stay with their current holders.</p>' +
+  return '<section class="panel"><h3>Squad loadout presets</h3><p>Save your deployed squad, specializations, gear and support. Supplies and equipment refinements stay with their current holders.</p>' +
     slots + preview + '</section>';
 }
 
@@ -6724,7 +7081,7 @@ function objectivePrep(mission) {
   if (mission.departure) return 'Open the boarding lane and hold the signal for ' + mission.departure.rounds +
     ' full ' + (mission.departure.rounds === 1 ? 'round' : 'rounds') +
     '. End crew activations on the transport' + exit + ', then board the surviving squad.';
-  if (mission.tracePanels) return 'Use Interact at either access panel to start the trace. Keep the relay intact for ' +
+  if (mission.tracePanels) return (mission.traceRequired === 2 ? 'Use Interact at both access panels, in either order. The relay activates only after the second panel. Keep the relay intact for ' : 'Use Interact at either access panel to start the trace. Keep the relay intact for ') +
     mission.defense.rounds + ' full rounds after the activation round. A Relay Patch is on the south route.';
   if (mission.defense) return 'Protect the relay for ' + mission.defense.rounds + ' full rounds. ' +
     'Pack a Relay Patch to restore integrity during the defense.';
@@ -6739,8 +7096,8 @@ function objectivePrep(mission) {
     'Restore the service exit to release Len. Len joins the turn order next round.' :
     'Use Interact at the search sites to locate the missing crew.') +
     ' End each rescued civilian’s activation on extraction' + exit + '.';
-  if (mission.aftermath === 'command') return 'Use Interact at each of the two dispatch bays. Clear all enemies to finish.';
-  if (mission.commander) return 'Use Interact beside both shield relays. After the shield drops, clear marked tiles before the commander next acts, then attack during recovery.';
+  if (mission.sweep) return 'Use Interact at each of the '+(mission.sweepCount??2)+' '+(mission.deepworks?'survey bays':mission.aftermath==='command'?'dispatch bays':'maintenance bays')+'. Clear the patrol to finish.';
+  if (mission.commander) return 'Use Interact beside both shield relays. After the shield drops, clear marked tiles before the commander next acts, then attack during recovery.' + (mission.commander.surge ? ' Below half health, the Sentinel telegraphs a wider pulse with +2 damage.' : '');
   if (mission.logLockdown) return 'Taking the authorization log starts the timer. End the carrier’s activation on the west exit or unlock the southeast exit at its marked console. ' +
     'You have ' + mission.logLockdown[missionDifficulty] + ' additional rounds after pickup. Shutters close with two rounds and one round left.';
   if (mission.lockdown) return 'The countdown starts when a recruit first enters dispatch. After that round, you have ' +
@@ -6791,6 +7148,8 @@ function campaignReadiness(mission, assigned, ready) {
     clearCredits ? '+' + clearCredits + ' Credits on clear' : ''].filter(Boolean);
   return '<section class="panel readiness"><h3>Campaign readiness</h3><p>' + objectivePrep(mission) + '</p>' +
     (campBenefits.length ? '<p>Base Camp · ' + campBenefits.join(' · ') + '</p>' : '') +
+    (assigned.some(unit=>E.bondBonus(profile,unit.id,assigned.map(u=>u.id))) ?
+      '<p class="gain">Bond HP at deployment · '+assigned.map(unit=>unit.name+' +'+E.bondBonus(profile,unit.id,assigned.map(u=>u.id))).join(' · ')+'</p>' : '') +
     (E.operationsUnlocked(profile) ? button('readiness-operations', 'Train in Field Operations') :
       '<p class="muted">Field Operations unlocks after Episode 1.</p>') + '</section>' +
     squadSupplyOverview(assigned, mission.title + ' · ' + E.difficulties[missionDifficulty].label) +
@@ -6822,9 +7181,9 @@ function prepare(squadOnly = false) {
     '<li>On your turn, choose a highlighted tile to move. Then choose an action and a target.</li>' +
     '<li>Review the forecast before confirming. Choose End activation when finished.</li></ol>' +
     '<p>Grid view gives you a flat map. Select an enemy in the timeline to inspect its attack range.</p></details>';
-  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
+  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
     '<summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + help +
-    '<section class="panel briefing"><div class="tag">' + (mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
+    '<section class="panel briefing"><div class="tag">' + (mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
     '<h2>' + mission.title + '</h2><div class="radio"><strong>' +
     (mission.recovery ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
     '<p>' + mission.briefing + '</p>' + (mission.escort?.caller ? secondSignalBriefing() : '') + '</div>' +
@@ -6880,7 +7239,7 @@ function prepare(squadOnly = false) {
         (E.tierUnlocked(loadout, loadout.branch) ? option('2', 'Tier 2 · +1 Attack', String(loadout.tier)) : '') +
         (E.tierUnlocked(loadout, loadout.branch, 3) ? option('3', 'Tier 3 · +2 Attack', String(loadout.tier)) : ''),
       unit.name + ' weapon tier', 'data-id="' + unit.id + '"') + '</label>' +
-      weaponMastery(unit, loadout) +
+      weaponMastery(unit, loadout) + specializationPanel(unit,loadout) +
       '<p class="stats">HP ' + E.maxRecruitHP(unit, loadout) + ' · ATK ' + stats.attack + ' · DEF ' + stats.defense +
       ' · SPD ' + stats.speed + ' · DEX ' + stats.dex + ' · MOV ' + stats.move + '<br>HIT ' +
       stats.hit + ' · AVO ' + stats.avo + ' · CRIT ' + stats.crit + '% · RNG ' + stats.range.join('–') + '</p>' +
@@ -7014,9 +7373,9 @@ function board(unit) {
     const shieldRelay = mission.commander?.relays[symbol];
     const relayPowered = shieldRelay && state.commander.relays.includes(symbol);
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
-    const terrain = (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + (state.tracePanel === symbol ? ' · Active' : '') :
+    const terrain = (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
-      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
+      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
     const key = coordinate(x, y);
     const danger = threats?.get(key);
     const threat = danger?.length || (!threatOverlay && watched?.side === 'enemy' && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
@@ -7027,7 +7386,7 @@ function board(unit) {
     const coverage = (mode === 'overwatch' && unit.branch === 'Gun' && !state.turn.acted) || unit.overwatch;
     const watchedTile = coverage && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
       E.inRange(unit, { x, y }, E.stats(unit).range, state);
-    const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
+    const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
       highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked,
       elevation: yard ? yard.high ? 0.25 : 0 : symbol === 'W' ? -0.28 : symbol === 'K' || (mission.rescueWindow && symbol === 'P') ? 0.16 : 0, wall: symbol === '#', fire: symbol === '~',
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
@@ -7041,7 +7400,7 @@ function board(unit) {
       .filter(Boolean).join(' · ');
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
-      : pulseMarked ? '!' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
+      : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
       'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
@@ -7251,10 +7610,10 @@ function battle() {
     'Use Interact to ' + (log.dropped ? 'recover the dropped ' + cargo + ' at tile ' + coordinate(log.x, log.y) :
       'collect the ' + cargo + (mission.lockdown ? ' at the dispatch terminal' : mission.cargoName ? ' at the loading station' : ' at the control booth')));
   const civicObjective = mission.aftermath === 'broadcast' && (state.searched.length ? 'Evacuees at west dispatch · ' + E.missionSummary(state).crewExtracted + '/2' : 'Search the east shelter');
-  const sweepObjective = mission.sweep && 'Bays searched ' + state.searched.length + '/2 · Patrol remaining ' +
+  const sweepObjective = mission.sweep && 'Bays searched ' + state.searched.length + '/' + (mission.sweepCount??2) + ' · Patrol remaining ' +
     E.live(state).filter(actor => actor.side === 'enemy').length;
   const traceObjective = mission.tracePanels && (state.traceStart === undefined ?
-    'Start the trace at either access panel using Interact' :
+    (mission.traceRequired===2 ? 'Activate both panels · '+(state.traceActivated?.length??0)+'/2 online' : 'Start the trace at either access panel using Interact') :
     'Trace active · Relay ' + state.relayIntegrity + '/' + defense.integrity + ' · Full rounds held ' +
     Math.max(0, state.round - state.traceStart - 1) + '/' + defense.rounds);
   const timedCargoObjective = mission.pickupDeadline && (state.lockdownDeadline === undefined ?
@@ -7282,9 +7641,9 @@ function battle() {
   const command = state.commander;
   const bossObjective = command && (command.relays.length ? 'Phase 1 · Disable the shield relays · ' +
     (2 - command.relays.length) + '/2 offline' : command.marked.length ?
-    'Phase 2 · Command pulse incoming on marked tiles at the commander’s next activation' :
+    (command.surge ? 'Phase 3 · Sentinel surge incoming · wider marked area and +2 damage' : 'Phase 2 · Command pulse incoming on marked tiles at the commander’s next activation') :
     command.recovering ? 'Phase 2 · Commander recovering · +4 base damage and no counters' :
-    'Phase 2 · Shield down · Defeat the commander');
+    'Phase 2 · Shield down · Defeat the '+(mission.deepworks?'Iron Sentinel':'commander'));
   const objective = civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
     'Activate both breakers' : 'Both breakers online · Reach the control station') +
     ' · ' + Object.entries(junction).map(([id, gate]) => (id === 'A' ? 'Ⅰ ' : 'Ⅱ ') + gate.name + ' gate ' + state.gates[id]).join(' · ') :
@@ -7515,6 +7874,11 @@ const fieldRecaps = {
 };
 
 function fieldEnvironment() {
+  if (state?.episode === 'deepworkssurvey') return {site:'deepworks-switchyard'};
+  if (state?.episode === 'deepworksfoundry') return {site:'deepworks-foundry',panel:state.tracePanel,panels:state.traceActivated,
+    integrity:state.relayIntegrity,capacity:E.episodes.deepworksfoundry.defense.integrity};
+  if (state?.episode === 'deepworkssentinel') return {site:'deepworks-sentinel',changed:[],alarm:!state.commander.relays.length,
+    surge:state.commander.surge,boss:E.live(state).find(unit=>unit.id==='iron-sentinel')};
   if (state?.episode === 'recoveryroute') return { site: 'recovery-spire', alarm: state.lockdownDeadline !== undefined };
   if (state?.episode === 'recoveryflood') return { site: 'recovery-flood', powered: state.powered };
   if (state?.episode === 'recoverybastion') return { site: 'recovery-bastion', panel: state.tracePanel,
@@ -7578,6 +7942,8 @@ function results() {
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
     (won && state.newRecord ? '<p class="gain">New ' + (operation ? 'operation' : challenge ? 'challenge' : 'campaign') + ' record</p>' : '') +
     (won && !challenge ? recruitProgression() : '') +
+    (won && state.alloyReward !== undefined ? '<p class="gain">Field Alloy recovered · +'+state.alloyReward+' · Reserve '+profile.alloy+'</p>' : '') +
+    (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
     '<p>' + (won ? resultNote : 'Retry with your original squad, branches, loadouts, and supplies.') + '</p>' +
@@ -7905,6 +8271,16 @@ game.addEventListener('change', event => {
     hubNotice = '';
   } else if (operation === 'armory-branch') {
     if (E.roster(profile).find(unit => unit.id === styleRecruit)?.branches.includes(value)) armoryBranch = value;
+  } else if (operation === 'specialization') {
+    if (!state && ['squad','campaign'].includes(menu) && Object.hasOwn(profile.units,dataset.id)) {
+      const previous=E.copy(profile);
+      if (E.setSpecialization(profile,dataset.id,value)) {
+        hubNotice='Tactical specialization updated.';
+        if (!save()) {profile=previous;hubNotice='Browser storage unavailable. Specialization change cancelled.';}
+      } else hubNotice='Specialization unavailable.';
+    }
+    render();
+    return;
   } else if (operation === 'battle-item') itemIndex = Number(value);
   else {
     const loadout = profile.units[dataset.id];
@@ -8045,16 +8421,16 @@ game.addEventListener('click', event => {
         }
       }
     }
-    if (['campaign', 'squad'].includes(menu) && ['gear-buy', 'gear-equip', 'gear-remove'].includes(action)) {
+    if (['campaign', 'squad'].includes(menu) && ['gear-buy', 'gear-equip', 'gear-remove', 'gear-refine'].includes(action)) {
       const [id, selection] = value.split('|');
       const recruit = E.roster(profile).find(unit => unit.id === id);
       const gear = Object.hasOwn(E.gearCatalog, selection) && E.gearCatalog[selection];
       const previous = E.copy(profile);
-      const changed = action === 'gear-buy' ? E.purchaseGear(profile, id, selection) :
+      const changed = action === 'gear-refine' ? E.refineGear(profile,id,selection) : action === 'gear-buy' ? E.purchaseGear(profile, id, selection) :
         action === 'gear-equip' ? gear && E.equipGear(profile, id, gear.slot, selection) :
         E.equipGear(profile, id, selection);
       if (changed) {
-        hubNotice = recruit.name + ' · ' + (action === 'gear-remove' ? 'Equipment removed.' : gear.name + ' equipped.');
+        hubNotice = recruit.name + ' · ' + (action === 'gear-remove' ? 'Equipment removed.' : action==='gear-refine'?gear.name+' refined.':gear.name + ' equipped.');
         if (!save()) {
           profile = previous;
           hubNotice = 'Browser storage is unavailable. Equipment change cancelled.';
@@ -8143,7 +8519,8 @@ game.addEventListener('click', event => {
         hubNotice = '';
       }
     }
-    if (action === 'recovery-open' && menu === 'home' && E.recoveryEpisodes.includes(value) && E.episodeUnlocked(profile, value)) {
+    if (menu==='home' && ((action==='recovery-open'&&E.recoveryEpisodes.includes(value))||
+      (action==='deepworks-open'&&E.deepworksEpisodes.includes(value))) && E.episodeUnlocked(profile,value)) {
       episode = value;
       menu = 'campaign';
       hubNotice = '';
@@ -8537,6 +8914,9 @@ function settleVictory() {
   if (unlockedOperations.length) resultNote += 'Field Operation unlocked: ' + unlockedOperations.map(operation => operation.name).join(', ') + '. ';
   const earned = E.roster(profile).filter(unit => !state.snapshot.units[unit.id]);
   if (earned.length) resultNote += earned.map(unit => unit.name).join(', ') + ' joined the reserve roster. ';
+  if (state.episode==='recoverybastion' && E.deepworksUnlocked(profile) && !E.deepworksUnlocked(state.snapshot)) {
+    resultNote += 'Deepworks Trials unlocked at Field Command. ';
+  }
   if (E.episodes[state.episode]?.aftermath) {
     resultNote += 'Lower Section arc complete. Recovery Circuit unlocked at Field Command. ';
   }

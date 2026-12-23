@@ -1,0 +1,315 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const E=require('./engine');
+function profileFor(route='broadcast',through=0){
+  const p=E.newProfile();
+  p.annexAftermath=route;
+  p.clears={rescue:1,annexcommander:1,[E.aftermathRoutes[route].episode]:1,...Object.fromEntries(E.recoveryEpisodes.map(id=>[id,1])),
+    ...Object.fromEntries(E.deepworksEpisodes.slice(0,through).map(id=>[id,1]))};
+  return E.updateRoster(p);
+}
+function activate(state,id,x,y){
+  const unit=state.units.find(u=>u.id===id);
+  if(x!==undefined)Object.assign(unit,{x,y});
+  state.index=state.order.indexOf(id);state.turn={moved:false,acted:false,reposition:false};
+  return unit;
+}
+function killPatrol(state){for(const unit of state.units.filter(u=>u.side==='enemy'))unit.hp=0;}
+test('Deepworks is gated by both aftermath eligibility and all Recovery clears; each map supports four difficulties',()=>{
+  for(const route of Object.keys(E.aftermathRoutes)){
+    const p=profileFor(route);
+    delete p.clears.recoveryflood;
+    assert.equal(E.deepworksUnlocked(p),false);
+    assert.equal(E.start(p,'deepworkssurvey'),null);
+    p.clears.recoveryflood=1;
+    assert.equal(E.deepworksUnlocked(p),true);
+    for(let n=0;n<E.deepworksEpisodes.length;n++){
+      const id=E.deepworksEpisodes[n];
+      assert.equal(E.episodeUnlocked(p,id),true);
+      if(n<2)assert.equal(E.episodeUnlocked(p,E.deepworksEpisodes[n+1]),false);
+      for(const difficulty of Object.keys(E.difficulties)){
+        const state=E.start(p,id,undefined,difficulty);
+        const mission=E.battleMission(state);
+        assert.equal(mission.map.length,8);assert.ok(mission.map.every(row=>row.length===11));
+        assert.equal(new Set(state.units.map(u=>u.x+','+u.y)).size,state.units.length);
+        for(const u of state.units)assert.ok(!['#','W'].includes(E.tile(u.x,u.y,id)));
+        assert.equal(state.difficulty,difficulty);
+      }
+      p.clears[id]=1;
+    }
+  }
+});
+test('Survey requires three distinct searched bays plus removal of all patrol enemies',()=>{
+  const state=E.start(profileFor(),'deepworkssurvey');
+  const rook=activate(state,'rook',3,1);assert.equal(E.interact(state,4,1),true);
+  assert.equal(E.interact(state,4,1),false);
+  activate(state,'rook',3,1);
+  assert.match(E.interaction(state,4,1).message,/already|searched/);
+  activate(state,'rook',7,3);assert.equal(E.interact(state,7,4),true);
+  assert.equal(state.searched.length,2);
+  killPatrol(state);
+  E.finishTurn(state);assert.equal(state.phase,'battle');
+  activate(state,'rook',6,5);assert.equal(E.interact(state,6,6),true);
+  assert.equal(state.phase,'victory');
+  const saved=E.settle(state);assert.equal(saved.alloy,3);assert.equal(saved.clears.deepworkssurvey,1);
+  assert.equal(saved.runHistory.deepworkssurvey[0].alloy,3);
+  assert.equal(E.settle(state),null);
+  const replay=E.start(saved,'deepworkssurvey',undefined,'veteran');
+  replay.phase='victory';const next=E.settle(replay);assert.equal(next.alloy,5);
+});
+test('Survey does not grant rewards if a patrol member remains or the squad loses',()=>{
+  const state=E.start(profileFor(),'deepworkssurvey');
+  for(const [x,y,ax,ay] of [[4,1,3,1],[7,4,7,3],[6,6,6,5]]){
+    // Clear occupied objective approach, but keep at least one enemy.
+    const occupying=E.unitAt(state,ax,ay);if(occupying?.side==='enemy')occupying.hp=0;
+    const onBay=E.unitAt(state,x,y);if(onBay?.side==='enemy')onBay.hp=0;
+    activate(state,'rook',ax,ay);assert.ok(E.interact(state,x,y));
+  }
+  assert.equal(state.phase,'battle');assert.equal(E.settle(state),null);
+  for(const unit of state.units.filter(u=>u.side==='ally'))unit.hp=0;
+  E.finishTurn(state);assert.equal(state.phase,'failure');
+  assert.equal(E.archiveFailure(state).alloy,0);
+});
+test('Foundry requires both distinct panels in either order; holds full rounds at all difficulties',()=>{
+  for(const difficulty of Object.keys(E.difficulties))for(const order of ['NT','TN']){
+    const state=E.start(profileFor('broadcast',1),'deepworksfoundry',undefined,difficulty);
+    const pos={N:[3,1,2,1],T:[3,6,2,6]};
+    killPatrol(state);
+    let [x,y,ax,ay]=pos[order[0]];
+    activate(state,'rook',ax,ay);assert.ok(E.interact(state,x,y));
+    assert.deepEqual(state.traceActivated,[order[0]]);
+    assert.equal(state.traceStart,undefined);assert.equal(state.relayIntegrity,10);
+    activate(state,'rook',ax,ay);assert.equal(E.interact(state,x,y),false);
+    for(let n=0;n<30;n++)E.finishTurn(state);
+    assert.equal(state.phase,'battle');assert.equal(state.traceStart,undefined);
+    [x,y,ax,ay]=pos[order[1]];activate(state,'rook',ax,ay);assert.ok(E.interact(state,x,y));
+    assert.deepEqual(state.traceActivated,[...order]);const first=state.traceStart;
+    while(state.phase==='battle'&&state.round<first+12)E.finishTurn(state);
+    assert.equal(state.phase,'victory');assert.equal(state.round,first+E.battleMission(state).defense.rounds);
+    assert.equal(E.settle(state).clears.deepworksfoundry,1);
+  }
+});
+test('Foundry enemies ignore an inactive relay but destroy an active relay normally',()=>{
+  const state=E.start(profileFor('broadcast',1),'deepworksfoundry');
+  const anchor=activate(state,'foundry-anchor',7,3);
+  E.enemyTurn(state,()=>.95);assert.equal(state.relayIntegrity,10);
+  // Force panel setup while preserving enemy attack/relay mechanics.
+  activate(state,'rook',2,1);assert.ok(E.interact(state,3,1));
+  activate(state,'rook',2,6);assert.ok(E.interact(state,3,6));
+  state.relayIntegrity=1;activate(state,anchor.id,7,3);E.enemyTurn(state,()=>.95);
+  assert.equal(state.phase,'failure');assert.equal(state.failureReason,'Relay destroyed');
+  assert.equal(E.settle(state),null);
+});
+test('Sentinel shield blocks attacks; surge only changes the next announced pulse, guard halves damage',()=>{
+  const state=E.start(profileFor('broadcast',2),'deepworkssentinel');
+  const boss=state.units.find(u=>u.id==='iron-sentinel');
+  // Position the squad and isolate boss mechanics from patrol.
+  for(const u of state.units.filter(u=>u.side==='enemy'&&u!==boss))u.hp=0;
+  let rook=activate(state,'rook',7,3);
+  assert.equal(E.forecast(rook,boss,null,state).shielded,true);
+  assert.equal(E.attack(state,boss,'',()=>0),false);
+  activate(state,'rook',4,1);assert.ok(E.interact(state,5,1));
+  assert.equal(E.forecast(rook,boss,null,state).shielded,true);
+  activate(state,'iven',3,6);assert.ok(E.interact(state,4,6));
+  activate(state,'rook',7,3);activate(state,boss.id);E.enemyTurn(state);
+  assert.equal(state.commander.surge,false);
+  assert.ok(state.commander.marked.length<=5);
+  const ordinary=rook.hp;
+  boss.hp=Math.floor(boss.maxHP/2);
+  activate(state,boss.id);E.enemyTurn(state);
+  assert.equal(rook.hp,ordinary-7); // already announced ordinary pulse stays ordinary.
+  activate(state,'rook',7,3);activate(state,boss.id);E.enemyTurn(state);
+  assert.equal(state.commander.surge,true);assert.ok(state.commander.marked.includes('7,5'));
+  rook.guard=true;const prior=rook.hp;
+  activate(state,boss.id);E.enemyTurn(state);
+  assert.equal(rook.hp,prior-Math.ceil((7+2)/2));
+  assert.equal(state.commander.recovering,true);
+  activate(state,'rook',7,3);
+  assert.equal(E.forecast(rook,boss,null,state).counter,false);
+  boss.hp=1;assert.ok(E.attack(state,boss,'',()=>0));
+  assert.equal(state.phase,'victory');assert.equal(E.settle(state).clears.deepworkssentinel,1);
+});
+test('Refinement requires owned gear, level 5, Workshop 2 and sufficient resources; changes the actual deployed stats once',()=>{
+  const p=profileFor();p.credits=500;p.alloy=4;
+  const rook=p.units.rook;rook.level=5;rook.progress.Sword=4;
+  assert.ok(E.purchaseGear(p,'rook','reinforced-vest'));
+  assert.ok(E.purchaseGear(p,'rook','targeting-lens'));
+  assert.equal(E.refineGear(p,'rook','reinforced-vest'),false);
+  assert.ok(E.placeFacility(p,'workshop',0));assert.ok(E.upgradeFacility(p,'workshop'));
+  const before=E.start(p).units.find(u=>u.id==='rook');
+  const initial=E.copy(p);
+  assert.equal(E.refineGear(p,'iven','reinforced-vest'),false);assert.deepEqual(p,initial);
+  assert.ok(E.refineGear(p,'rook','reinforced-vest'));
+  assert.ok(E.refineGear(p,'rook','targeting-lens'));
+  assert.equal(p.alloy,0);assert.equal(p.credits,initial.credits-80);
+  const after=E.start(p).units.find(u=>u.id==='rook');
+  assert.equal(E.stats(after).defense,E.stats(before).defense+1);
+  assert.equal(E.stats(after).hit,E.stats(before).hit+4);
+  assert.equal(E.refineGear(p,'rook','targeting-lens'),false);
+  assert.ok(E.equipGear(p,'rook','armor'));assert.ok(E.equipGear(p,'rook','armor','reinforced-vest'));
+  assert.equal(E.gearBonuses(rook).defense,1); // vest +2, lens -1
+  for(const refinement of [null,['unknown'],['targeting-lens','targeting-lens'],['fieldweave']])assert.equal(E.validGear({...rook,gearRefined:refinement}),false);
+});
+test('Specializations unlock only after level and clear milestones; presets respect eligibility and legacy omission',()=>{
+  const p=profileFor();const rook=p.units.rook;
+  assert.equal(E.setSpecialization(p,'rook','vanguard'),false);
+  rook.level=5;rook.progress.Sword=2;rook.progress.Gun=2;
+  const before=E.start(p).units.find(u=>u.id==='rook');
+  assert.ok(E.setSpecialization(p,'rook','vanguard'));
+  let field=E.start(p).units.find(u=>u.id==='rook');
+  assert.equal(field.maxHP,before.maxHP+3);assert.equal(E.stats(field).defense,E.stats(before).defense+1);assert.equal(E.stats(field).speed,E.stats(before).speed-1);
+  assert.ok(E.setSpecialization(p,'rook','pathfinder'));field=E.start(p).units.find(u=>u.id==='rook');
+  assert.equal(E.stats(field).move,E.stats(before).move+1);
+  const preset=E.captureSquad(p);
+  assert.ok(E.setSpecialization(p,'rook','marksman'));
+  field=E.start(p).units.find(u=>u.id==='rook');assert.equal(field.maxHP,before.maxHP-3);
+  assert.equal(E.stats(field).hit,E.stats(before).hit+6);
+  assert.equal(E.applySquadPreset(p,preset).units.rook.specialization,'pathfinder');
+  delete preset.units.rook.specialization;
+  assert.equal(E.applySquadPreset(p,preset).units.rook.specialization,'marksman');
+  assert.equal(E.setSpecialization(p,'rook','unknown'),false);
+  assert.equal(E.validSpecialization({...rook,level:4}),false);
+  assert.equal(E.validSpecialization({...rook,specialization:'unknown'}),false);
+});
+test('Bonds require surviving shared victories, cap at three, and give at most two starting HP only with deployed partners',()=>{
+  let p=profileFor();
+  const base=E.start(p).units.find(u=>u.id==='rook').maxHP;
+  for(let i=0;i<3;i++){
+    const state=E.start(p);
+    state.units.find(u=>u.id==='tarn').hp=0;
+    state.phase='victory';p=E.settle(state);
+  }
+  assert.equal(E.bondCount(p,'iven','rook'),3);
+  assert.equal(E.bondCount(p,'rook','tarn'),0);
+  assert.equal(E.bondBonus(p,'rook',['rook','iven','nera','tarn']),2);
+  const field=E.start(p).units.find(u=>u.id==='rook');
+  assert.equal(field.maxHP,E.maxRecruitHP(E.recruits[0],p.units.rook)+2);
+  assert.ok(field.maxHP>base);
+  E.setDeployment(p,'iven',false);E.setDeployment(p,'nera',false);
+  assert.equal(E.bondBonus(p,'rook',['rook','tarn']),0);
+  const practice=E.startTraining(p,'counter','rook');practice.phase='victory';assert.equal(E.settle(practice),null);
+  assert.ok(E.validCampaignProgression(p));
+  for(const bonds of [{'rook|iven':1},{'iven|rook':4},{'iven|rook':0},{'rook|rook':2},{'none|rook':2},null]){
+    assert.equal(E.validCampaignProgression({...p,bonds}),false);
+  }
+  for(const alloy of [-1,1000,0.5,null])assert.equal(E.validCampaignProgression({...p,alloy}),false);
+});
+
+// End-to-end seeded playthrough using only legal engine actions after setting up a
+// synthetic late-campaign profile. No teleportation, HP edits, or forced victories.
+function seeded(seed){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+}
+function trialProfile(){
+  const p=profileFor('command');
+  p.credits=1000;p.support='mira';p.supports.mira.level=8;
+  E.placeFacility(p,'clinic',0);E.upgradeFacility(p,'clinic');
+  E.placeFacility(p,'workshop',1);E.upgradeFacility(p,'workshop');
+  for(const [id,unit] of Object.entries(p.units)){
+    if(!unit.deployed)continue;
+    unit.level=12;unit.progress[unit.branch]=8;unit.tier=3;
+    E.setSpecialization(p,id,id==='nera'?'marksman':id==='iven'?'pathfinder':'vanguard');
+    E.purchaseGear(p,id,'reinforced-vest');E.purchaseGear(p,id,'targeting-lens');
+    unit.items=['Medkit','Medkit','Dressing','Antidote'];
+  }
+  return p;
+}
+function goalTiles(state){
+  const mission=E.battleMission(state);
+  const symbols=mission.commander?state.commander.relays:mission.tracePanels?
+    Object.keys(mission.tracePanels).filter(s=>!state.traceActivated.includes(s)):['Q'];
+  const goals=[];
+  for(let y=0;y<mission.map.length;y++)for(let x=0;x<mission.map[y].length;x++){
+    const symbol=mission.map[y][x],key=x+','+y;
+    if(symbols.includes(symbol)&&!state.searched.includes(key)&&E.unitAt(state,x,y)?.side!=='enemy')goals.push({x,y});
+  }
+  return goals;
+}
+function nextPosition(state,actor,positions,goals,range=1){
+  if(!goals.length)return actor;
+  // Breadth-first distance to any in-range goal through actual walkable terrain.
+  const mission=E.battleMission(state),cost=new Map(),queue=[];
+  for(let y=0;y<mission.map.length;y++)for(let x=0;x<mission.map[y].length;x++){
+    if(['#','W'].includes(E.tile(x,y,state.episode)))continue;
+    const here={x,y};
+    if(goals.some(goal=>E.distance(here,goal)<=range)){
+      cost.set(x+','+y,0);queue.push(here);
+    }
+  }
+  for(const node of queue)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const x=node.x+dx,y=node.y+dy,key=x+','+y;
+    if(cost.has(key)||['#','W'].includes(E.tile(x,y,state.episode)))continue;
+    cost.set(key,cost.get(node.x+','+node.y)+1);queue.push({x,y});
+  }
+  return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
+    E.distance(actor,b)-E.distance(actor,a))[0];
+}
+function playTrial(profile,id,difficulty,seed){
+  const rng=seeded(seed),state=E.start(profile,id,undefined,difficulty);
+  assert.ok(state);
+  let moves=0,attacks=0,interactions=0;
+  for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
+    const actor=E.active(state),mission=E.battleMission(state);
+    if(actor.side==='enemy'){E.enemyTurn(state,rng);continue;}
+    let positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
+    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y));
+    if(safe.length)positions=safe;
+    const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    const goals=goalTiles(state),needsObjective=goals.length&&!foes.length;
+    const choices=[];
+    if(!needsObjective){
+      for(const pos of positions)for(const target of foes)for(const name of ['',...actor.skills.filter(n=>!E.isAid(E.skills[n])&&!E.ready(actor,n))]){
+        const source={...actor,...pos},skill=E.skills[name];
+        if(!E.inRange(source,target,skill?.range??E.stats(actor).range,state))continue;
+        const f=E.forecast(source,target,skill,state);
+        const chance=f.hit/100;
+        const score=(f.damage+(skill?.effect?.[0]==='burn'?4:skill?.effect?.[0]==='poison'?3:skill?.effect?.[0]==='stun'?4:0))*chance+
+          (f.damage>=target.hp?12*chance:0)-(f.counter?f.counterDamage*f.counterHit/100*chance:0);
+        choices.push({pos,target,name,score});
+      }
+    }
+    choices.sort((a,b)=>b.score-a.score);
+    let destination=choices[0]?.pos??nextPosition(state,actor,positions,needsObjective?goals:foes,E.stats(actor).range[0]);
+    if(needsObjective)destination=nextPosition(state,actor,positions,goals,1);
+    if(destination&&E.distance(actor,destination)>0){if(E.move(state,destination.x,destination.y,rng))moves++;}
+    if(state.phase!=='battle'||actor.hp<=0){if(state.phase==='battle')E.finishTurn(state);continue;}
+    const kit=actor.items.indexOf('Medkit');
+    if(kit>=0&&actor.hp<actor.maxHP*.48){E.itemAction(state,actor,kit);}
+    if(!state.turn.acted&&needsObjective){
+      const target=goals.find(g=>E.distance(actor,g)<=1&&E.interaction(state,g.x,g.y).kind);
+      if(target&&E.interact(state,target.x,target.y))interactions++;
+    }
+    if(!state.turn.acted&&choices[0]&&E.attack(state,choices[0].target,choices[0].name,rng))attacks++;
+    if(!state.turn.acted){
+      const reachable=foes.find(u=>!E.attackBlock(state,u,''));
+      if(reachable&&E.attack(state,reachable,'',rng))attacks++;
+    }
+    if(!state.turn.acted)E.guard(state);
+    if(state.phase==='battle')E.finishTurn(state);
+  }
+  return {state,moves,attacks,interactions};
+}
+test('Seeded Agent Deepworks trial completes all missions using legal moves, attacks and interactions',()=>{
+  let p=trialProfile();
+  for(const [index,id] of E.deepworksEpisodes.entries()){
+    const {state,moves,attacks,interactions}=playTrial(p,id,'agent',20261223+index);
+    assert.equal(state.phase,'victory',JSON.stringify({id,round:state.round,log:state.log.slice(0,15)}));
+    assert.ok(moves>0);assert.ok(attacks>0);assert.equal(interactions,index===0?3:2);
+    p=E.settle(state);
+    assert.equal(p.clears[id],1);
+    console.log('Deepworks legal-action Agent run:',id,'rounds',state.round,'standing',E.missionSummary(state).standing,'moves',moves,'attacks',attacks);
+  }
+  assert.equal(p.alloy,9);
+});
+
+test('Deepworks seeded Recruit, Veteran and Commander playthroughs remain winnable using legal actions',()=>{
+  for(const difficulty of ['recruit','veteran','commander']){
+    let p=trialProfile();
+    for(const [index,id] of E.deepworksEpisodes.entries()){
+      const {state}=playTrial(p,id,difficulty,3611+index);
+      assert.equal(state.phase,'victory',JSON.stringify({difficulty,id,round:state.round,log:state.log.slice(0,12)}));
+      p=E.settle(state);
+    }
+    assert.equal(p.alloy,['veteran','commander'].includes(difficulty)?12:9);
+  }
+});

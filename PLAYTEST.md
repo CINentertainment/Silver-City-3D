@@ -1,3 +1,13 @@
+# Build 0.39.0 acceptance checklist
+
+1. Export a 0.38 save backup and update at the same origin. Confirm earlier mission progress, currency, gear, mastery, presets and any suspended battle remain intact. Avoid downgrading once new progression has been saved.
+2. Confirm the trials remain locked until either aftermath route and all Recovery Circuit missions are cleared. Play and replay each trial on different difficulties. Verify sequential unlocks, rewards and archive entries.
+3. In Switchyard Survey, search each distinct bay and remove the patrol. In Foundry Transfer, activate panels in either order, suspend and reload after the first panel, then hold for the required full rounds. Verify an unpowered relay cannot be damaged and a destroyed powered relay means defeat.
+4. In Iron Sentinel, disable both shield relays. Inspect the marked pulse zone, recovery window and guard damage reduction; confirm the first announced pulse stays unchanged if the Sentinel's health falls to half before it resolves. Observe the next surge pulse and compare 3D and Grid view.
+5. At level 5 with Workshop level 2, refine owned gear for two Alloy and 40 Credits; confirm the cost, one-time limit, equipment stat gain and restored balances after save/reload. Try swapping refined gear and changing specializations; verify preset round-trip, legacy preset behavior and next-deployment stats.
+6. Win three shared missions with a pair of surviving recruits; inspect the bond and deploy them together. Compare deployment HP with and without the bonded partner. A third partner may increase the bonus to two, but no further. Trials, training and failed battles should not override ownership or award inappropriate progress.
+7. Rotate each new 3D map, inspect the objective markers and Sentinel shield, switch Enhanced/Performance and Grid view, and test keyboard access to the new controls. Export/import and verify the new fields. Human Windows browser and difficulty-balance acceptance remain separate from automated testing.
+
 # Build 0.38.0 acceptance checklist
 
 1. Export a 0.37 backup; update at the same origin. Resume the prior suspended mission and verify the same unit, stats, coordinate, order, equipment and progress.

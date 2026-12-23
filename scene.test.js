@@ -240,3 +240,37 @@ test('Five Spirit impacts, criticals and support animations render distinct fini
   assert.ok(labels.includes('+4 HP'));assert.ok(labels.includes('CONCEAL'));
   assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
 });
+
+test('Deepworks switchyard, foundry and sentinel render distinct scenes with finite geometry and active panel/relay telegraphs',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const p=E.newProfile();p.annexAftermath='command';p.clears={rescue:1,annexcommander:1,ordertrace:1,
+    ...Object.fromEntries(E.recoveryEpisodes.map(id=>[id,1])),deepworkssurvey:1,deepworksfoundry:1};
+  const signatures=[];
+  for(const [index,id] of E.deepworksEpisodes.entries()){
+    const state=E.start(p,id),mission=E.battleMission(state);
+    const tiles=mission.map.flatMap((row,y)=>[...row].map((symbol,x)=>{
+      const terrain=E.yardTerrain(x,y,id);
+      return {x,y,actor:E.unitAt(state,x,y),wall:symbol==='#',water:symbol==='W',
+        highGround:terrain?.high,elevation:terrain?.high?.25:symbol==='W'?-.28:0,
+        cover:symbol==='C',coverFacing:terrain?.cover,search:symbol==='Q',searched:symbol==='Q'&&x===4,
+        stairs:symbol==='U',relay:symbol==='R',tracePanel:mission.tracePanels?.[symbol]?symbol:'',
+        traceOnline:symbol==='N'&&index===1,shieldRelay:mission.commander?.relays[symbol],relayPowered:!!mission.commander?.relays[symbol],
+        pulseMarked:index===2&&x===7&&y===3};
+    }));
+    const environment={site:['deepworks-switchyard','deepworks-foundry','deepworks-sentinel'][index],panels:['N'],
+      integrity:10,capacity:10,boss:state.units.find(u=>u.id==='iron-sentinel'),alarm:false};
+    const gradient=()=>({addColorStop(){}}),fills=[],labels=[];let count=0;
+    const ctx={beginPath(){},moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));count++},
+      lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));count++},closePath(){},stroke(){},
+      fill(){fills.push(this.fillStyle)},setTransform(){},clearRect(){},fillRect(){},save(){},restore(){},
+      translate(){},scale(){},createRadialGradient:gradient,createLinearGradient:gradient,fillText(t){labels.push(t)}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    scene.paint(canvas,1,tiles,[],[],new Map(),false,false,false,environment,1,{detail:'enhanced'});
+    assert.ok(count>100);assert.equal(canvas.width,scene.width*2);
+    assert.ok(labels.includes(index===0?'?':index===1?'✓':'◇'));
+    signatures.push(JSON.stringify(fills));
+    scene.paint(canvas,1,tiles,[],[],new Map(),false,false,false,environment,1,{detail:'performance'});
+    assert.equal(canvas.width,scene.width);
+  }
+  assert.equal(new Set(signatures).size,3);
+});

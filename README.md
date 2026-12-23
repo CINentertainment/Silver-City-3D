@@ -1,6 +1,22 @@
-> **Current build 0.38.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.39.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.39.0 · Deepworks Trials and Squad Progression**
+
+Complete either Annex Aftermath route and all three Recovery Circuit missions to unlock the optional Deepworks Trials in Field Command or Campaign. The three trials unlock sequentially and can be replayed at any of the four campaign difficulties.
+
+- **Switchyard Survey:** search three distinct survey bays and defeat the remaining patrol.
+- **Foundry Transfer:** activate both access panels, then defend the relay for the required full rounds. Protect its integrity.
+- **Iron Sentinel:** disable both shield relays; watch for marked pulse zones, use the Sentinel's recovery window, and prepare for its wider, stronger pulse after the surge is announced.
+
+Deepworks victories award Field Alloy (three on a first clear, one on a repeat, plus one on Veteran or Commander, up to 999 total). In Squad, refine an owned armor or module once at recruit level 5 and Workshop level 2 for two Alloy and 40 earned Credits. Refined armor grants +1 Defense; refined modules grant +4 Hit.
+
+At level 5 and four total weapon branch clears, a recruit may choose a specialization for free: Vanguard (+3 HP, +1 Defense, −1 Speed), Pathfinder (+1 Movement, −1 Defense), or Marksman (+6 Hit, +1 Attack, −3 HP), or retain Generalist. Changes apply on the next deployment; recruits away on expeditions cannot change their loadout. Squad presets retain specializations but not currency, ownership or refinement purchases.
+
+Two recruits bond after surviving three shared campaign or Field Operations victories. Each deployed bonded partner grants one additional starting HP, capped at two per recruit. Practice and challenges do not build bonds; earlier victories do not create retroactive bonds.
+
+The trials have their own original 3D environments, mission briefings, tactical markers, reward records and save checkpoints, without changing existing story canon. Existing 0.38 saves remain compatible. Export your backup before updating and do not load a 0.39 save in an older build. No additional dependencies or real-money purchases.
 
 **Build 0.38.0 · Field Presentation**
 

@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.39.0 · Deepworks Trials and Squad Progression
+
+- Three sequential, optional game-only simulations follow either Annex Aftermath route and the completed Recovery Circuit: Switchyard Survey, Foundry Transfer and Iron Sentinel. Four campaign difficulties, mission-specific terrain, opponents, briefings, progression, rewards, replays and archive records.
+- Survey requires all three distinct bays and the remaining patrol. Foundry requires both panels, full relay hold rounds and intact integrity. Sentinel requires disabling two shield relays, anticipating telegraphed pulses, exploiting its recovery window and reacting to an announced second-phase surge.
+- Added earned Field Alloy, armor and module refinement, three recruit specializations with real tactical benefits and trade-offs, and persistent squad bonds from shared survival. Existing unlocks, ownership rules, expedition restrictions and resource balances remain enforced.
+- Added campaign and preparation details, wallet and result updates, squad and Workshop controls, mission objective markers and three distinct original 3D environments. Preserved Enhanced/Performance and Grid view, existing tactical hit regions and control styling.
+- Existing save key and backup version are retained. Legacy saves and presets remain compatible; new fields are validated on import. New loadout changes apply to future deployments; do not downgrade a new save.
+- Standalone and integrated web editions rebuilt; no new dependencies or story canon. All 97 automated tests passed, including seeded legal-action clears of all three trials at all four difficulties. Human balance and Windows browser visual acceptance remain pending.
+
 # Silver City 3D · Build 0.38.0 · Field Presentation
 
 - Layered, deterministic Lower Section city backgrounds with mission-specific color and lighting; structural battlefield platforms, lit wall modules, floor wear, water reflections, and additional detail in Vault, Recovery Circuit, flooded galleries and the Control Annex.

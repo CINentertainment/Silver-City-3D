@@ -13,6 +13,9 @@ const Scene = (() => {
   const scenery = {
     vault: ['#34364c', '#10101c', '#e5b780'],
     freight: ['#344754', '#101924', '#f4d389'],
+    'deepworks-switchyard': ['#54483e','#141017','#fac48f'],
+    'deepworks-foundry': ['#283f51','#0c1626','#a8dfff'],
+    'deepworks-sentinel': ['#49324e','#140d20','#dcacf9'],
     'recovery-spire': ['#433957', '#100e1c', '#c5a4ff'],
     'recovery-flood': ['#1e4657', '#071923', '#7edbdf'],
     'recovery-bastion': ['#2f425e', '#0b1322', '#a5c6ff'],
@@ -970,6 +973,73 @@ const Scene = (() => {
     }
   }
 
+  // Distinct Deepworks environments, using the same selectable board projection.
+  function deepworksTile(tile, environment, time, box, plate, face, detail) {
+    const {x,y,elevation=0}=tile;
+    const foundry=environment.site==='deepworks-foundry';
+    const sentinel=environment.site==='deepworks-sentinel';
+    const alloy=foundry?['#7595a9','#28435b','#3e637c']:
+      sentinel?['#9a84b4','#362642','#604c72']:['#a88e74','#483a35','#826953'];
+    const accent=foundry?'#9fe6ff':sentinel?'#dbafff':'#ffd09c';
+    if(tile.wall){
+      const edge=x===0||y===0||x===10||y===7;
+      const z=edge ? .28 : .61;
+      box(x+.04,y+.04,0,.92,.92,z,alloy);
+      box(x+.09,y+.11,z,.82,.78,.045,[alloy[2],alloy[1],alloy[2]]);
+      if(detail){
+        for(const a of [.17,.64]) box(x+a,y+.95,.035,.16,.035,z*.8,alloy);
+        box(x+.12,y+.97,z*.62,.76,.02,.045,[accent,accent,accent]);
+        if(!edge)box(x+.17,y+.18,z+.05,.66,.22,.105,alloy);
+      }
+      return;
+    }
+    if(tile.water){
+      galleryTile(tile,Boolean(environment.panel),time,box,plate,face,detail);
+      return;
+    }
+    if(tile.highGround){
+      box(x+.04,y+.04,0,.92,.92,elevation,alloy);
+      plate(x+.09,y+.10,.82,.045,elevation+.012,accent);
+    }
+    if(tile.stairs)for(let i=0;i<4;i++)box(x+.11+i*.19,y+.22,0,.19,.56,.06*(i+1),alloy);
+    if(tile.cover){
+      const c=tile.coverFacing;
+      const [cx,cy,w,d]=c==='east'?[.78,.13,.17,.74]:c==='west'?[.05,.13,.17,.74]:
+        c==='north'?[.13,.05,.74,.17]:[.13,.78,.74,.17];
+      box(x+cx,y+cy,elevation,w,d,.32,alloy);
+      plate(x+cx,y+cy,w,d,elevation+.323,accent);
+    }
+    if(tile.search){
+      const lid=tile.searched?'#718c9a':accent;
+      box(x+.15,y+.21,elevation,.70,.56,.23,alloy);
+      box(x+.19,y+.25,elevation+.23,.62,.48,.054,[lid,alloy[1],alloy[2]]);
+      if(detail)for(const a of [.24,.68])box(x+a,y+.24,elevation+.285,.07,.50,.025,alloy);
+    }
+    if(tile.tracePanel){
+      const online=environment.panels?.includes(tile.tracePanel)||environment.panel===tile.tracePanel;
+      const lamp=online?'#a8f8e9':'#edb67b';
+      box(x+.20,y+.18,elevation,.60,.55,.36,alloy);
+      box(x+.30,y+.25,elevation+.36,.40,.35,.05,[lamp,lamp,lamp]);
+      if(detail)box(x+.38,y+.25,elevation+.41,.24,.16,.035,[alloy[1],alloy[1],alloy[1]]);
+    }
+    if(tile.relay){
+      platformTile(tile,{...environment,integrity:environment.panel?environment.integrity:0},box,plate);
+      for(const a of [.10,.81])box(x+a,y+.13,elevation,.09,.74,.16,alloy);
+    }
+    if(!tile.path&&!tile.selected&&!tile.pulseMarked){
+      if(!foundry&&!sentinel&&(y===3||y===6)){
+        for(const a of [.18,.8])plate(x+.08,y+a,.84,.03,elevation+.014,accent);
+        if(detail)for(const a of [.16,.46,.76])plate(x+a,y+.20,.025,.58,elevation+.013,alloy[2]);
+      }else if(foundry&&(x===5||x===6)){
+        for(const a of [.12,.83])plate(x+a,y+.07,.04,.86,elevation+.014,accent);
+      }else if(sentinel&&(x===4||x===7||y===3)){
+        const glow=environment.surge?'#ff9cab':'#c0a5ff';
+        plate(x+.10,y+.86,.8,.035,elevation+.014,glow);
+        if(detail)plate(x+.86,y+.10,.035,.8,elevation+.014,glow);
+      }
+    }
+  }
+
   function commandTile(tile, box, plate) {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
@@ -1469,14 +1539,14 @@ const Scene = (() => {
       }
 
       function model(unit, x, y, pose, elevation) {
-        const tint = unit.side === 'enemy' ? '#ff967c' : palette[unit.spirit] ?? '#78e4cb';
+        const tint = unit.id === 'iron-sentinel' ? '#d7aaff' : unit.side === 'enemy' ? '#ff967c' : palette[unit.spirit] ?? '#78e4cb';
         const dark = ['#414451', '#23242e', '#30323d'];
         const steel = ['#a0a3ae', '#606470', '#767987'];
         const heavy = ['Shield', 'Hammer', 'Axe'].includes(unit.branch);
         const armor = { rook: 0.25, iven: 0.40, tarn: 0.38, nera: 0.24, vey: 0.30,
-          cairn: 0.37, sable: 0.23, lumen: 0.27 }[unit.id] ?? (heavy ? 0.38 : 0.28);
+          cairn: 0.37, sable: 0.23, lumen: 0.27, 'iron-sentinel': .42 }[unit.id] ?? (heavy ? 0.38 : 0.28);
         const coat = globalThis.Silver?.cosmetics[unit.cosmetics?.outfit]?.colors ?? (unit.side === 'enemy' ?
-          ['#827062', '#302831', '#554149'] : unit.appearance ?
+          (unit.id==='iron-sentinel'?['#9a8aae','#30243b','#6c5b86']:['#827062', '#302831', '#554149']) : unit.appearance ?
             [unit.appearance.uniform, '#262937', unit.appearance.uniform] : ['#596272', '#242b38', '#3a4253']);
         const weaponStyle = globalThis.Silver?.cosmetics[unit.cosmetics?.effect]?.colors;
         const stride = time < 1 && lastActors.get(unit.id)?.x !== undefined &&
@@ -1490,10 +1560,11 @@ const Scene = (() => {
           py + (pose.dy ?? 0) * z * pose.tilt + z * fall * 0.6,
           z * (1 - pose.crouch) * (1 - fall * 0.83) + pose.lift + elevation);
         if (unit.side === 'enemy' && !unit.civilian) {
-          const helmet = ['#908581', '#392e36', '#60505a'];
+          const sentinel = unit.id === 'iron-sentinel';
+          const helmet = sentinel?['#b7a3cb','#30243c','#6d598b']:['#908581', '#392e36', '#60505a'];
           const boss = environment?.boss?.x === unit.x && environment?.boss?.y === unit.y;
-          const trim = boss ? ['#efbe7f', '#6a4432', '#ae7752'] : steel;
-          const visor = ['#ffac8a', '#772d31', '#cc584e'];
+          const trim = sentinel?['#e7c5ff','#644b83','#a18bc5']:boss ? ['#efbe7f', '#6a4432', '#ae7752'] : steel;
+          const visor = sentinel?['#f7cfff','#614183','#cc97f2']:['#ffac8a', '#772d31', '#cc584e'];
           for (const side of [-1, 1]) {
             const leg = x + side * 0.085;
             sculpt(leg, y + side * stride, [[0.015, .108, .19], [.09, .105, .17], [.25, .09, .11]], dark);
@@ -1519,7 +1590,12 @@ const Scene = (() => {
               sculpt(x,y-.012,[[.76,.15,.13],[.82,.115,.10],[.88,.048,.05]],trim);
             }
           }
-          if (boss) {
+          if (sentinel) {
+            sculpt(x,y+.133,[[.365,.16,.07],[.44,.22,.08],[.51,.16,.05]],trim);
+            box(x-.042,y+.19,.421,.084,.035,.062,visor);
+            sculpt(x,y-.125,[[.13,.37,.06,0,-.12],[.51,.33,.06]],['#6c5c91','#332741','#4f406d']);
+            for(const a of [-.12,.12])box(x+a-.036,y-.02,.74,.072,.085,.12,trim);
+          } else if (boss) {
             sculpt(x, y - .15, [[.08, .40, .06, 0, -.12], [.50, .30, .05]], ['#9b5556','#4a252f','#713d47']);
             sculpt(x, y, [[.766, .182, .127], [.824, .152, .107], [.861, .065, .073]], trim);
           }
@@ -1716,6 +1792,9 @@ const Scene = (() => {
           environment?.site === 'recovery-spire' ? (tile.highGround ? '#6c5b89' : '#343042') :
           environment?.site === 'recovery-flood' ? '#344b58' :
           environment?.site === 'recovery-bastion' ? (tile.highGround ? '#536c92' : '#293b51') :
+          environment?.site === 'deepworks-switchyard' ? (tile.highGround?'#756b62':'#383239') :
+          environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
+          environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
         outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.pulseMarked ? '#653951' : tint,
           tile.selected ? '#ffe09b' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
@@ -1763,13 +1842,14 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
+        if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,box,plate,face,enhanced);
         if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
         if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
         if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);
         if (environment?.site === 'junction') junctionTile(tile, environment.gates, box, plate, face);
-        if (environment?.site === 'annexcommander') {
-          northAnnexTile(tile, environment, time, box, plate, enhanced);
+        if (environment?.site === 'annexcommander' || environment?.site === 'deepworks-sentinel') {
+          if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, box, plate, enhanced);
           if (tile.shieldRelay) {
             const lamp = tile.relayPowered ? '#78d8ff' : '#68717d';
             box(x + .25, y + .25, elevation, .50, .50, .33, ['#879eaf', '#304159', '#536b82']);
@@ -1916,7 +1996,7 @@ const Scene = (() => {
         const [px, py] = project(tile.x + .50, tile.y + .50, heightAt(tile) + .08);
         light(ctx, px, py, 36, tile.fire ? '#fc8e52' : '#84f1ec', .27, .60);
       }
-      if (environment?.site === 'annexcommander' && environment.boss && !environment.alarm) {
+      if (['annexcommander','deepworks-sentinel'].includes(environment?.site) && environment.boss && !environment.alarm) {
         const boss = environment.boss;
         const [bx, by] = project(boss.x + .5, boss.y + .46, .55);
         for (const relay of tiles.filter(tile => tile.relayPowered)) {
@@ -1960,7 +2040,7 @@ const Scene = (() => {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
           const mark = tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
-            tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
+            tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;
           const [px,py]=project(tile.x+.5,tile.y+.5,heightAt(tile)+.44);

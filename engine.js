@@ -110,6 +110,26 @@
     'guard-matrix': { slot:'module', name:'Guard Matrix', level:3, price:60, bonuses:{ defense:1, hit:-3 } },
     'mobility-actuator': { slot:'module', name:'Mobility Actuator', level:4, price:75, bonuses:{ move:1, attack:-1 } }
   };
+  const refinementCost = { alloy: 2, credits: 40 };
+  const refinementBonus = gear => gear.slot === 'armor' ? { defense: 1 } : { hit: 4 };
+  const specializations = {
+    vanguard: { name:'Vanguard', bonuses:{ hp:3, defense:1, speed:-1 }, detail:'Hold the line with extra durability.' },
+    pathfinder: { name:'Pathfinder', bonuses:{ move:1, defense:-1 }, detail:'Reach objectives and flank faster at a defensive cost.' },
+    marksman: { name:'Marksman', bonuses:{ hit:6, attack:1, hp:-3 }, detail:'Improve precise attacks at the cost of starting HP.' }
+  };
+  function specializationUnlocked(unit) {
+    return unit.level >= 5 && Object.keys(weapons).reduce((sum, branch) => sum + (unit.progress?.[branch] ?? 0), 0) >= 4;
+  }
+  function validSpecialization(unit) {
+    return unit.specialization === undefined || unit.specialization === '' ||
+      (typeof unit.specialization === 'string' && Object.hasOwn(specializations, unit.specialization) && specializationUnlocked(unit));
+  }
+  function setSpecialization(profile, id, role) {
+    const unit = Object.hasOwn(profile.units, id) && profile.units[id];
+    if (!unit || typeof role !== 'string' || expeditionAway(profile, id) || !validSpecialization({ ...unit, specialization:role })) return false;
+    unit.specialization = role;
+    return true;
+  }
   const isTechnique = name => Object.values(branchTechniques).includes(name);
   function techniqueUnlocked(unit, branch = unit.branch) {
     return Object.hasOwn(branchTechniques, branch) && unit.level >= 3 && (unit.progress?.[branch] ?? 0) >= 2;
@@ -120,7 +140,10 @@
     if (!Array.isArray(owned) || new Set(owned).size !== owned.length ||
         !owned.every(id => typeof id === 'string' && Object.hasOwn(gearCatalog, id) && unit.level >= gearCatalog[id].level) ||
         !equipped || typeof equipped !== 'object' || Array.isArray(equipped)) return false;
-    return Object.entries(equipped).every(([slot, id]) =>
+    const refined = unit.gearRefined === undefined ? [] : unit.gearRefined;
+    return Array.isArray(refined) && new Set(refined).size === refined.length &&
+      refined.every(id => owned.includes(id) && unit.level >= 5) &&
+      Object.entries(equipped).every(([slot, id]) =>
       gearSlots.includes(slot) && owned.includes(id) && gearCatalog[id].slot === slot);
   }
   function gearBonuses(unit) {
@@ -130,8 +153,36 @@
       for (const [stat, value] of Object.entries(gearCatalog[id].bonuses)) {
         bonuses[stat] = (bonuses[stat] ?? 0) + value;
       }
+      if (unit.gearRefined?.includes(id)) for (const [stat,value] of Object.entries(refinementBonus(gearCatalog[id]))) {
+        bonuses[stat] = (bonuses[stat] ?? 0) + value;
+      }
     }
     return bonuses;
+  }
+  function loadoutBonuses(unit) {
+    const bonuses = gearBonuses(unit);
+    if (validSpecialization(unit) && unit.specialization) {
+      for (const [stat,value] of Object.entries(specializations[unit.specialization].bonuses)) {
+        bonuses[stat] = (bonuses[stat] ?? 0) + value;
+      }
+    }
+    return bonuses;
+  }
+  function canRefineGear(profile, recruitId, id) {
+    const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
+    return Boolean(unit && Object.hasOwn(gearCatalog, id) && validGear(unit) && unit.level >= 5 &&
+      campLevel(profile, 'workshop') >= 2 && !expeditionAway(profile, recruitId) &&
+      unit.gearOwned?.includes(id) && !unit.gearRefined?.includes(id) &&
+      Number.isSafeInteger(profile.credits) && profile.credits >= refinementCost.credits &&
+      Number.isSafeInteger(profile.alloy) && profile.alloy >= refinementCost.alloy);
+  }
+  function refineGear(profile, recruitId, id) {
+    if (!canRefineGear(profile, recruitId, id)) return false;
+    profile.credits -= refinementCost.credits;
+    profile.alloy -= refinementCost.alloy;
+    const unit = profile.units[recruitId];
+    unit.gearRefined = [...(unit.gearRefined ?? []), id];
+    return true;
   }
   function purchaseGear(profile, recruitId, id) {
     const unit = Object.hasOwn(profile.units, recruitId) && profile.units[recruitId];
@@ -798,6 +849,90 @@
       route: 'The upper access panel has high ground. The lower maintenance passage has a spare Relay Patch. Establish a defensive formation around the uplink before starting the trace.',
       victory: 'Emergency uplink secured',
       debrief: 'Recovery Circuit completed. Your squad has demonstrated extraction, evacuation and relay defense readiness. Field Command will archive the results.'
+    },
+    deepworkssurvey: {
+      title:'Switchyard Survey', recovery:true, deepworks:true, requires:'recoverybastion', location:'Deepworks · abandoned switchyard',
+      map:[
+        '###########',
+        '#...Q.KK..#',
+        '#..##...C.#',
+        '#...C.....#',
+        '#..#..#Q..#',
+        '#..C......#',
+        '#.....Q...#',
+        '###########'
+      ],
+      deploy:{ rook:{x:2,y:3}, iven:{x:1,y:3}, nera:{x:2,y:4}, tarn:{x:1,y:4} },
+      sweep:true, sweepCount:3, highGroundTiles:'K', coverFacings:{'8,2':'south','4,3':'east','3,5':'east'},
+      enemies:[
+        {id:'switchyard-keeper',name:'Switchyard Keeper',branch:'Shield',hp:27,attack:3,speed:5,dex:2,x:7,y:3},
+        {id:'switchyard-marksman',name:'Switchyard Marksman',branch:'Railgun',hp:22,attack:3,speed:5,dex:2,x:8,y:1,spirit:'Spark',aiSkill:'Arc Lance'},
+        {id:'switchyard-runner',name:'Switchyard Runner',branch:'Daggers',hp:22,attack:3,speed:7,dex:2,x:8,y:5,spirit:'Fire',aiSkill:'Heel Check'},
+        {id:'switchyard-mender',name:'Switchyard Interdictor',branch:'Staff',hp:21,attack:2,speed:5,dex:3,x:5,y:6,spirit:'Ice',aiSkill:'Frost Pin'}
+      ],
+      pickup:{x:3,y:5,item:'Medkit'},
+      briefing:'Field Command simulation: three switchyard bays contain salvage records. Recover all three and remove the training patrol.',
+      objective:'Search all three survey bays and defeat the patrol.',
+      route:'Use the north catwalk to approach the upper bay. The middle and southern lanes offer alternate access to the other two bays.',
+      victory:'Switchyard survey complete',
+      debrief:'All three records recovered. Use the survey to prepare the foundry transfer circuit.'
+    },
+    deepworksfoundry: {
+      title:'Foundry Transfer', recovery:true, deepworks:true, requires:'deepworkssurvey', location:'Deepworks · transfer foundry',
+      map:[
+        '###########',
+        '#..NKK....#',
+        '#..#..C...#',
+        '#.....R...#',
+        '#..WW.....#',
+        '#..W...C..#',
+        '#..T..C...#',
+        '###########'
+      ],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      tracePanels:{N:'upper transfer panel',T:'lower transfer panel'}, traceRequired:2,
+      defense:{x:6,y:3,integrity:10,rounds:3}, highGroundTiles:'KN',
+      coverFacings:{'6,2':'east','7,5':'west','6,6':'north'},
+      enemies:[
+        {id:'foundry-anchor',name:'Foundry Anchor',branch:'Hammer',hp:30,attack:3,speed:4,dex:2,x:8,y:3},
+        {id:'foundry-bolt',name:'Foundry Bolt',branch:'Crossbow',hp:24,attack:3,speed:5,dex:3,x:8,y:1,spirit:'Ice',aiSkill:'Needle Frost'},
+        {id:'foundry-hunter',name:'Foundry Hunter',branch:'Carbine',hp:23,attack:3,speed:7,dex:2,x:8,y:5,spirit:'Bloom',aiSkill:'Spore Dart'},
+        {id:'foundry-breacher',name:'Foundry Breacher',branch:'Axe',hp:25,attack:3,speed:5,dex:1,x:9,y:6}
+      ],
+      pickup:{x:4,y:6,item:'Relay Patch'},
+      briefing:'Restore the transfer circuit from both panels. Only when the second panel is activated does the relay come online and attract attacks.',
+      objective:'Activate both transfer panels, then protect the relay for three full rounds.',
+      route:'Power the two panels in either order. Position your squad around the relay or defeat the opposing units before activating the second panel.',
+      victory:'Foundry transfer secured',
+      debrief:'Transfer completed. The final trial is a confrontation against the simulated Iron Sentinel.'
+    },
+    deepworkssentinel: {
+      title:'Iron Sentinel', recovery:true, deepworks:true, requires:'deepworksfoundry', location:'Deepworks · sentinel chamber',
+      map:[
+        '###########',
+        '#.UKKN....#',
+        '#...##..C.#',
+        '#..C......#',
+        '#.....C...#',
+        '#..##.....#',
+        '#...T..C..#',
+        '###########'
+      ],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      highGroundTiles:'KN',coverFacings:{'8,2':'west','3,3':'east','6,4':'south','7,6':'west'},
+      commander:{id:'iron-sentinel',relays:{N:'Upper conduit',T:'Lower conduit'},
+        pulse:{recruit:5,agent:7,veteran:9,commander:11},surge:true},
+      enemies:[
+        {id:'iron-sentinel',name:'Iron Sentinel',branch:'Greatsword',hp:46,attack:4,speed:5,dex:3,x:8,y:3},
+        {id:'sentinel-warden',name:'Conduit Warden',branch:'Shield',hp:28,attack:3,speed:4,dex:1,x:6,y:4},
+        {id:'sentinel-scout',name:'Conduit Scout',branch:'Carbine',hp:22,attack:3,speed:7,dex:3,x:8,y:6,spirit:'Spark',aiSkill:'Static Tap'}
+      ],
+      pickup:{x:3,y:4,item:'Smoke Canister'},
+      briefing:'The Iron Sentinel projects an invulnerable shield through two conduits. Once both are offline it cycles through marked pulses and recovery. At half health it marks a wider, stronger pulse.',
+      objective:'Disable both shield conduits and defeat the Iron Sentinel.',
+      route:'Split the squad to reach both conduits. Keep space between recruits when the Sentinel enters surge mode; marked tiles show where the next pulse lands.',
+      victory:'Iron Sentinel defeated',
+      debrief:'Deepworks Trials completed. Field Command has logged the squad’s simulation performance and fabrication materials.'
     }
   };
   const relayChallenge = {
@@ -942,7 +1077,7 @@
     const rules = difficulties[difficulty];
     const defense = mission.defense && { ...mission.defense, rounds: Math.max(2, mission.defense.rounds + rules.rounds) };
     const departure = mission.departure && { ...mission.departure, rounds: Math.max(1, mission.departure.rounds + rules.rounds) };
-    const objective = mission.tracePanels ? 'Power the trace from either access panel, then protect the relay for ' +
+    const objective = mission.tracePanels ? (mission.traceRequired === 2 ? 'Activate both access panels, then protect the relay for ' : 'Power the trace from either access panel, then protect the relay for ') +
       defense.rounds + ' full rounds.' : defense ? 'Hold the relay for ' + defense.rounds + ' full rounds.' +
       (id === relayChallenge.id ? ' Finish at 6/6 integrity to earn Relay Crest.' : '') : mission.objective;
     return { ...mission, defense, departure, objective, enemies: mission.enemies.map(enemy => scaledEnemy(enemy, rules)) };
@@ -969,11 +1104,16 @@
     const route = aftermathRoutes[profile.annexAftermath];
     return Boolean(route && episodeClears(profile, 'annexcommander') && episodeClears(profile, route.episode));
   }
+  const deepworksEpisodes = ['deepworkssurvey','deepworksfoundry','deepworkssentinel'];
+  function deepworksUnlocked(profile) {
+    return recoveryUnlocked(profile) && recoveryEpisodes.every(id => episodeClears(profile,id) > 0);
+  }
   function episodeUnlocked(profile, id) {
     if (!Object.hasOwn(episodes, id)) return false;
     const mission = episodes[id];
     if (mission.aftermath && profile.annexAftermath !== mission.aftermath) return false;
     if (mission.recovery && !recoveryUnlocked(profile)) return false;
+    if (mission.deepworks && !deepworksUnlocked(profile)) return false;
     return mission.expedition ? expeditionUnlocked(profile) && profile.expeditionClears?.[mission.expedition] > 0 :
       !mission.requires || episodeClears(profile, mission.requires) > 0;
   }
@@ -1024,6 +1164,8 @@
     profile.contracts ??= {};
     profile.styleTokens ??= 60 + 15 * Object.keys(episodes).filter(id => episodeClears(profile, id) > 0).length;
     profile.cosmeticsOwned ??= [];
+    profile.alloy ??= 0;
+    profile.bonds ??= {};
     if (!profile.fieldKitsIssued) {
       profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
       profile.fieldKitsIssued = true;
@@ -1040,6 +1182,39 @@
 
   const roster = profile => [...recruits, technician, ...summonPool].filter(unit => profile.units[unit.id]);
 
+  const bondKey = (a,b) => [a,b].sort().join('|');
+  const bondClearTarget = 3;
+  function bondCount(profile,a,b) {
+    return a === b ? 0 : profile.bonds?.[bondKey(a,b)] ?? 0;
+  }
+  function bondBonus(profile,id,partners) {
+    return Math.min(2, [...new Set(partners)].filter(other => other !== id &&
+      Object.hasOwn(profile.units,other) && bondCount(profile,id,other) >= bondClearTarget).length);
+  }
+  function validCampaignProgression(profile) {
+    const alloy = profile.alloy;
+    const bonds = profile.bonds;
+    return (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+      (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
+        Object.entries(bonds).every(([key,value]) => {
+          const [a,b,...rest] = key.split('|');
+          return !rest.length && a && b && a !== b && key === bondKey(a,b) &&
+            Object.hasOwn(profile.units,a) && Object.hasOwn(profile.units,b) &&
+            Number.isInteger(value) && value > 0 && value <= bondClearTarget;
+        })));
+  }
+  function grantBonds(profile,state) {
+    const standing = state.units.filter(unit => unit.side === 'ally' && !unit.civilian && unit.hp > 0);
+    profile.bonds ??= {};
+    state.newBonds = [];
+    for (let i=0;i<standing.length;i++) for (let j=i+1;j<standing.length;j++) {
+      const first=standing[i], second=standing[j], key=bondKey(first.id,second.id);
+      const before=bondCount(profile,first.id,second.id);
+      if (before >= bondClearTarget) continue;
+      profile.bonds[key] = before+1;
+      if (before+1===bondClearTarget) state.newBonds.push([first.name,second.name]);
+    }
+  }
   function summon(profile, rng = Math.random) {
     if (profile.credits < summonPrice) return null;
     let roll = rng() * 100;
@@ -1229,8 +1404,8 @@
   function captureSquad(profile) {
     const units = Object.fromEntries(roster(profile).filter(unit => profile.units[unit.id].deployed)
       .map(({ id }) => {
-        const { branch, tier, skills, gear } = profile.units[id];
-        return [id, { branch, tier, skills: [...skills], gear: { ...gear } }];
+        const { branch, tier, skills, gear, specialization } = profile.units[id];
+        return [id, { branch, tier, skills: [...skills], gear: { ...gear }, specialization: specialization ?? '' }];
       }));
     return { units, support: profile.support, extra: profile.extra };
   }
@@ -1249,6 +1424,7 @@
         tierUnlocked(profile.units[id], loadout.branch, loadout.tier) &&
         Number.isInteger(loadout.tier) &&
         (loadout.gear === undefined || validGear({ ...profile.units[id], gear: loadout.gear })) &&
+        (loadout.specialization === undefined || validSpecialization({...profile.units[id],specialization:loadout.specialization})) &&
         Array.isArray(loadout.skills) && loadout.skills.length <= 3 &&
         new Set(loadout.skills).size === loadout.skills.length &&
         loadout.skills.every(name => recruit.learning.includes(name));
@@ -1268,6 +1444,7 @@
       if (loadout) {
         Object.assign(unit, { branch: loadout.branch, tier: loadout.tier, skills: [...loadout.skills] });
         if (loadout.gear !== undefined) unit.gear = { ...loadout.gear };
+        if (loadout.specialization !== undefined) unit.specialization = loadout.specialization;
       }
     }
     return candidate;
@@ -1276,7 +1453,7 @@
   const levelGrowth = level => Math.min(6, Math.max(0, (level ?? 1) - 1));
 
   const maxRecruitHP = (unit, loadout) =>
-    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout) + (gearBonuses(loadout).hp ?? 0);
+    unit.hp + starGrowth(unit) * 2 + levelGrowth(loadout.level) + promotionOf(loadout) + (loadoutBonuses(loadout).hp ?? 0);
 
   function stats(unit) {
     if (unit.civilian) return { attack: 0, defense: 1, speed: 4 - (unit.status.slow ? 4 : 0),
@@ -1284,7 +1461,7 @@
     const weapon = weapons[unit.branch];
     const bonus = name => unit.traits.reduce((sum, trait) => sum + (traits[trait][name] ?? 0), 0);
     const growth = starGrowth(unit);
-    const gear = gearBonuses(unit);
+    const gear = loadoutBonuses(unit);
     const promotion = promotionOf(unit);
     return {
       attack: unit.attack + growth + Math.floor(promotion / 3) + weapon.attack + (unit.tier === 3 ? 2 : unit.tier === 2 ? 1 : 0) + Math.floor(levelGrowth(unit.level) / 3) + (gear.attack ?? 0),
@@ -1374,7 +1551,7 @@
 
   const campFacilities = {
     clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
-    workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks an engineering kit.' },
+    workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks engineering kits and armor/module refinement.' },
     command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear.' }
   };
   const campRecipes = {
@@ -1490,6 +1667,7 @@
       suppliesUsed: 0, fieldKitUses: [], searched: [], relayIntegrity: (mission.defense ?? mission.departure)?.integrity,
       departureStage: mission.departure ? 'controls' : null
     };
+    if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
     if (mission.stationLog) state.stationLog = { ...mission.stationLog, carrier: null };
     const trainingTargets = [
@@ -1501,7 +1679,8 @@
     const opponents = !practice ? mission.enemies : practice.drill === 'counter' ? [trainingTargets[0]] : trainingTargets;
     state.units = [
       ...deployed
-        .map(unit => combatant(unit, snapshot.units[unit.id], 'ally', capacity(profile, unit.id), hpBonus)),
+        .map(unit => combatant(unit, snapshot.units[unit.id], 'ally', capacity(profile, unit.id), hpBonus +
+          (!practice && episode !== relayChallenge.id ? bondBonus(profile,unit.id,deployed.map(u=>u.id)) : 0))),
       ...opponents.map(unit => combatant(unit, { branch: unit.branch }, 'enemy', 0))
     ];
     for (const unit of state.units) unit.episode = episode;
@@ -1700,7 +1879,7 @@
       addLog(state, mission.victory + '.');
       return true;
     }
-    if (mission.sweep && state.searched.length === 2 && !live(state).some(unit => unit.side === 'enemy')) {
+    if (mission.sweep && state.searched.length === (mission.sweepCount ?? 2) && !live(state).some(unit => unit.side === 'enemy')) {
       state.phase = 'victory';
       addLog(state, mission.victory + '.');
       return true;
@@ -2053,13 +2232,14 @@
     const tracePanels = missionFor(state.episode).tracePanels;
     if (tracePanels?.[symbol]) {
       if (state.traceStart !== undefined) return { message: 'The trace is already running.' };
+      if (state.traceActivated?.includes(symbol)) return { message: 'This panel is already online. Activate the remaining panel.' };
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the panel first.' };
       return { kind: 'start-trace', message: 'Start the trace from the ' + tracePanels[symbol] + '.' };
     }
     if (symbol === 'Q') {
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
       return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
-        { kind: 'sweep-bay', message: missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
+        { kind: 'sweep-bay', message: missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
     }
     const stationLog = state.stationLog;
     if (stationLog && !stationLog.carrier && stationLog.x === x && stationLog.y === y) {
@@ -2145,16 +2325,26 @@
       return true;
     }
     if (kind === 'start-trace') {
-      state.traceStart = state.round;
-      state.tracePanel = tile(x, y, state.episode);
+      const mission = missionFor(state.episode);
+      const symbol = tile(x,y,state.episode);
       state.turn.acted = true;
+      if (mission.traceRequired) {
+        state.traceActivated ??= [];
+        state.traceActivated.push(symbol);
+        if (state.traceActivated.length < mission.traceRequired) {
+          addLog(state, unit.name + ' activates ' + mission.tracePanels[symbol] + '. The relay remains offline until both panels are online.');
+          return true;
+        }
+      }
+      state.traceStart = state.round;
+      state.tracePanel = symbol;
       addLog(state, unit.name + ' starts the trace. The first full hold round begins next round.');
       return true;
     }
     if (kind === 'sweep-bay') {
       state.searched.push(point(x, y));
       state.turn.acted = true;
-      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
       checkFailure(state);
       return true;
     }
@@ -2313,9 +2503,10 @@
 
   function commanderTurn(state, unit, allies) {
     const phase = state.commander;
+    const config = missionFor(state.episode).commander;
     if (!phase.relays.length) {
       if (phase.marked.length) {
-        const damage = missionFor(state.episode).commander.pulse[battleDifficulty(state)];
+        const damage = config.pulse[battleDifficulty(state)] + (phase.surge ? 2 : 0);
         for (const target of allies) {
           if (!phase.marked.includes(point(target.x, target.y))) continue;
           const amount = target.guard ? Math.ceil(damage / 2) : damage;
@@ -2324,16 +2515,21 @@
           addLog(state, 'Command pulse hits ' + target.name + ' for ' + amount + '.');
         }
         phase.marked = [];
+        phase.surge = false;
         phase.recovering = true;
         addLog(state, 'The commander is recovering. Attacks deal +4 base damage.');
       } else {
         const target = [...allies].sort((a, b) => distance(a, unit) - distance(b, unit))[0];
-        phase.marked = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+        const expanded = Boolean(config.surge && unit.hp <= unit.maxHP / 2);
+        if (config.surge) phase.surge = expanded;
+        const shape = [[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+        if (expanded) shape.push([2,0],[-2,0],[0,2],[0,-2]);
+        phase.marked = shape
           .map(([dx, dy]) => [target.x + dx, target.y + dy])
           .filter(([x, y]) => !blocked(x, y, state.episode, state))
           .map(([x, y]) => point(x, y));
         phase.recovering = false;
-        addLog(state, 'Command pulse marked. Leave the highlighted tiles before the commander next acts.');
+        addLog(state, expanded ? 'Sentinel surge marked. Wider pulse deals +2 damage; leave the highlighted tiles.' : 'Command pulse marked. Leave the highlighted tiles before the commander next acts.');
       }
     }
     finishTurn(state);
@@ -2499,6 +2695,7 @@
         cosmetic: state.challengeReward ? 'relaycrest' : ''
       });
     }
+    grantBonds(profile,state);
     const campCredits = 8 * campLevel(profile, 'command');
     if (campCredits) state.campCredits = campCredits;
     if (profile.camp?.job?.remaining === 1) {
@@ -2537,6 +2734,11 @@
     profile.wins = profile.clears.rescue;
     const summary = missionSummary(state);
     const priorClears = episodeClears(state.snapshot, state.episode);
+    if (missionFor(state.episode).deepworks) {
+      const alloy = (priorClears ? 1 : 3) + (['veteran','commander'].includes(battleDifficulty(state)) ? 1 : 0);
+      state.alloyReward = Math.min(alloy,999-(profile.alloy ?? 0));
+      profile.alloy = (profile.alloy ?? 0) + state.alloyReward;
+    }
     const cosmetic = !priorClears && missionFor(state.episode).cosmetic;
     if (cosmetic && !profile.cosmeticsOwned.includes(cosmetic)) {
       profile.cosmeticsOwned.push(cosmetic);
@@ -2558,19 +2760,20 @@
       state.newRecord = true;
     }
     profile.stock.push('Medkit');
-    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch' }[state.episode];
+    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch', deepworkssurvey:'Smoke Canister', deepworksfoundry:'Relay Patch', deepworkssentinel:'Medkit' }[state.episode];
     if (fieldReward) profile.stock.push(fieldReward);
     profile.supports[profile.support].level++;
     grantRecruitProgress(profile, state, 1);
     return updateRoster(archiveRun(profile, state, {
       firstClear: priorClears === 0, credits: state.creditReward, styleTokens: state.styleReward,
-      cosmetic: state.missionCosmetic ?? '', contracts: state.contractRewards.map(contract => contract.id)
+      cosmetic: state.missionCosmetic ?? '', contracts: state.contractRewards.map(contract => contract.id),
+      ...(state.alloyReward !== undefined ? {alloy:state.alloyReward} : {})
     }));
   }
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;

@@ -371,3 +371,67 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     game.click('view');assert.equal(game.run('flatView'),true);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' Deepworks controls track dual panels, exact checkpoint, rewards, refinement and specialization',()=>{
+    const p=E.newProfile();
+    p.clears=Object.fromEntries(Object.keys(E.episodes).filter(id=>!E.episodes[id].recovery&&!E.episodes[id].expedition&&!E.episodes[id].aftermath).map(id=>[id,1]));
+    p.annexAftermath='command';p.clears.ordertrace=1;
+    for(const id of E.recoveryEpisodes)p.clears[id]=1;
+    p.credits=500;p.alloy=2;
+    p.units.rook.level=5;p.units.rook.progress.Sword=4;
+    E.placeFacility(p,'workshop',0);E.upgradeFacility(p,'workshop');
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    assert.match(game.panel.innerHTML,/Deepworks Trials/);
+    game.click('menu','squad');
+    game.change('specialization','vanguard','rook');
+    assert.equal(game.checkpoint().units.rook.specialization,'vanguard');
+    game.click('gear-buy','rook|reinforced-vest');
+    game.click('gear-refine','rook|reinforced-vest');
+    assert.equal(game.checkpoint().alloy,0);
+    assert.deepEqual(game.checkpoint().units.rook.gearRefined,['reinforced-vest']);
+    game.click('menu','home');
+    game.click('deepworks-open','deepworkssurvey');
+    assert.match(game.panel.innerHTML,/Switchyard Survey/);assert.match(game.panel.innerHTML,/Clear Switchyard Survey/);
+    game.click('deploy');
+    game.run(`for(const u of state.units.filter(u=>u.side==='enemy'))u.hp=0;
+      state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:3,y:1});E.interact(state,4,1);
+      state.turn.acted=false;Object.assign(E.active(state),{x:7,y:3});E.interact(state,7,4);render();`);
+    assert.match(game.panel.innerHTML,/Bays searched 2\/3/);
+    game.run("state.turn.acted=false;Object.assign(E.active(state),{x:6,y:5});E.interact(state,6,6);render();");
+    assert.equal(game.checkpoint().clears.deepworkssurvey,1);
+    assert.equal(game.checkpoint().alloy,3);assert.match(game.panel.innerHTML,/Field Alloy recovered/);
+    game.click('next');game.click('deploy');
+    game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:2,y:1});E.interact(state,3,1);render();");
+    assert.match(game.panel.innerHTML,/Activate both panels · 1\/2 online/);
+    assert.deepEqual(game.checkpoint().suspended.battle.traceActivated,['N']);
+    assert.equal(game.checkpoint().suspended.battle.traceStart,undefined);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/Activate both panels · 1\/2 online/);
+    game.run(`for(const u of state.units.filter(u=>u.side==='enemy'))u.hp=0;
+      state.index=state.order.indexOf('rook');state.turn.acted=false;Object.assign(E.active(state),{x:2,y:6});E.interact(state,3,6);
+      for(let turn=0;turn<100&&state.phase==='battle';turn++)E.finishTurn(state);render();`);
+    assert.equal(game.checkpoint().clears.deepworksfoundry,1);assert.equal(game.checkpoint().alloy,6);
+    game.click('next');game.click('deploy');
+    assert.match(game.panel.innerHTML,/Disable the shield relays/);
+    game.run(`state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:4,y:1});E.interact(state,5,1);
+      state.turn.acted=false;Object.assign(E.active(state),{x:3,y:6});E.interact(state,4,6);
+      const boss=state.units.find(u=>u.id==='iron-sentinel');boss.hp=1;
+      Object.assign(E.active(state),{x:7,y:3});state.turn.acted=false;E.attack(state,boss,'',()=>0);render();`);
+    assert.equal(game.checkpoint().clears.deepworkssentinel,1);
+    assert.equal(game.checkpoint().alloy,9);
+    assert.match(game.panel.innerHTML,/Deepworks Trials completed/);
+    game.click('results-home');
+    assert.match(game.panel.innerHTML,/Trials complete/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).alloy"),9);
+    for(const mutation of [
+      "profile.alloy=-1","profile.alloy=1000","profile.bonds={'rook|iven':1}",
+      "profile.units.rook.specialization='bogus'","profile.units.rook.gearRefined=['targeting-lens']"
+    ])assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+    game=openGame(file,game.storage);
+    assert.match(game.panel.innerHTML,/Trials complete/);
+    game.click('menu','squad');
+    assert.match(game.panel.innerHTML,/Refined · <span class="gain">\+1 DEF/);
+    assert.match(game.panel.innerHTML,/Specialization &amp; squad bonds · Vanguard/);
+  });
+}
