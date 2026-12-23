@@ -435,3 +435,54 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.match(game.panel.innerHTML,/Specialization &amp; squad bonds · Vanguard/);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' confirms Tactical Orders, resumes exact charge and route, and persists new Mission Honors',()=>{
+    const p=E.newProfile();
+    p.clears={rescue:1};p.credits=1000;
+    E.placeFacility(p,'command',0);E.upgradeFacility(p,'command');
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    assert.match(game.panel.innerHTML,/Mission Honors/);
+    game.click('menu','campaign');
+    game.click('episode','rescue');game.click('deploy');
+    assert.match(game.panel.innerHTML,/Tactical orders/);
+    assert.match(game.panel.innerHTML,/2 \/ 2/);
+    const tile=()=>game.run("E.reachable(state,E.active(state)).map(p=>p.x+','+p.y)[0]");
+    game.click('tile',tile());game.click('confirm-move');
+    if(game.panel.innerHTML.includes('data-action="dismiss-rescue-tips"'))game.click('dismiss-rescue-tips');
+    game.click('mode','order-advance');game.click('order-advance');
+    assert.equal(game.checkpoint().suspended.battle.tactical.used.length,1);
+    assert.equal(game.checkpoint().suspended.battle.turn.advanceLimit,2);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/1 \/ 2/);
+    assert.equal(game.run('state.turn.acted'),true);
+    assert.ok(game.run('E.reachable(state,E.active(state)).every(p=>E.movementPath(state,p.x,p.y).length<=3)'));
+    game.click('tile',tile());game.click('confirm-move');
+    assert.equal(game.run('state.turn.moved'),true);
+    game.run(`state.round=2;state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};
+      Object.assign(E.active(state),{x:2,y:4});const ally=state.units.find(u=>u.id==='tarn');
+      Object.assign(ally,{x:3,y:4});ally.hp-=5;ally.status.root=1;ally.status.stun=1;resetControls();render();`);
+    game.click('mode','order-aid');game.click('tile','3,4');
+    assert.match(game.panel.innerHTML,/Restore 5 HP/);
+    game.click('commit');
+    assert.match(game.panel.innerHTML,/0 \/ 2/);
+    assert.equal(game.run("state.units.find(u=>u.id==='tarn').hp===state.units.find(u=>u.id==='tarn').maxHP"),true);
+    assert.ok(game.run("!state.units.find(u=>u.id==='tarn').status.root && !state.units.find(u=>u.id==='tarn').status.stun"));
+    game.run("for(const u of state.units.filter(u=>u.civilian))u.extracted=true;state.phase='victory';render();");
+    assert.match(game.panel.innerHTML,/Tactical orders issued/);
+    assert.match(game.panel.innerHTML,/Emergency Aid/);
+    assert.deepEqual(game.checkpoint().honors.rescue,['squad']);
+    assert.deepEqual(game.checkpoint().runHistory.rescue[0].orders.map(o=>o.id),['advance','aid']);
+    assert.equal(game.checkpoint().runHistory.rescue[0].summary.ordersUsed,2);
+    game.click('results-home');
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).honors.rescue[0]"),'squad');
+    for(const mutation of ["profile.honors.rescue=['elite']","profile.runHistory.rescue[0].summary.ordersUsed=3",
+      "delete profile.runHistory.rescue[0].orders","profile.runHistory.rescue[0].won=false"]){
+      assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+    }
+    game=openGame(file,game.storage);
+    assert.match(game.panel.innerHTML,/1 earned/);
+    game.click('menu','archive');
+    assert.match(game.panel.innerHTML,/Everyone Home/);
+  });
+}

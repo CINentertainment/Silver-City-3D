@@ -1,6 +1,18 @@
-> **Current build 0.39.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.40.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.40.0 · Tactical Command and Mission Honors**
+
+After clearing the opening rescue, build the Command Post and upgrade it to level 2 for one or two Tactical Orders per deployment. Orders consume the active combat recruit's normal action, are limited to one per round, and reset on deployment. They are available in the campaign and repeatable Field Operations, not training or Challenge Operations.
+
+- **Coordinated Advance:** after normal movement, spend an action to move up to two more tiles through a legal route. It does not grant another attack or bypass Root, terrain or Overwatch.
+- **Brace Order:** grant a living combat recruit Guard and restore their counter (self or ally within two tiles and clear line of sight).
+- **Emergency Aid:** heal a living ally, including a civilian, for up to five HP and remove Root and Stun within two tiles and clear line of sight. It cannot revive, remove Burn or Poison, or spend field supplies.
+
+Earn persistent **Mission Honors** by winning campaign missions and individual Field Operation difficulty variants: Everyone Home (all four deployed recruits survive and everyone is extracted where applicable), Field Discipline (no supplies or orders used), and Elite Service (Veteran or Commander). Each Honor counts once per mission or operation variant. At 12 Honors earn the Command Weave uniform; at 30 earn Distinction Arc, a weapon impact cosmetic. Both are free, cosmetic-only unlocks. Field Command shows the milestones, preparation shows applicable Honors, and results and Archive show achievements and orders issued.
+
+Existing profiles, missions, story canon, save key and backup version remain intact. Suspended older battles resume under their original rules (no new orders or Honors until a fresh deployment); old clears are not retroactively credited. Export your save before updating; do not downgrade after saving new progress. The standalone and web editions are built from the same source without additional dependencies.
 
 **Build 0.39.0 · Deepworks Trials and Squad Progression**
 

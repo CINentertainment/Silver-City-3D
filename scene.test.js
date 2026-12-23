@@ -274,3 +274,23 @@ test('Deepworks switchyard, foundry and sentinel render distinct scenes with fin
   }
   assert.equal(new Set(signatures).size,3);
 });
+
+test('Honor outfit and Distinction Arc render unique finite geometry at every camera angle',()=>{
+  let next;
+  const scene=loadScene({Silver:E,performance:{now:()=>0},requestAnimationFrame:fn=>{next=fn;return 1;},cancelAnimationFrame(){}});
+  const recruit={...E.recruits[0],branch:'Sword',tier:3};
+  function render(angle,cosmetics,play=''){
+    const paths=[],fills=[];
+    const ctx={beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.push([x,y]);},closePath(){},
+      fill(){fills.push(this.fillStyle);},stroke(){fills.push(this.strokeStyle);},setTransform(){},clearRect(){},fillRect(){},fillText(){}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    scene.paintArmory(canvas,angle,{...recruit,cosmetics},play);
+    if(play)for(const t of [200,350,500,650])next(t);
+    assert.ok(paths.length>0&&paths.every(pair=>pair.every(Number.isFinite)));
+    return JSON.stringify([paths,fills]);
+  }
+  for(const angle of scene.angles.keys()){
+    assert.notEqual(render(angle,{}),render(angle,{outfit:'commandweave'}));
+    assert.notEqual(render(angle,{},'weapon'),render(angle,{effect:'distinction'},'weapon'));
+  }
+});

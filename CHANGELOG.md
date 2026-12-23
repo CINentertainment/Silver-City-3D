@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.40.0 · Tactical Command and Mission Honors
+
+- Command Post levels 1 and 2 grant one and two deployment-scoped orders after the opening rescue. Each consumes the active recruit's action, at most one order per round; training and Challenge Operations are excluded.
+- Coordinated Advance grants a capped legal second movement; Brace Order grants Guard and renews the counter; Emergency Aid restores up to five HP and clears Root/Stun from living allies or civilians.
+- Added persistent, one-time Everyone Home, Field Discipline and Elite Service Honors; operation variants have independent records. Command Weave (12 Honors) and Distinction Arc (30) are earned cosmetic rewards, not stat bonuses or repeatable currency.
+- Added styled tactical controls, targeting previews, charge counts, order outcome feedback, preparation and Archive Honor records, and Field Command milestones; added original uniform and weapon impact rendering.
+- Both editions share the engine and save format. Older suspended missions remain playable without retroactive orders or Honors; no replacement missions, story canon or third-party dependencies.
+- Automated verification: 109 game tests passed (including both packaged editions, legal-action Deepworks run using orders, and finite cosmetic renderer geometry); paired Studio 66 Python and 6 UI tests passed, and all local launch routes responded. Manual Windows visual and human balance checks remain pending.
+
 # Silver City 3D · Build 0.39.0 · Deepworks Trials and Squad Progression
 
 - Three sequential, optional game-only simulations follow either Annex Aftermath route and the completed Recovery Circuit: Switchyard Survey, Foundry Transfer and Iron Sentinel. Four campaign difficulties, mission-specific terrain, opponents, briefings, progression, rewards, replays and archive records.

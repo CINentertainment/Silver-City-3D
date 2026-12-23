@@ -129,3 +129,24 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .gear-option button[data-action="gear-refine"]{border-color:#876ea9;white-space:normal}
 @media(max-width:520px){.specialization-grid{grid-template-columns:1fr}.bond-list li{grid-template-columns:minmax(0,1fr) minmax(40px,.6fr) auto}}
 .alloy-balance{color:#bfe4f8;border:1px solid #617b9b;padding:7px 12px;border-radius:5px;background:#1c293b}
+
+/* Enhancement 008 — command orders, honors and earned cosmetics. */
+.tactical-orders{display:grid;gap:.55rem;margin:.9rem 0;padding:.8rem;background:linear-gradient(150deg,#30253f,#1d2534 90%);border:1px solid #8067a5;border-radius:9px}
+.tactical-orders h3,.tactical-orders p{margin:0}
+.tactical-orders h3{font-size:1rem;color:#e9d9ff}
+.order-balance,.honor-total{font-variant-numeric:tabular-nums;font-size:.85rem;background:#342a49;border:1px solid #9d86c0;color:#f0ddff;padding:.28rem .55rem;border-radius:6px}
+.order-options{display:grid;gap:.45rem}
+.order-options>div{display:grid;gap:.25rem}
+.order-options button{width:100%;white-space:normal;text-align:left;border-color:#9b83bf}
+.order-options small{color:#d1c5e2;font-size:.8rem;line-height:1.35}
+.honor-progress{background:linear-gradient(125deg,#282038,#1a2536);border-color:#7a6598;margin-block:.8rem}
+.honor-milestones,.honor-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:.6rem;margin:.6rem 0}
+.honor-milestones>div,.honor-list>div{display:grid;gap:.3rem;min-width:0;border:1px solid #625878;background:#292536;padding:.65rem;border-radius:8px}
+.honor-milestones progress{width:100%;height:.6rem;accent-color:#d4bbf4}
+.honor-milestones small,.honor-list small{color:#c9b8e1}
+.honor-list span{font-size:.82rem;color:#d1c9e0}
+.honor-list .honor-earned{border-color:#bca0e9;background:linear-gradient(140deg,#49375d,#2a243b)}
+.honor-list .honor-earned strong{color:#f4e3c7}
+.honor-inline{color:#e2c9ff;font-size:.85rem}
+.order-history{padding-left:1.4rem;color:#ded0f4;font-size:.9rem}
+@media(max-width:450px){.honor-milestones,.honor-list{grid-template-columns:1fr}.tactical-orders .row{gap:.35rem}}

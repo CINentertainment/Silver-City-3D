@@ -244,7 +244,7 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed){
+function playTrial(profile,id,difficulty,seed,withOrders=false){
   const rng=seeded(seed),state=E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
@@ -284,6 +284,14 @@ function playTrial(profile,id,difficulty,seed){
       const reachable=foes.find(u=>!E.attackBlock(state,u,''));
       if(reachable&&E.attack(state,reachable,'',rng))attacks++;
     }
+    if(withOrders&&!state.turn.acted&&E.ordersRemaining(state)){
+      if(needsObjective&&!E.orderBlock(state,'advance',actor)){
+        assert.ok(E.issueOrder(state,'advance',actor));
+        const extra=nextPosition(state,actor,E.reachable(state,actor),goals,1);
+        if(extra){assert.ok(E.movementPath(state,extra.x,extra.y).length<=3);if(E.move(state,extra.x,extra.y,rng))moves++;}
+      }else if(!E.orderBlock(state,'aid',actor))assert.ok(E.issueOrder(state,'aid',actor));
+      else if(!E.orderBlock(state,'brace',actor))assert.ok(E.issueOrder(state,'brace',actor));
+    }
     if(!state.turn.acted)E.guard(state);
     if(state.phase==='battle')E.finishTurn(state);
   }
@@ -312,4 +320,27 @@ test('Deepworks seeded Recruit, Veteran and Commander playthroughs remain winnab
     }
     assert.equal(p.alloy,['veteran','commander'].includes(difficulty)?12:9);
   }
+});
+
+test('Legal-action Deepworks campaign with Command Post orders earns persistent honors and records',()=>{
+  let p=trialProfile();
+  p.credits+=300;
+  assert.ok(E.placeFacility(p,'command',2));
+  assert.ok(E.upgradeFacility(p,'command'));
+  let total=0;
+  for(const [index,id] of E.deepworksEpisodes.entries()){
+    const {state,moves,attacks,interactions}=playTrial(p,id,'agent',20261223+index,true);
+    assert.equal(state.phase,'victory',JSON.stringify({id,round:state.round,log:state.log.slice(0,12)}));
+    assert.ok(moves>0&&attacks>0);assert.equal(interactions,index===0?3:2);
+    assert.ok(state.tactical.used.length<=2);
+    total+=state.tactical.used.length;
+    p=E.settle(state);
+    assert.equal(p.runHistory[id][0].summary.ordersUsed,state.tactical.used.length);
+    if(state.tactical.used.length)assert.ok(!E.honorsFor(p,id).includes('discipline'));
+    assert.ok(E.validHonors(p));
+    console.log('Command Post legal-action run:',id,'rounds',state.round,'orders',state.tactical.used.map(o=>o.id),'honors',E.honorsFor(p,id));
+  }
+  assert.ok(total>0);
+  assert.ok(E.honorCount(p)>0);
+  assert.equal(p.alloy,9);
 });

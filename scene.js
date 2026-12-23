@@ -1650,6 +1650,14 @@ const Scene = (() => {
           }
         }
         if (!unit.civilian && unit.side !== 'enemy') {
+          if (unit.cosmetics?.outfit === 'commandweave') {
+            // Lavender command tabs and paired gold service stripes sit above the coat.
+            const tabs=['#dfc8ff','#66517d','#ac91cb'],ribbon=['#ffe5aa','#8b704b','#d6b77d'];
+            for (const side of [-1,1]) {
+              box(x+side*(armor*.5+.018)-.048,y-.09,.453,.096,.16,.053,tabs);
+              box(x+side*armor*.28-.019,y+.14,.352,.038,.024,.074,ribbon);
+            }
+          }
           // Functional loadout parts sit above the existing cosmetic outfit.
           const fabric = ['#66758d','#28364b','#425671'];
           const plating = ['#a6b5c6','#526477','#76899f'];
@@ -2204,6 +2212,15 @@ const Scene = (() => {
             ctx.lineTo(endX + dx * scale, endY + dy * scale);
           }
           ctx.stroke();
+        }
+        if (attack.finish === 'distinction' && impact >= 1) {
+          const radius=10+20*phase;
+          ctx.lineWidth=2;
+          for (const side of [-1,1]) {
+            outline([[endX+side*radius,endY-8],[endX+side*(radius*.55),endY-20],
+              [endX+side*(radius*.2),endY-11]],null,'#d9bcff',2);
+          }
+          outline([[endX,endY-radius],[endX+radius,endY],[endX,endY+radius],[endX-radius,endY]],null,'#fff0c4',2);
         }
         if (attack.damage && Object.hasOwn(palette, attack.element)) {
           elementalImpact(ctx, attack.element, bx, by, phase, zoom);

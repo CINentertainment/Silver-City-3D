@@ -293,6 +293,8 @@
     pumpjacket: { name: 'Pump Station Field Jacket', slot: 'outfit', mission: 'echoes', colors: ['#648884', '#263b42', '#3d625e'] },
     salvagespark: { name: 'Salvage Spark', slot: 'effect', expedition: true, colors: ['#ffc47e', '#8c4b49', '#ed8056'] },
     relaycrest: { name: 'Relay Crest', slot: 'effect', challenge: true, colors: ['#a8f6dc', '#3e9486', '#74cdb6'] },
+    commandweave: { name: 'Command Weave', slot: 'outfit', honors: 12, colors: ['#e2cfff','#33283f','#9b84bc'] },
+    distinction: { name: 'Distinction Arc', slot: 'effect', honors: 30, colors: ['#fff3cd','#76548d','#d5b4fb'] },
     nightwatch: { name: 'Nightwatch', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#8770bd', '#342452', '#554174'] },
     silverline: { name: 'Silverline', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#dce5f3', '#77869c', '#a8b6ce'] },
     cinder: { name: 'Cinder Patrol', slot: 'outfit', cost: 60, price: '$2.99', colors: ['#ca9569', '#5c322b', '#915943'] },
@@ -304,7 +306,7 @@
   function unlockCosmetic(profile, id) {
     if (!Object.hasOwn(cosmetics, id) || profile.cosmeticsOwned.includes(id)) return false;
     const item = cosmetics[id];
-    if (item.challenge || item.expedition || item.mission || profile.styleTokens < item.cost) return false;
+    if (item.challenge || item.expedition || item.mission || item.honors || profile.styleTokens < item.cost) return false;
     profile.styleTokens -= item.cost;
     profile.cosmeticsOwned.push(id);
     return true;
@@ -1166,6 +1168,7 @@
     profile.cosmeticsOwned ??= [];
     profile.alloy ??= 0;
     profile.bonds ??= {};
+    profile.honors ??= {};
     if (!profile.fieldKitsIssued) {
       profile.stock.push('Relay Patch', 'Trauma Kit', 'Smoke Canister');
       profile.fieldKitsIssued = true;
@@ -1194,7 +1197,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validHonors(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -1552,7 +1555,7 @@
   const campFacilities = {
     clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
     workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks engineering kits and armor/module refinement.' },
-    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear.' }
+    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear. After the opening rescue, gain one tactical order per level per deployment.' }
   };
   const campRecipes = {
     medical: { label: 'Medical kit', level: 1, stock: ['Medkit', 'Dressing'] },
@@ -1640,6 +1643,140 @@
     return true;
   }
 
+  // A campaign-owned Command Post supplies a finite, non-replenishing allowance.
+  // Orders spend the active recruit's normal action; no bonus attack or supply is granted.
+  const tacticalOrders = {
+    advance: { title:'Coordinated Advance', detail:'After moving, spend the action to move up to two additional tiles.', self:true },
+    brace: { title:'Brace Order', detail:'Give a recruit Guard and restore their counter, within 0–2 tiles and line of sight.' },
+    aid: { title:'Emergency Aid', detail:'Restore up to 5 HP and remove Root and Stun from an ally or civilian within 0–2 tiles and line of sight.' }
+  };
+  function orderCapacity(profile, episode, practice = false) {
+    return !practice && (Object.hasOwn(episodes,episode) || Object.hasOwn(operations,episode)) &&
+      episodeClears(profile,'rescue') > 0 ? Math.min(2,Math.max(0,campLevel(profile,'command'))) : 0;
+  }
+  function ordersRemaining(state) {
+    return state.tactical ? Math.max(0,state.tactical.capacity-state.tactical.used.length) : 0;
+  }
+  function orderBlock(state, id, target) {
+    if (!Object.hasOwn(tacticalOrders,id)) return 'Unknown tactical order.';
+    const actor = active(state);
+    if (state.phase !== 'battle' || !actor || actor.side !== 'ally' || actor.civilian || actor.hp <= 0 ||
+        actor.extracted || actor.status.stun || state.turn.acted) return 'Action unavailable this activation.';
+    if (state.practice || !honorEligible(state.episode) || !ordersRemaining(state)) return 'No tactical orders remain.';
+    if (state.tactical.used.some(order=>order.round===state.round)) return 'One tactical order per round.';
+    if (id==='advance') {
+      if (target !== actor || !state.turn.moved || actor.status.root) return 'Move first; Root prevents the additional movement.';
+      if (!reachable({...state,turn:{...state.turn,advanceLimit:2}},actor).length) return 'No open route within two tiles.';
+      return '';
+    }
+    if (!target || !state.units.includes(target) || target.side !== 'ally' || target.hp <= 0 || target.extracted)
+      return 'Choose a living ally on the field.';
+    if (!inRange(actor,target,[0,2],state)) return 'Choose an ally within two tiles and clear line of sight.';
+    if (id==='brace') {
+      if (target.civilian) return 'Brace Order requires a combat recruit.';
+      if (target.guard && target.counter) return 'That recruit already has Guard and a ready counter.';
+    } else if (target.hp >= target.maxHP && !target.status.root && !target.status.stun) {
+      return 'No HP, Root or Stun to restore.';
+    }
+    return '';
+  }
+  function issueOrder(state,id,target) {
+    const actor=active(state);
+    if (orderBlock(state,id,target)) return false;
+    state.turn.acted=true;
+    state.tactical.used.push({id,round:state.round,actor:actor.id,target:target.id});
+    if (id==='advance') {
+      state.turn.moved=false;
+      state.turn.reposition=true;
+      state.turn.advanceLimit=2;
+      addLog(state,actor.name+' receives Coordinated Advance: up to two more tiles.');
+    } else if (id==='brace') {
+      target.guard=true;
+      target.counter=true;
+      addLog(state,actor.name+' orders '+target.name+' to brace: Guard and a ready counter.');
+      state.onAid?.(actor,target,{name:tacticalOrders[id].title,aidLabel:'GUARD · COUNTER READY'});
+    } else {
+      const healing=Math.min(5,target.maxHP-target.hp);
+      const cleared=[target.status.root?'ROOT':'',target.status.stun?'STUN':''].filter(Boolean);
+      target.hp+=healing;
+      delete target.status.root;
+      delete target.status.stun;
+      addLog(state,actor.name+' sends emergency aid to '+target.name+': '+healing+' HP'+(cleared.length?', clears '+cleared.join(' and '):'')+'.');
+      state.onAid?.(actor,target,{name:tacticalOrders[id].title,healing,heal:true,aidLabel:cleared.length?'CLEARS '+cleared.join(' / '):'AID'});
+    }
+    return true;
+  }
+  function validTacticalState(state) {
+    const data=state.tactical;
+    if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
+    if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
+        !Array.isArray(state.order) || !Number.isSafeInteger(state.round) || state.round<1 ||
+        state.practice || state.episode===relayChallenge.id ||
+        !(Object.hasOwn(episodes,state.episode)||Object.hasOwn(operations,state.episode)) ||
+        data.capacity!==orderCapacity(state.snapshot,state.episode) || !Array.isArray(data.used) ||
+        data.used.length>data.capacity || new Set(data.used.map(entry=>entry?.round)).size!==data.used.length ||
+        !data.used.every(entry=>layoutObject(entry) && Object.hasOwn(tacticalOrders,entry.id) &&
+          Number.isSafeInteger(entry.round) && entry.round>=1 && entry.round<=state.round &&
+          state.units.some(u=>u.id===entry.actor&&u.side==='ally'&&!u.civilian) &&
+          state.units.some(u=>u.id===entry.target&&u.side==='ally'&&(entry.id==='aid'||!u.civilian)) &&
+          (entry.id!=='advance'||entry.actor===entry.target))) return false;
+    if (state.turn.advanceLimit===undefined) return true;
+    const last=data.used.at(-1);
+    return state.turn.advanceLimit===2 && state.turn.acted===true && state.turn.reposition===true &&
+      last?.id==='advance' && last.round===state.round && last.actor===active(state)?.id;
+  }
+
+  // Independent commendations record new victories, not past archive entries.
+  const missionHonors = {
+    squad: { title:'Everyone Home', detail:'Deploy four recruits; all survive and, for crew rescue or boarding, extract everyone.' },
+    discipline: { title:'Field Discipline', detail:'Win without consuming field supplies or issuing tactical orders.' },
+    elite: { title:'Elite Service', detail:'Win on Veteran or Commander difficulty.' }
+  };
+  function honorEligible(id) { return Object.hasOwn(episodes,id)||Object.hasOwn(operations,id); }
+  function honorsFor(profile,id) { return profile.honors?.[id] ?? []; }
+  function honorCount(profile) { return Object.values(profile.honors??{}).reduce((n,list)=>n+list.length,0); }
+  function validHonors(profile) {
+    const honors=profile.honors;
+    if (honors!==undefined && (!layoutObject(honors) || !Object.entries(honors).every(([id,list])=>
+        honorEligible(id) && (Object.hasOwn(operations,id)?Boolean(profile.records?.[id]):episodeClears(profile,id)>0) &&
+        Array.isArray(list) && list.length>0 && list.length<=Object.keys(missionHonors).length &&
+        new Set(list).size===list.length && list.every(key=>Object.hasOwn(missionHonors,key)) &&
+        (!list.includes('elite')||(Array.isArray(clearedDifficulties(profile,id))&&clearedDifficulties(profile,id).some(d=>['veteran','commander'].includes(d))))))) return false;
+    const total=honorCount(profile),owned=profile.cosmeticsOwned??[];
+    if (!Array.isArray(owned)) return false;
+    return Object.entries(cosmetics).filter(([,c])=>c.honors).every(([id,c])=>{
+      const awarded=owned.includes(id);
+      if (awarded && total<c.honors) return false;
+      return awarded || Object.values(profile.units??{}).every(unit=>
+        !Object.values(unit.cosmetics??{}).includes(id) &&
+        Object.values(unit.looks??{}).every(look=>!Object.values(look??{}).includes(id)));
+    });
+  }
+  function achievedHonors(state) {
+    if (!state.tactical || state.phase!=='victory'||!honorEligible(state.episode)) return [];
+    const mission=missionFor(state.episode),summary=missionSummary(state);
+    const allCrew=(!mission.escort||summary.crewExtracted===mission.escort.count) &&
+      (!mission.departure||(summary.crewExtracted===mission.departure.crew.length&&summary.squadBoarded===summary.deployed));
+    return [
+      ...(summary.deployed===deploymentLimit&&summary.standing===summary.deployed&&allCrew?['squad']:[]),
+      ...(summary.suppliesUsed===0&&state.tactical.used.length===0?['discipline']:[]),
+      ...(['veteran','commander'].includes(battleDifficulty(state))?['elite']:[])
+    ];
+  }
+  function grantHonors(profile,state) {
+    state.earnedHonors=achievedHonors(state);
+    profile.honors??={};
+    const previous=honorsFor(profile,state.episode);
+    state.newHonors=state.earnedHonors.filter(id=>!previous.includes(id));
+    if (state.newHonors.length) profile.honors[state.episode]=[...previous,...state.newHonors];
+    state.honorCosmetics=[];
+    const total=honorCount(profile);
+    for (const [id,cosmetic] of Object.entries(cosmetics)) if (cosmetic.honors&&total>=cosmetic.honors&&!profile.cosmeticsOwned.includes(id)) {
+      profile.cosmeticsOwned.push(id);
+      state.honorCosmetics.push(id);
+    }
+  }
+
   function createBattle(profile, episode, practice, formation, difficulty = 'agent') {
     difficulty = battleDifficulty({ episode, difficulty });
     const mission = difficultyMission(episode, difficulty);
@@ -1667,6 +1804,7 @@
       suppliesUsed: 0, fieldKitUses: [], searched: [], relayIntegrity: (mission.defense ?? mission.departure)?.integrity,
       departureStage: mission.departure ? 'controls' : null
     };
+    if (!practice && honorEligible(episode)) state.tactical={capacity:orderCapacity(profile,episode),used:[]};
     if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
     if (mission.stationLog) state.stationLog = { ...mission.stationLog, carrier: null };
@@ -1901,9 +2039,10 @@
     const destinations = [];
     if (unit.status.root || unit.status.stun) return destinations;
     const slipPast = unit.side === 'ally' && unit.branch === 'Daggers';
+    const limit = state.turn?.advanceLimit===2 && unit.id===active(state)?.id ? Math.min(2,stats(unit).move) : stats(unit).move;
     for (const [x, y] of queue) {
       const cost = costs.get(point(x, y));
-      if (cost >= stats(unit).move) continue;
+      if (cost >= limit) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy;
         const key = point(nx, ny);
@@ -2602,6 +2741,7 @@
     return {
       rounds: state.round, standing: squad.filter(unit => unit.hp > 0).length,
       deployed: squad.length, suppliesUsed: state.suppliesUsed,
+      ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
       relayIntegrity: state.relayIntegrity,
       squadBoarded: squad.filter(unit => unit.extracted).length,
       crewExtracted: state.units.filter(unit => unit.civilian && unit.extracted).length
@@ -2636,6 +2776,7 @@
       credits: 0,
       styleTokens: 0,
       contracts: [],
+      ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
       ...details
     }, ...previous].slice(0, archiveLimit);
     return profile;
@@ -2696,6 +2837,7 @@
       });
     }
     grantBonds(profile,state);
+    grantHonors(profile,state);
     const campCredits = 8 * campLevel(profile, 'command');
     if (campCredits) state.campCredits = campCredits;
     if (profile.camp?.job?.remaining === 1) {
@@ -2773,7 +2915,7 @@
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;

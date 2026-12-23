@@ -1,3 +1,14 @@
+# Build 0.40.0 acceptance checklist
+
+1. Export a 0.39 backup and update at the same origin. Confirm existing progression, equipped gear, bonds, refinement, cosmetics, presets, currency and suspended battle. An old suspended battle must not gain new orders or Honors; deploy anew.
+2. Clear the opening rescue, build Command Post level 1, deploy and confirm one order; upgrade to level 2 and deploy with two. Confirm training and Challenge Operations have none.
+3. Move a recruit, preview and confirm Coordinated Advance, then move at most two tiles on the highlighted path. Check normal action is spent, no second attack is allowed, and Root and obstacles still constrain movement. Suspend and reload before committing the extra move.
+4. Preview Brace Order against a wounded or healthy recruit, self, civilian and out-of-range ally. Confirm Guard and restored counter only for a living reachable combat recruit. Try Emergency Aid on a wounded or rooted/stunned ally and civilian; confirm up to five HP and Root/Stun removal, no cure of other statuses or revival.
+5. Verify one order per round, capacity persists across reload, and an abort/new deployment resets charges. Inspect disabled controls and targeting in Enhanced, Performance and Grid views; test keyboard focus.
+6. Clear four-recruit missions with all survivors and complete applicable crew extraction, with and without supplies or orders; on Veteran/Commander earn Elite Service. Compare Honor records in preparation, results, Field Command and Archive. Replay the same mission and operation variant; no duplicate Honor or reward. Other operation variants count separately.
+7. At 12 and 30 Honors, preview Command Weave and Distinction Arc in Armory. Equip them, rotate the model, preview the attack, export/import and reload; verify no stat change and no purchase method.
+8. Repeat representative campaign, Field Operation and Deepworks clears using actual orders. Verify existing objective, reward, difficulty and progression rules remain intact. Automated tests do not substitute for manual Windows visual and human balance acceptance.
+
 # Build 0.39.0 acceptance checklist
 
 1. Export a 0.38 save backup and update at the same origin. Confirm earlier mission progress, currency, gear, mastery, presets and any suspended battle remain intact. Avoid downgrading once new progression has been saved.
