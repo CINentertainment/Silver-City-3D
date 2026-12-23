@@ -34,3 +34,12 @@ select option{background:#202636;color:#f3eaf9}
 /* Avoid moving targets: no hover transforms, animated gradients, or decoration on map hit regions. */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){button,select{border:1px solid ButtonText}.hub-bar nav button[aria-pressed=true]{outline:2px solid Highlight}}
+
+/* Field Operations: persistent, readable progression and difficulty clears. */
+.operation-progress { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; margin:.65rem 0; }
+.operation-progress progress { width: 100%; max-width: 12rem; height:.7rem; accent-color:#bba2e8; }
+.operation-progress span, .operation-cleared { font-size:.82rem; color:#cdb9f2; }
+.operation-cleared { margin-left:.55rem; font-weight:normal; }
+.operation-locked { border-left:3px solid #bda2e5; padding-left:.65rem; }
+.operation-card details { margin:.65rem 0; }
+.operation-card details summary { cursor:pointer; }

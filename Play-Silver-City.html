@@ -301,6 +301,15 @@ select option{background:#202636;color:#f3eaf9}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){button,select{border:1px solid ButtonText}.hub-bar nav button[aria-pressed=true]{outline:2px solid Highlight}}
 
+/* Field Operations: persistent, readable progression and difficulty clears. */
+.operation-progress { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; margin:.65rem 0; }
+.operation-progress progress { width: 100%; max-width: 12rem; height:.7rem; accent-color:#bba2e8; }
+.operation-progress span, .operation-cleared { font-size:.82rem; color:#cdb9f2; }
+.operation-cleared { margin-left:.55rem; font-weight:normal; }
+.operation-locked { border-left:3px solid #bda2e5; padding-left:.65rem; }
+.operation-card details { margin:.65rem 0; }
+.operation-card details summary { cursor:pointer; }
+
 </style>
 </head>
 <body>
@@ -534,7 +543,13 @@ select option{background:#202636;color:#f3eaf9}
     { id: 'signal', title: 'Signal Intact', episode: 'siege', reward: 80,
       description: 'Replay Relay Under Siege and finish with all six relay integrity.', met: recap => recap.relayIntegrity === 6 },
     { id: 'headcount', title: 'Full Headcount', episode: 'missing', reward: 100,
-      description: 'Replay The Missing Crew and extract both crew members.', met: recap => recap.crewExtracted === 2 }
+      description: 'Replay The Missing Crew and extract both crew members.', met: recap => recap.crewExtracted === 2 },
+    { id: 'service-team', title: 'All Present', episode: 'service', reward: 65,
+      description: 'Replay Service Line with a full four-person squad and finish with everyone standing.',
+      met: recap => recap.deployed === deploymentLimit && recap.standing === recap.deployed },
+    { id: 'junction-ready', title: 'Resourceful', episode: 'blackout', reward: 85,
+      description: 'Replay Blackout with a full squad, everyone standing, and at most one field supply used.',
+      met: recap => recap.deployed === deploymentLimit && recap.standing === recap.deployed && recap.suppliesUsed <= 1 }
   ];
   const enemies = [
     { id: 'watch', name: 'Gate Watch', branch: 'Sword', hp: 18, attack: 1, speed: 6, dex: 1, x: 5, y: 3 },
@@ -999,6 +1014,36 @@ select option{background:#202636;color:#f3eaf9}
       ],
       rewards: { credits: 18, supplies: ['Dressing', 'Trauma Kit'] },
       victory: 'Maintenance bays secured'
+    },
+    crossing: {
+      title: 'Crossing Watch', location: 'Transit crossing', requires: 'siege',
+      map: ['###########', '#....#....#', '#..C...C..#', '#..R......#',
+        '#..#..#...#', '#...C...C.#', '#....#....#', '###########'],
+      deploy: { rook: { x: 3, y: 2 }, iven: { x: 4, y: 3 }, nera: { x: 2, y: 3 }, tarn: { x: 4, y: 4 } },
+      defense: { x: 3, y: 3, integrity: 7, rounds: 2 },
+      objective: 'Protect the crossing relay.', advice: 'Hold the central approaches; bring a Relay Patch or a technician.',
+      enemies: [
+        { id: 'crossing-guard', name: 'Crossing Guard', branch: 'Lance', hp: 17, attack: 1, speed: 4, dex: 1, x: 8, y: 2 },
+        { id: 'crossing-shot', name: 'Crossing Lookout', branch: 'Gun', hp: 15, attack: 0, speed: 4, dex: 2, x: 8, y: 5 },
+        { id: 'crossing-flank', name: 'Crossing Scout', branch: 'Daggers', hp: 16, attack: 1, speed: 5, dex: 2, x: 9, y: 3 }
+      ],
+      rewards: { credits: 24, supplies: ['Relay Patch', 'Smoke Canister'] },
+      victory: 'Crossing relay secured'
+    },
+    cache: {
+      title: 'Signal Cache', location: 'Signal depot', requires: 'blackout',
+      map: ['###########', '#X..#.....#', '#...#..D..#', '#..C...C..#',
+        '#.###.##..#', '#.....C...#', '#.........#', '###########'],
+      stationLog: { x: 7, y: 2 }, cargoName: 'signal cache',
+      objective: 'Recover the signal cache and end its carrier’s turn on extraction.',
+      advice: 'Use the central breach or south passage. Protect the returning carrier.',
+      enemies: [
+        { id: 'cache-guard', name: 'Cache Guard', branch: 'Shield', hp: 18, attack: 1, speed: 3, dex: 1, x: 6, y: 3 },
+        { id: 'cache-watch', name: 'Cache Lookout', branch: 'Gun', hp: 15, attack: 1, speed: 4, dex: 2, x: 8, y: 2 },
+        { id: 'cache-reserve', name: 'Cache Reserve', branch: 'Sword', hp: 18, attack: 2, speed: 4, dex: 1, x: 8, y: 5 }
+      ],
+      rewards: { credits: 24, supplies: ['Dressing', 'Trauma Kit'] },
+      victory: 'Signal cache extracted'
     }
   };
   const difficulties = {
@@ -1033,7 +1078,7 @@ select option{background:#202636;color:#f3eaf9}
           { hp: 1.2, attack: 2, speed: 1 } : difficulties.recruit)) : baseEnemies;
       const rounds = { recruit: 2, agent: 2, veteran: 3, commander: 4 }[difficulty];
       return [id, {
-        ...template, id, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
+        ...template, id, group: key, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
         rewards: { levels: reward.levels, credits: template.rewards.credits + reward.credits,
           supplies: [...template.rewards.supplies, ...reward.extra] },
         objective: template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' : template.objective,
@@ -1416,9 +1461,21 @@ select option{background:#202636;color:#f3eaf9}
 
   const operationsUnlocked = profile => episodeClears(profile, 'rescue') > 0;
 
+  function operationUnlocked(profile, id) {
+    if (!operationsUnlocked(profile) || !Object.hasOwn(operations, id)) return false;
+    const prerequisite = operations[id].requires;
+    return !prerequisite || episodeClears(profile, prerequisite) > 0;
+  }
+
+  function operationProgress(profile, id) {
+    if (!Object.hasOwn(operations, id)) return { cleared: 0, total: 0, mastered: false };
+    const variants = Object.values(operations).filter(operation => operation.group === operations[id].group);
+    const cleared = variants.filter(operation => !!profile.records?.[operation.id]).length;
+    return { cleared, total: variants.length, mastered: cleared === variants.length };
+  }
+
   function startOperation(profile, id, formation) {
-    return operationsUnlocked(profile) && Object.hasOwn(operations, id) ?
-      createBattle(profile, id, undefined, formation) : null;
+    return operationUnlocked(profile, id) ? createBattle(profile, id, undefined, formation) : null;
   }
 
   const challengeUnlocked = profile => episodeClears(profile, 'siege') > 0;
@@ -2534,6 +2591,7 @@ select option{background:#202636;color:#f3eaf9}
   }
 
   const operationFirstClear = { credits: 20, supplies: ['Medkit'] };
+  const operationMastery = { credits: 80, styleTokens: 15 };
 
   function grantRecruitProgress(profile, state, levels) {
     for (const unit of state.units.filter(unit => unit.side === 'ally' && !unit.civilian)) {
@@ -2600,13 +2658,17 @@ select option{background:#202636;color:#f3eaf9}
         state.newRecord = true;
       }
       const { credits, supplies, levels } = operation.rewards;
-      state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits;
+      state.masteryEarned = firstClear && operationProgress(profile, operation.id).mastered;
+      state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits +
+        (state.masteryEarned ? operationMastery.credits : 0);
+      state.styleReward = state.masteryEarned ? operationMastery.styleTokens : 0;
+      profile.styleTokens += state.styleReward;
       state.supplyRewards = [...supplies, ...(firstClear ? operationFirstClear.supplies : [])];
       profile.credits += state.creditReward;
       profile.stock.push(...state.supplyRewards);
       grantRecruitProgress(profile, state, levels);
       return updateRoster(archiveRun(profile, state, {
-        firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels
+        firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels, styleTokens: state.styleReward
       }));
     }
     profile.clears = { ...profile.clears, rescue: episodeClears(profile, 'rescue'),
@@ -2648,7 +2710,7 @@ select option{background:#202636;color:#f3eaf9}
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
@@ -4653,7 +4715,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.34.0';
+const buildNumber = '0.35.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -5106,7 +5168,7 @@ function epilogueScene(scene, replay) {
 function archiveMenu() {
   const ids = [...Object.keys(E.episodes).filter(id => E.episodeUnlocked(profile, id)),
     ...(E.challengeUnlocked(profile) ? [E.relayChallenge.id] : []),
-    ...(E.operationsUnlocked(profile) ? Object.keys(E.operations) : [])];
+    ...Object.keys(E.operations).filter(id => E.operationUnlocked(profile, id))];
   const selectedId = ids.includes(archiveMission) ? archiveMission : ids[0];
   const mission = E.missionFor(selectedId);
   const runs = profile.runHistory?.[selectedId] ?? [];
@@ -5605,9 +5667,16 @@ function commandRoom() {
     shortages ? shortages + ' recruits are below their supply targets.' :
     unready ? unready + ' recruits have empty or over-capacity packs.' :
     hasPlan ? 'Deployed recruits meet their supply targets.' : 'Supplies packed. No restock targets saved.';
+  const fieldGroups = Object.values(E.operations).filter(operation => operation.difficulty === 'agent');
+  const openGroups = fieldGroups.filter(operation => E.operationUnlocked(profile, operation.id));
+  const fieldProgress = openGroups.map(operation => E.operationProgress(profile, operation.id));
   const operations = E.operationsUnlocked(profile) ?
     '<section class="panel"><h3>Field Operations</h3><p>' +
-    [...new Set(Object.values(E.operations).map(operation => operation.name))].join(' · ') + '</p>' +
+    fieldProgress.reduce((sum, progress) => sum + progress.cleared, 0) + ' / ' +
+    fieldProgress.reduce((sum, progress) => sum + progress.total, 0) + ' available difficulties cleared · ' +
+    fieldProgress.filter(progress => progress.mastered).length + ' / ' + fieldGroups.length + ' operations mastered</p>' +
+    '<p class="muted">' + (openGroups.length === fieldGroups.length ? 'All operation families unlocked.' :
+      (fieldGroups.length - openGroups.length) + ' more operations unlock through the campaign.') + '</p>' +
     button('menu', 'Open Field Operations', 'operations') + '</section>' : '';
   const aftermath = E.aftermathRoutes[profile.annexAftermath];
   const decisionPending = !next && E.episodeClears(profile, 'annexcommander') && !aftermath;
@@ -5739,18 +5808,35 @@ function operationMenu() {
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
     '</div></section>' + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
-    groups.map(base => '<section class="panel"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
-      Object.values(E.operations).filter(operation => operation.name === base.name &&
-        (fieldDifficulty === 'all' || operation.difficulty === fieldDifficulty)).map(operation => {
-        const { levels, credits, supplies } = operation.rewards;
-        const label = E.difficulties[operation.difficulty].label;
-        return '<div class="record"><h4>' + label + '</h4><p>' + operation.objective + '</p>' +
-          '<p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
-          ' Credits</p><p>' + supplies.join(', ') + '</p>' +
-          (!profile.records?.[operation.id] ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
-            ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '') +
-          button('operation-deploy', 'Deploy · ' + label, operation.id, ready ? 'class="primary"' : 'disabled') + '</div>';
-      }).join('') + '</section>').join('') + '</div>';
+    groups.map(base => {
+      const unlocked = E.operationUnlocked(profile, base.id);
+      const progress = E.operationProgress(profile, base.id);
+      const mastery = E.operationMastery;
+      return '<section class="panel operation-card"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
+        '<div class="operation-progress"><progress value="' + progress.cleared + '" max="' + progress.total +
+        '" aria-label="' + base.name + ' mastery"></progress><span>' + progress.cleared + ' / ' + progress.total +
+        ' cleared' + (progress.mastered ? ' · Mastered' : '') + '</span></div>' +
+        (progress.mastered ? '<p class="credit-text">All difficulties cleared</p>' :
+          '<p class="credit-text">Mastery reward · ' + mastery.credits + ' Credits + ' + mastery.styleTokens + ' Style Tokens</p>') +
+        (!unlocked ? '<p class="operation-locked">Locked · Clear ' + E.episodes[base.requires].title + ' in Campaign.</p>' : '') +
+        (base.advice ? '<p class="muted">' + base.advice + '</p>' : '') +
+        Object.values(E.operations).filter(operation => operation.group === base.group &&
+          (fieldDifficulty === 'all' || operation.difficulty === fieldDifficulty)).map(operation => {
+          const { levels, credits, supplies } = operation.rewards;
+          const label = E.difficulties[operation.difficulty].label;
+          const record = profile.records?.[operation.id];
+          return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
+            '</h4><p>' + operation.objective + '</p>' +
+            '<details><summary>Threat roster · ' + operation.enemies.length + ' enemies</summary><ul>' +
+            operation.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP</li>').join('') +
+            '</ul></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
+            ' Credits</p><p>' + supplies.join(', ') + '</p>' +
+            (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
+              ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '<p class="muted">Best clear · ' + record.rounds +
+                ' rounds · ' + record.standing + '/' + record.deployed + ' standing</p>') +
+            button('operation-deploy', 'Deploy · ' + label, operation.id, unlocked && ready ? 'class="primary"' : 'disabled') + '</div>';
+        }).join('') + '</section>';
+    }).join('') + '</div>';
 }
 
 function questMenu() {
@@ -7670,6 +7756,8 @@ function settleVictory() {
   if (Object.hasOwn(E.operations, state.episode)) {
     resultNote = 'Earned ' + state.creditReward + ' Credits. Added to shared stock: ' +
       state.supplyRewards.join(', ') + '.';
+    if (state.masteryEarned) resultNote += ' Operation mastered! Includes ' + E.operationMastery.credits +
+      ' bonus Credits and ' + state.styleReward + ' Style Tokens.';
     if (!save()) resultNote += ' Browser storage is unavailable. Progress will last for this session.';
     return;
   }
@@ -7687,6 +7775,10 @@ function settleVictory() {
   resultNote += 'Support gained one level. Unused supplies were retained and mission supplies went into the stockpile. ';
   const next = nextEpisode(state.episode);
   if (next && !E.episodeUnlocked(state.snapshot, next)) resultNote += E.episodes[next].title + ' unlocked. ';
+  const unlockedOperations = Object.values(E.operations).filter(operation => operation.difficulty === 'agent' &&
+    operation.requires === state.episode && E.operationUnlocked(profile, operation.id) &&
+    !E.operationUnlocked(state.snapshot, operation.id));
+  if (unlockedOperations.length) resultNote += 'Field Operation unlocked: ' + unlockedOperations.map(operation => operation.name).join(', ') + '. ';
   const earned = E.roster(profile).filter(unit => !state.snapshot.units[unit.id]);
   if (earned.length) resultNote += earned.map(unit => unit.name).join(', ') + ' joined the reserve roster. ';
   if (E.episodes[state.episode]?.aftermath) {

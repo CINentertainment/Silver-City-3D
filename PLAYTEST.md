@@ -1,3 +1,13 @@
+# Build 0.35.0 expansion acceptance checklist
+
+1. Export a 0.34 backup; update in place and confirm your prior progress, Standard operation record, roster and inventory remain intact.
+2. With only the opening rescue cleared, confirm Crossing Watch and Signal Cache are locked and the first three families remain playable.
+3. Clear Relay Under Siege, deploy to Crossing Watch, inspect the relay, play a two-round Recruit defense, and review the result and archive. Test each higher difficulty with a prepared squad.
+4. Clear the blackout episode, deploy to Signal Cache, recover the cache, and return the carrier to extraction; test carrier incapacitation/recovery and suspend/reload.
+5. Clear four distinct difficulties of one family; verify mastery awards 80 Credits and 15 Style Tokens once. Replays should award normal repeatable rewards only.
+6. Replay Service Line and the blackout episode with full-squad survival; for Resourceful, use at most one supply. Confirm the contract payouts are one-time.
+7. Check desktop controls, grid and 3D views, threat-roster expanders, mobile-width overflow, and operation difficulty filters in both entry points. Full human playthrough and difficulty balance are not claimed by the automated tests.
+
 # Silver City 3D · Build 0.31.0 playtest
 
 Extract the ZIP and open **Play-Silver-City.html** in a desktop browser.

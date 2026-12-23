@@ -197,3 +197,35 @@ test('a repeatable operation advances Workshop and expedition rewards without du
     format: 'silver-city-3d-save', version: 1, profile
   })).units.cairn.promotion`), 1);
 });
+
+for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html']) {
+  test(file + ' displays operation gates, mastery, threat previews and preserves new checkpoints', () => {
+    const profile = E.newProfile();
+    profile.wins = 1;
+    const storage = new Map([[saveKey, JSON.stringify(profile)]]);
+    let game = openGame(file, storage);
+    game.click('menu', 'operations');
+    assert.match(game.panel.innerHTML, /Locked · Clear Relay Under Siege/);
+    assert.match(game.panel.innerHTML, /Mastery reward · 80 Credits \+ 15 Style Tokens/);
+    assert.match(game.panel.innerHTML, /Threat roster · 2 enemies/);
+    assert.throws(() => game.click('operation-deploy', 'field-crossing-standard'));
+    profile.clears = { rescue: 1, service: 1, siege: 1, blackout: 1 };
+    storage.set(saveKey, JSON.stringify(profile));
+    game = openGame(file, storage);
+    game.click('menu', 'operations');
+    game.click('operation-deploy', 'field-cache-recruit');
+    assert.equal(game.checkpoint().suspended.battle.episode, 'field-cache-recruit');
+    game = openGame(file, storage);
+    game.click('resume-battle');
+    assert.equal(game.run('state.episode'), 'field-cache-recruit');
+    game.run(`state.index = state.order.indexOf('rook');
+      Object.assign(E.active(state), {x:7,y:3}); E.interact(state,7,2);
+      Object.assign(E.active(state), {x:1,y:1}); E.finishTurn(state); render();`);
+    assert.ok(game.checkpoint().records['field-cache-recruit']);
+    assert.equal(game.checkpoint().suspended, undefined);
+    game = openGame(file, storage);
+    game.click('menu', 'operations');
+    assert.match(game.panel.innerHTML, /1 \/ 4 cleared/);
+    assert.match(game.panel.innerHTML, /Best clear/);
+  });
+}

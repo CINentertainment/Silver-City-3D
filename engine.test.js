@@ -1008,3 +1008,99 @@ test('attack eligibility gives the same answers as committing the action', () =>
   assert.equal(E.attackBlock(state, boss), '');
   assert.equal(E.attack(state, boss, '', () => 0), true);
 });
+
+test('expanded field operations unlock only after their campaign prerequisites', () => {
+  const profile = E.newProfile();
+  assert.equal(E.startOperation(profile, 'field-crossing-standard'), null);
+  profile.wins = 1;
+  assert.ok(E.startOperation(profile, 'field-relay-standard'));
+  for (const id of ['field-crossing-standard', 'field-cache-standard']) {
+    assert.equal(E.operationUnlocked(profile, id), false);
+    assert.equal(E.startOperation(profile, id), null);
+  }
+  profile.clears = { rescue: 1, service: 1, siege: 1 };
+  assert.ok(E.startOperation(profile, 'field-crossing-standard'));
+  assert.equal(E.startOperation(profile, 'field-cache-standard'), null);
+  profile.clears.blackout = 1;
+  assert.equal(Object.keys(E.operations).length, 20);
+  for (const operation of Object.values(E.operations)) {
+    const battle = E.startOperation(profile, operation.id);
+    assert.ok(battle, operation.id);
+    assert.ok(operation.map.every(row => row.length === 11));
+    const positions = battle.units.map(unit => unit.x + ',' + unit.y);
+    assert.equal(new Set(positions).size, positions.length);
+    for (const unit of battle.units) assert.notEqual(E.tile(unit.x, unit.y, operation.id), '#');
+  }
+});
+
+test('Crossing Watch holds a working relay and Signal Cache uses real collection and extraction rules', () => {
+  const profile = E.newProfile();
+  profile.clears = { rescue: 1, service: 1, siege: 1, blackout: 1 };
+  const defense = E.startOperation(profile, 'field-crossing-recruit');
+  assert.equal(defense.relayIntegrity, 7);
+  // Advance actual turns and enemy AI with deterministic randomness.
+  for (let turn = 0; turn < 24 && defense.phase === 'battle'; turn++) {
+    if (E.active(defense).side === 'enemy') E.enemyTurn(defense, () => .01);
+    else { E.guard(defense); E.finishTurn(defense); }
+  }
+  assert.equal(defense.phase, 'victory');
+  assert.equal(defense.round, 2);
+  const cargo = E.startOperation(profile, 'field-cache-recruit');
+  // Targeted fixture: place a recruit beside the cache to exercise interaction/extraction.
+  cargo.index = cargo.order.indexOf('rook');
+  const carrier = E.active(cargo);
+  Object.assign(carrier, { x: 7, y: 3 });
+  assert.equal(E.interaction(cargo, 7, 2).kind, 'station-log');
+  assert.ok(E.interact(cargo, 7, 2));
+  assert.equal(cargo.stationLog.carrier, carrier.id);
+  assert.equal(cargo.phase, 'battle');
+  Object.assign(carrier, { x: 1, y: 1 });
+  E.finishTurn(cargo);
+  assert.equal(cargo.phase, 'victory');
+  assert.ok(E.settle(cargo).records['field-cache-recruit']);
+});
+
+test('mastery awards once on the fourth unique difficulty, including legacy Standard records', () => {
+  let profile = E.newProfile();
+  profile.wins = 1;
+  const old = 'field-supply-standard';
+  profile.records = { [old]: { rounds: 3, standing: 4, deployed: 4, suppliesUsed: 0, crewExtracted: 0, squadBoarded: 0 } };
+  assert.deepEqual(E.operationProgress(profile, old), { cleared: 1, total: 4, mastered: false });
+  for (const suffix of ['recruit', 'veteran', 'commander', 'commander']) {
+    const id = 'field-supply-' + suffix;
+    const prior = E.operationProgress(profile, id);
+    const state = E.startOperation(profile, id);
+    state.phase = 'victory';
+    const next = E.settle(state);
+    const mastery = prior.cleared === 3;
+    assert.equal(state.masteryEarned, mastery);
+    assert.equal(next.styleTokens - profile.styleTokens, mastery ? 15 : 0);
+    assert.equal(next.credits - profile.credits, E.operations[id].rewards.credits +
+      (prior.mastered ? 0 : E.operationFirstClear.credits) + (mastery ? 80 : 0));
+    assert.equal(next.runHistory[id][0].styleTokens, mastery ? 15 : 0);
+    assert.equal(E.settle(state), null);
+    profile = next;
+  }
+  assert.deepEqual(E.operationProgress(profile, old), { cleared: 4, total: 4, mastered: true });
+});
+
+test('new full-squad replay contracts award once and require a prior campaign clear', () => {
+  for (const [episode, contractId] of [['service', 'service-team'], ['blackout', 'junction-ready']]) {
+    let profile = E.newProfile();
+    profile.clears = { rescue: 1, service: 1, siege: 1, missing: 1 };
+    delete profile.clears[episode];
+    const clear = () => {
+      const battle = E.start(profile, episode);
+      assert.ok(battle);
+      battle.phase = 'victory';
+      profile = E.settle(battle);
+    };
+    clear();
+    assert.equal(profile.contracts[contractId], undefined);
+    clear();
+    assert.equal(profile.contracts[contractId], true);
+    assert.ok(profile.runHistory[episode][0].contracts.includes(contractId));
+    clear();
+    assert.ok(!profile.runHistory[episode][0].contracts.includes(contractId));
+  }
+});

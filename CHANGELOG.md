@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.35.0 · Field Operations and Campaign Progression
+
+- Added Crossing Watch (relay defense) after Relay Under Siege and Signal Cache (cargo recovery and extraction) after the blackout episode. Each has four difficulty variants and distinct terrain and enemies.
+- Progress through all four difficulties of an operation family to earn 80 Credits and 15 Style Tokens once. Existing records count; previously mastered families receive no retroactive payout.
+- Field Command shows available clears and operation mastery. Operation cards show campaign prerequisites, difficulty clears, best records, threat rosters, and rewards.
+- Added two one-time campaign replay contracts: All Present and Resourceful. Both require a full squad to survive; Resourceful also limits supplies used.
+- Preserved established story missions, existing save key, Standard identifiers, and prior records. New records require 0.35 or newer. Rebuilt standalone and web HTML.
+- Automated verification: 60 tests passed, including unlocks, objective interactions, deterministic relay AI/turns, rewards, both packaged layouts' scripted event flow, and checkpoint reload. Continuous full campaign and live Windows visual/balance playtests remain pending.
+
 # Silver City 3D · Build 0.34.0 · Gameplay Completion
 
 - Active campaign, challenge, and Field Operation battles now checkpoint automatically. Reopen the same build at the same address or file path and choose Resume battle. Practice remains isolated from campaign saves.

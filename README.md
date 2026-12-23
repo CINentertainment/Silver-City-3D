@@ -2,6 +2,12 @@
 
 # Silver City · Lower Section Rescue 3D
 
+**Build 0.35.0 · Field Operations and Campaign Progression**
+
+Five repeatable Field Operation families now offer twenty difficulty variants. Clear Relay Under Siege to unlock Crossing Watch; clear the blackout episode to unlock Signal Cache. Clear all four difficulties in an operation family for a one-time 80 Credit and 15 Style Token mastery bonus. Existing Standard clears count as Agent. Preview enemy rosters, track clears and records, and find available operations and replay contracts in Field Command.
+
+Export a save backup before updating from 0.34. This update retains the existing save key and imports prior progress; saves containing new missions or contracts are not supported by older builds. Both packaged HTML files include the new build; no extra dependencies are required.
+
 **Build 0.34.0 · Gameplay Completion**
 
 Extract over your existing Silver City 3D folder and reopen `Play-Silver-City.html` from the same location. The web build is in `web/silver-city/play/index.html`. The game now checkpoints live missions automatically and offers **Resume battle** after a reload. Manual **Suspend battle** is still available. Downloaded save backups retain campaign progress, while active battle checkpoints live in browser storage and in configured account sync.

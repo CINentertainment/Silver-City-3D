@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.34.0';
+const buildNumber = '0.35.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -454,7 +454,7 @@ function epilogueScene(scene, replay) {
 function archiveMenu() {
   const ids = [...Object.keys(E.episodes).filter(id => E.episodeUnlocked(profile, id)),
     ...(E.challengeUnlocked(profile) ? [E.relayChallenge.id] : []),
-    ...(E.operationsUnlocked(profile) ? Object.keys(E.operations) : [])];
+    ...Object.keys(E.operations).filter(id => E.operationUnlocked(profile, id))];
   const selectedId = ids.includes(archiveMission) ? archiveMission : ids[0];
   const mission = E.missionFor(selectedId);
   const runs = profile.runHistory?.[selectedId] ?? [];
@@ -953,9 +953,16 @@ function commandRoom() {
     shortages ? shortages + ' recruits are below their supply targets.' :
     unready ? unready + ' recruits have empty or over-capacity packs.' :
     hasPlan ? 'Deployed recruits meet their supply targets.' : 'Supplies packed. No restock targets saved.';
+  const fieldGroups = Object.values(E.operations).filter(operation => operation.difficulty === 'agent');
+  const openGroups = fieldGroups.filter(operation => E.operationUnlocked(profile, operation.id));
+  const fieldProgress = openGroups.map(operation => E.operationProgress(profile, operation.id));
   const operations = E.operationsUnlocked(profile) ?
     '<section class="panel"><h3>Field Operations</h3><p>' +
-    [...new Set(Object.values(E.operations).map(operation => operation.name))].join(' · ') + '</p>' +
+    fieldProgress.reduce((sum, progress) => sum + progress.cleared, 0) + ' / ' +
+    fieldProgress.reduce((sum, progress) => sum + progress.total, 0) + ' available difficulties cleared · ' +
+    fieldProgress.filter(progress => progress.mastered).length + ' / ' + fieldGroups.length + ' operations mastered</p>' +
+    '<p class="muted">' + (openGroups.length === fieldGroups.length ? 'All operation families unlocked.' :
+      (fieldGroups.length - openGroups.length) + ' more operations unlock through the campaign.') + '</p>' +
     button('menu', 'Open Field Operations', 'operations') + '</section>' : '';
   const aftermath = E.aftermathRoutes[profile.annexAftermath];
   const decisionPending = !next && E.episodeClears(profile, 'annexcommander') && !aftermath;
@@ -1087,18 +1094,35 @@ function operationMenu() {
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
     '</div></section>' + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
-    groups.map(base => '<section class="panel"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
-      Object.values(E.operations).filter(operation => operation.name === base.name &&
-        (fieldDifficulty === 'all' || operation.difficulty === fieldDifficulty)).map(operation => {
-        const { levels, credits, supplies } = operation.rewards;
-        const label = E.difficulties[operation.difficulty].label;
-        return '<div class="record"><h4>' + label + '</h4><p>' + operation.objective + '</p>' +
-          '<p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
-          ' Credits</p><p>' + supplies.join(', ') + '</p>' +
-          (!profile.records?.[operation.id] ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
-            ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '') +
-          button('operation-deploy', 'Deploy · ' + label, operation.id, ready ? 'class="primary"' : 'disabled') + '</div>';
-      }).join('') + '</section>').join('') + '</div>';
+    groups.map(base => {
+      const unlocked = E.operationUnlocked(profile, base.id);
+      const progress = E.operationProgress(profile, base.id);
+      const mastery = E.operationMastery;
+      return '<section class="panel operation-card"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
+        '<div class="operation-progress"><progress value="' + progress.cleared + '" max="' + progress.total +
+        '" aria-label="' + base.name + ' mastery"></progress><span>' + progress.cleared + ' / ' + progress.total +
+        ' cleared' + (progress.mastered ? ' · Mastered' : '') + '</span></div>' +
+        (progress.mastered ? '<p class="credit-text">All difficulties cleared</p>' :
+          '<p class="credit-text">Mastery reward · ' + mastery.credits + ' Credits + ' + mastery.styleTokens + ' Style Tokens</p>') +
+        (!unlocked ? '<p class="operation-locked">Locked · Clear ' + E.episodes[base.requires].title + ' in Campaign.</p>' : '') +
+        (base.advice ? '<p class="muted">' + base.advice + '</p>' : '') +
+        Object.values(E.operations).filter(operation => operation.group === base.group &&
+          (fieldDifficulty === 'all' || operation.difficulty === fieldDifficulty)).map(operation => {
+          const { levels, credits, supplies } = operation.rewards;
+          const label = E.difficulties[operation.difficulty].label;
+          const record = profile.records?.[operation.id];
+          return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
+            '</h4><p>' + operation.objective + '</p>' +
+            '<details><summary>Threat roster · ' + operation.enemies.length + ' enemies</summary><ul>' +
+            operation.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP</li>').join('') +
+            '</ul></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
+            ' Credits</p><p>' + supplies.join(', ') + '</p>' +
+            (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
+              ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '<p class="muted">Best clear · ' + record.rounds +
+                ' rounds · ' + record.standing + '/' + record.deployed + ' standing</p>') +
+            button('operation-deploy', 'Deploy · ' + label, operation.id, unlocked && ready ? 'class="primary"' : 'disabled') + '</div>';
+        }).join('') + '</section>';
+    }).join('') + '</div>';
 }
 
 function questMenu() {
@@ -3018,6 +3042,8 @@ function settleVictory() {
   if (Object.hasOwn(E.operations, state.episode)) {
     resultNote = 'Earned ' + state.creditReward + ' Credits. Added to shared stock: ' +
       state.supplyRewards.join(', ') + '.';
+    if (state.masteryEarned) resultNote += ' Operation mastered! Includes ' + E.operationMastery.credits +
+      ' bonus Credits and ' + state.styleReward + ' Style Tokens.';
     if (!save()) resultNote += ' Browser storage is unavailable. Progress will last for this session.';
     return;
   }
@@ -3035,6 +3061,10 @@ function settleVictory() {
   resultNote += 'Support gained one level. Unused supplies were retained and mission supplies went into the stockpile. ';
   const next = nextEpisode(state.episode);
   if (next && !E.episodeUnlocked(state.snapshot, next)) resultNote += E.episodes[next].title + ' unlocked. ';
+  const unlockedOperations = Object.values(E.operations).filter(operation => operation.difficulty === 'agent' &&
+    operation.requires === state.episode && E.operationUnlocked(profile, operation.id) &&
+    !E.operationUnlocked(state.snapshot, operation.id));
+  if (unlockedOperations.length) resultNote += 'Field Operation unlocked: ' + unlockedOperations.map(operation => operation.name).join(', ') + '. ';
   const earned = E.roster(profile).filter(unit => !state.snapshot.units[unit.id]);
   if (earned.length) resultNote += earned.map(unit => unit.name).join(', ') + ' joined the reserve roster. ';
   if (E.episodes[state.episode]?.aftermath) {

@@ -225,7 +225,13 @@
     { id: 'signal', title: 'Signal Intact', episode: 'siege', reward: 80,
       description: 'Replay Relay Under Siege and finish with all six relay integrity.', met: recap => recap.relayIntegrity === 6 },
     { id: 'headcount', title: 'Full Headcount', episode: 'missing', reward: 100,
-      description: 'Replay The Missing Crew and extract both crew members.', met: recap => recap.crewExtracted === 2 }
+      description: 'Replay The Missing Crew and extract both crew members.', met: recap => recap.crewExtracted === 2 },
+    { id: 'service-team', title: 'All Present', episode: 'service', reward: 65,
+      description: 'Replay Service Line with a full four-person squad and finish with everyone standing.',
+      met: recap => recap.deployed === deploymentLimit && recap.standing === recap.deployed },
+    { id: 'junction-ready', title: 'Resourceful', episode: 'blackout', reward: 85,
+      description: 'Replay Blackout with a full squad, everyone standing, and at most one field supply used.',
+      met: recap => recap.deployed === deploymentLimit && recap.standing === recap.deployed && recap.suppliesUsed <= 1 }
   ];
   const enemies = [
     { id: 'watch', name: 'Gate Watch', branch: 'Sword', hp: 18, attack: 1, speed: 6, dex: 1, x: 5, y: 3 },
@@ -690,6 +696,36 @@
       ],
       rewards: { credits: 18, supplies: ['Dressing', 'Trauma Kit'] },
       victory: 'Maintenance bays secured'
+    },
+    crossing: {
+      title: 'Crossing Watch', location: 'Transit crossing', requires: 'siege',
+      map: ['###########', '#....#....#', '#..C...C..#', '#..R......#',
+        '#..#..#...#', '#...C...C.#', '#....#....#', '###########'],
+      deploy: { rook: { x: 3, y: 2 }, iven: { x: 4, y: 3 }, nera: { x: 2, y: 3 }, tarn: { x: 4, y: 4 } },
+      defense: { x: 3, y: 3, integrity: 7, rounds: 2 },
+      objective: 'Protect the crossing relay.', advice: 'Hold the central approaches; bring a Relay Patch or a technician.',
+      enemies: [
+        { id: 'crossing-guard', name: 'Crossing Guard', branch: 'Lance', hp: 17, attack: 1, speed: 4, dex: 1, x: 8, y: 2 },
+        { id: 'crossing-shot', name: 'Crossing Lookout', branch: 'Gun', hp: 15, attack: 0, speed: 4, dex: 2, x: 8, y: 5 },
+        { id: 'crossing-flank', name: 'Crossing Scout', branch: 'Daggers', hp: 16, attack: 1, speed: 5, dex: 2, x: 9, y: 3 }
+      ],
+      rewards: { credits: 24, supplies: ['Relay Patch', 'Smoke Canister'] },
+      victory: 'Crossing relay secured'
+    },
+    cache: {
+      title: 'Signal Cache', location: 'Signal depot', requires: 'blackout',
+      map: ['###########', '#X..#.....#', '#...#..D..#', '#..C...C..#',
+        '#.###.##..#', '#.....C...#', '#.........#', '###########'],
+      stationLog: { x: 7, y: 2 }, cargoName: 'signal cache',
+      objective: 'Recover the signal cache and end its carrier’s turn on extraction.',
+      advice: 'Use the central breach or south passage. Protect the returning carrier.',
+      enemies: [
+        { id: 'cache-guard', name: 'Cache Guard', branch: 'Shield', hp: 18, attack: 1, speed: 3, dex: 1, x: 6, y: 3 },
+        { id: 'cache-watch', name: 'Cache Lookout', branch: 'Gun', hp: 15, attack: 1, speed: 4, dex: 2, x: 8, y: 2 },
+        { id: 'cache-reserve', name: 'Cache Reserve', branch: 'Sword', hp: 18, attack: 2, speed: 4, dex: 1, x: 8, y: 5 }
+      ],
+      rewards: { credits: 24, supplies: ['Dressing', 'Trauma Kit'] },
+      victory: 'Signal cache extracted'
     }
   };
   const difficulties = {
@@ -724,7 +760,7 @@
           { hp: 1.2, attack: 2, speed: 1 } : difficulties.recruit)) : baseEnemies;
       const rounds = { recruit: 2, agent: 2, veteran: 3, commander: 4 }[difficulty];
       return [id, {
-        ...template, id, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
+        ...template, id, group: key, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
         rewards: { levels: reward.levels, credits: template.rewards.credits + reward.credits,
           supplies: [...template.rewards.supplies, ...reward.extra] },
         objective: template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' : template.objective,
@@ -1107,9 +1143,21 @@
 
   const operationsUnlocked = profile => episodeClears(profile, 'rescue') > 0;
 
+  function operationUnlocked(profile, id) {
+    if (!operationsUnlocked(profile) || !Object.hasOwn(operations, id)) return false;
+    const prerequisite = operations[id].requires;
+    return !prerequisite || episodeClears(profile, prerequisite) > 0;
+  }
+
+  function operationProgress(profile, id) {
+    if (!Object.hasOwn(operations, id)) return { cleared: 0, total: 0, mastered: false };
+    const variants = Object.values(operations).filter(operation => operation.group === operations[id].group);
+    const cleared = variants.filter(operation => !!profile.records?.[operation.id]).length;
+    return { cleared, total: variants.length, mastered: cleared === variants.length };
+  }
+
   function startOperation(profile, id, formation) {
-    return operationsUnlocked(profile) && Object.hasOwn(operations, id) ?
-      createBattle(profile, id, undefined, formation) : null;
+    return operationUnlocked(profile, id) ? createBattle(profile, id, undefined, formation) : null;
   }
 
   const challengeUnlocked = profile => episodeClears(profile, 'siege') > 0;
@@ -2225,6 +2273,7 @@
   }
 
   const operationFirstClear = { credits: 20, supplies: ['Medkit'] };
+  const operationMastery = { credits: 80, styleTokens: 15 };
 
   function grantRecruitProgress(profile, state, levels) {
     for (const unit of state.units.filter(unit => unit.side === 'ally' && !unit.civilian)) {
@@ -2291,13 +2340,17 @@
         state.newRecord = true;
       }
       const { credits, supplies, levels } = operation.rewards;
-      state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits;
+      state.masteryEarned = firstClear && operationProgress(profile, operation.id).mastered;
+      state.creditReward = credits + (firstClear ? operationFirstClear.credits : 0) + campCredits +
+        (state.masteryEarned ? operationMastery.credits : 0);
+      state.styleReward = state.masteryEarned ? operationMastery.styleTokens : 0;
+      profile.styleTokens += state.styleReward;
       state.supplyRewards = [...supplies, ...(firstClear ? operationFirstClear.supplies : [])];
       profile.credits += state.creditReward;
       profile.stock.push(...state.supplyRewards);
       grantRecruitProgress(profile, state, levels);
       return updateRoster(archiveRun(profile, state, {
-        firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels
+        firstClear, credits: state.creditReward, supplies: state.supplyRewards, levels, styleTokens: state.styleReward
       }));
     }
     profile.clears = { ...profile.clears, rescue: episodeClears(profile, 'rescue'),
@@ -2339,7 +2392,7 @@
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
