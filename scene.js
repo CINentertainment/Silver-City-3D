@@ -761,6 +761,65 @@ const Scene = (() => {
     }
   }
 
+  // Recovery Circuit has three purpose-built tactical environments with the
+  // same projection and selectable floor geometry as the original campaign.
+  function recoveryTile(tile, environment, time, box, plate, face) {
+    const { x, y, elevation = 0 } = tile;
+    const spire = environment.site === 'recovery-spire';
+    const flood = environment.site === 'recovery-flood';
+    const alloy = spire ? ['#8d809f', '#383143', '#5d506d'] :
+      flood ? ['#597c91', '#25404d', '#466574'] : ['#6585ad', '#243145', '#455c79'];
+    const light = spire ? (environment.alarm ? '#efa691' : '#d9bdff') :
+      flood ? (environment.powered ? '#f2d39a' : '#cc9c72') : environment.panel ? '#b9dcff' : '#d5ab82';
+    if (flood) {
+      galleryTile(tile, environment.powered, time, box, plate, face);
+      if (!tile.wall && !tile.water && (y === 3 || y === 6)) {
+        for (const side of [.08,.86]) plate(x + .06, y + side, .88, .045, elevation + .013, light);
+      }
+      return;
+    }
+    if (tile.wall) {
+      const outer = x === 0 || x === 10 || y === 0 || y === 7;
+      const height = outer ? .29 : .58;
+      box(x + .03, y + .03, 0, .94, .94, height, alloy);
+      if (!outer && (x + y) % 2) box(x + .09, y + .12, height, .82, .13, .07, [light, light, light]);
+      return;
+    }
+    if (tile.highGround) {
+      box(x + .03, y + .03, 0, .94, .94, elevation, alloy);
+      plate(x + .08, y + .82, .84, .04, elevation + .013, light);
+    }
+    if (tile.stairs) {
+      for (let step = 0; step < 4; step++) box(x + .10 + step * .20,y + .20,0,.20,.60,.06*(step + 1),alloy);
+    }
+    if (tile.cover) {
+      const cover = tile.coverFacing;
+      const [cx,cy,w,d] = cover === 'east' ? [.78,.13,.17,.74] :
+        cover === 'west' ? [.05,.13,.17,.74] :
+        cover === 'north' ? [.13,.05,.74,.17] :
+        cover === 'south' ? [.13,.78,.74,.17] : [.16,.16,.68,.68];
+      box(x+cx,y+cy,elevation,w,d,.32,alloy);
+      plate(x+cx,y+cy,w,d,elevation+.323,light);
+    }
+    if (spire) {
+      if (tile.booth || tile.logHere || tile.extraction) transferTile({...tile,cover:false},true,box,plate,face);
+      if (y === 4 || y === 1) {
+        plate(x + .09,y + .08,.82,.038,elevation+.011,light);
+        plate(x + .09,y + .86,.82,.038,elevation+.011,light);
+      }
+    } else {
+      if (tile.relay) {
+        platformTile(tile, {...environment, integrity:environment.panel ? environment.integrity : 0},box,plate);
+        for (const side of [.08,.84]) box(x+side,y+.12,elevation,.08,.76,.14,alloy);
+      }
+      if (tile.tracePanel) {
+        box(x + .22,y + .16,elevation,.56,.50,.37,alloy);
+        box(x + .30,y + .24,elevation+.37,.40,.25,.042,[light,light,light]);
+      }
+      if (y === 3 || y === 5) plate(x + .10,y + .84,.80,.045,elevation+.013,light);
+    }
+  }
+
   function commandTile(tile, box, plate) {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
@@ -1417,6 +1476,9 @@ const Scene = (() => {
           environment?.site === 'junction' ? '#282d38' :
           environment?.site === 'annexcommander' ? (environment.alarm ? '#4c392f' : tile.highGround ? '#5a7792' : '#293749') :
           environment?.site === 'northannex' ? (tile.highGround ? '#647f98' : '#303842') :
+          environment?.site === 'recovery-spire' ? (tile.highGround ? '#6c5b89' : '#343042') :
+          environment?.site === 'recovery-flood' ? '#344b58' :
+          environment?.site === 'recovery-bastion' ? (tile.highGround ? '#536c92' : '#293b51') :
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
         outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.pulseMarked ? '#653951' : tint,
           tile.selected ? '#ffe09b' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
@@ -1447,6 +1509,7 @@ const Scene = (() => {
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
         if (tile.site) estateTile(tile, box, plate);
+        if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face);
         if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
         if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
         if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);

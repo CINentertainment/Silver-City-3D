@@ -309,6 +309,7 @@ test('campaign difficulty scales enemies and timed objectives while preserving A
   const profile = E.newProfile();
   profile.clears = Object.fromEntries(Object.keys(E.episodes).map(id => [id, 1]));
   profile.expeditionClears = { tunnels: 1, gallery: 1 };
+  profile.annexAftermath = 'broadcast';
   for (const [id, episode] of Object.entries(E.episodes)) {
     const battles = Object.keys(E.difficulties).map(difficulty => E.start(episode.aftermath ? { ...profile, annexAftermath: episode.aftermath } : profile, id, undefined, difficulty));
     const enemy = state => state.units.find(unit => unit.side === 'enemy');
@@ -1102,5 +1103,134 @@ test('new full-squad replay contracts award once and require a prior campaign cl
     assert.ok(profile.runHistory[episode][0].contracts.includes(contractId));
     clear();
     assert.ok(!profile.runHistory[episode][0].contracts.includes(contractId));
+  }
+});
+
+function recoveryProfile(route = 'broadcast') {
+  const profile = E.newProfile();
+  profile.clears = { rescue: 1, annexcommander: 1, [E.aftermathRoutes[route].episode]: 1 };
+  profile.annexAftermath = route;
+  return profile;
+}
+
+test('Recovery Circuit requires the chosen aftermath and unlocks missions in order on either route', () => {
+  const profile = E.newProfile();
+  for (const id of E.recoveryEpisodes) assert.equal(E.start(profile, id), null);
+  for (const route of Object.keys(E.aftermathRoutes)) {
+    let candidate = recoveryProfile(route);
+    const chosen = E.aftermathRoutes[route].episode;
+    delete candidate.clears[chosen];
+    assert.equal(E.recoveryUnlocked(candidate), false);
+    assert.equal(E.start(candidate, 'recoveryroute'), null);
+    candidate.clears[chosen] = 1;
+    for (const [index, id] of E.recoveryEpisodes.entries()) {
+      assert.equal(E.episodeUnlocked(candidate, id), true);
+      if (index < 2) assert.equal(E.start(candidate, E.recoveryEpisodes[index + 1]), null);
+      const battle = E.start(candidate, id);
+      assert.ok(battle);
+      assert.ok(E.episodes[id].map.every(row => row.length === 11));
+      const positions = battle.units.map(unit => unit.x + ',' + unit.y);
+      assert.equal(new Set(positions).size, positions.length);
+      for (const unit of battle.units) assert.ok(!['#','W'].includes(E.tile(unit.x,unit.y,id)));
+      // Targeted settlement test; objective tests below exercise actual rules.
+      battle.phase = 'victory'; candidate = E.settle(battle);
+      assert.equal(candidate.clears[id], 1);
+      assert.equal(candidate.runHistory[id][0].won, true);
+    }
+    assert.equal(candidate.annexAftermath, route);
+  }
+});
+
+test('Service Spire collection starts its difficulty-specific timer and times out without extraction', () => {
+  for (const difficulty of Object.keys(E.difficulties)) {
+    const state = E.start(recoveryProfile(), 'recoveryroute', undefined, difficulty);
+    assert.equal(state.lockdownDeadline, undefined);
+    const rook = state.units.find(unit => unit.id === 'rook');
+    state.index = state.order.indexOf(rook.id);
+    Object.assign(rook, {x:7,y:2});
+    assert.ok(E.interact(state, 8, 2));
+    assert.equal(state.stationLog.carrier, 'rook');
+    const deadline = state.round + E.episodes.recoveryroute.pickupDeadline[difficulty];
+    assert.equal(state.lockdownDeadline, deadline);
+    // Isolate countdown behavior from combat; advance real activation/round boundaries.
+    for (const unit of state.units.filter(unit => unit.side === 'enemy')) unit.hp = 0;
+    for (let turn=0;turn<100 && state.phase==='battle';turn++) E.finishTurn(state);
+    assert.equal(state.phase,'failure');
+    assert.equal(state.round,deadline);
+    assert.equal(state.failureReason,'Loading deck sealed');
+    assert.equal(E.settle(state),null);
+  }
+});
+
+test('Service Spire permits recovery of a dropped module without resetting the countdown', () => {
+  const state=E.start(recoveryProfile(),'recoveryroute');
+  const rook=state.units.find(unit=>unit.id==='rook');
+  const iven=state.units.find(unit=>unit.id==='iven');
+  state.index=state.order.indexOf(rook.id);
+  Object.assign(rook,{x:7,y:2});
+  assert.ok(E.interact(state,8,2));
+  const deadline=state.lockdownDeadline;
+  rook.hp=0; E.finishTurn(state);
+  assert.equal(state.stationLog.dropped,true);
+  state.index=state.order.indexOf(iven.id); state.turn.acted=false;
+  Object.assign(iven,{x:6,y:2});
+  assert.ok(E.interact(state,7,2)); assert.equal(state.lockdownDeadline,deadline);
+  Object.assign(iven,{x:1,y:3}); E.finishTurn(state);
+  assert.equal(state.phase,'victory');
+  const next=E.settle(state);
+  assert.ok(next.stock.includes('Smoke Canister'));
+  assert.equal(E.episodeUnlocked(next,'recoveryflood'),true);
+});
+
+test('Floodgate Relief requires power and both workers, and treats deep water as impassable', () => {
+  const profile = recoveryProfile();
+  profile.clears.recoveryroute = 1;
+  const battle = E.start(profile,'recoveryflood');
+  const rook=battle.units.find(unit=>unit.id==='rook');
+  battle.index=battle.order.indexOf(rook.id); Object.assign(rook,{x:8,y:5});
+  assert.match(E.interaction(battle,9,5).message,/Restore lift power/);
+  Object.assign(rook,{x:3,y:2});
+  assert.ok(!E.reachable(battle,rook).some(tile=>E.tile(tile.x,tile.y,battle.episode)==='W'));
+  Object.assign(rook,{x:7,y:2}); assert.ok(E.interact(battle,8,2));
+  assert.equal(battle.powered,true); assert.equal(battle.rescueDeadline,battle.round+9);
+  battle.turn.acted=false; Object.assign(rook,{x:8,y:5});
+  assert.ok(E.interact(battle,9,5));
+  const workers=battle.units.filter(unit=>unit.civilian);
+  assert.equal(workers.length,2);
+  workers[0].hp=0;
+  E.finishTurn(battle);
+  assert.equal(battle.phase,'failure');
+});
+
+test('Signal Bastion holds precisely the required full rounds after either access panel powers the uplink', () => {
+  for (const [x,y,adjacent] of [[6,1,{x:5,y:1}],[6,5,{x:5,y:5}]]) {
+    const profile=recoveryProfile();
+    Object.assign(profile.clears,{recoveryroute:1,recoveryflood:1});
+    const battle=E.start(profile,'recoverybastion',undefined,'recruit');
+    const rook=battle.units.find(unit=>unit.id==='rook');
+    battle.index=battle.order.indexOf(rook.id);
+    Object.assign(rook,adjacent);
+    assert.ok(E.interact(battle,x,y));
+    assert.equal(battle.traceStart,battle.round);
+    const start=battle.round;
+    for(const enemy of battle.units.filter(unit=>unit.side==='enemy')) enemy.hp=0;
+    for(let turn=0;turn<50 && battle.phase==='battle';turn++) E.finishTurn(battle);
+    assert.equal(battle.phase,'victory');
+    assert.equal(battle.round,start+E.battleMission(battle).defense.rounds);
+    assert.equal(E.settle(battle).clears.recoverybastion,1);
+  }
+});
+
+test('directional cover protects west- and south-facing tiles as indicated by the map', () => {
+  const profile=recoveryProfile(); Object.assign(profile.clears,{recoveryroute:1,recoveryflood:1});
+  const state=E.start(profile,'recoverybastion');
+  const a=state.units.find(unit=>unit.id==='rook');
+  const b=state.units.find(unit=>unit.side==='enemy');
+  for(const [defender,protectedSide,flank] of [
+    [{x:9,y:2},{x:8,y:2},{x:9,y:3}],
+    [{x:4,y:5},{x:4,y:6},{x:5,y:5}]
+  ]) {
+    assert.equal(E.forecast({...a,...protectedSide},{...b,...defender},null,state).terrain.coverAvo,12);
+    assert.equal(E.forecast({...a,...flank},{...b,...defender},null,state).terrain.coverAvo,0);
   }
 });

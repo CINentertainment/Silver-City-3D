@@ -1,3 +1,13 @@
+# Silver City 3D · Build 0.36.0 · Recovery Circuit
+
+- Three optional, sequential Field Command simulation missions unlock after either Annex Aftermath path: Service Spire, Floodgate Relief and Signal Bastion. Each gets all four campaign difficulties, original terrain, radio briefing/debrief, XP/supply rewards and archive history.
+- Cargo has a pickup-triggered deadline at Service Spire. Dropping and recovering the module preserves the timer. Floodgate requires lift power and both workers; Bastion requires panel activation and full relay hold rounds.
+- Added distinctive loading-deck, flooded-basin and uplink rendering with original geometry and palettes; new enemy configurations reuse supported weapon and status-action systems.
+- Corrected directional cover forecasts for west and south. West/south cover marks now appear in Grid view. Existing north and east behavior is preserved.
+- Styled game links, commands, menus, disclosure controls, selected/disabled states and keyboard focus while preserving tile, unit and camp/room hit geometry. Removed the broken standalone web link to an absent Studio server; the integrated Studio provides its own functional navigation.
+- Rebuilt identical-source standalone and web editions. No locked story/canon, save-format version, database, original mission maps or roster changes.
+- Automated tests: 69 passed. Full human balance and Windows browser visual checks are pending.
+
 # Silver City 3D · Build 0.35.0 · Field Operations and Campaign Progression
 
 - Added Crossing Watch (relay defense) after Relay Under Siege and Signal Cache (cargo recovery and extraction) after the blackout episode. Each has four difficulty variants and distinct terrain and enemies.

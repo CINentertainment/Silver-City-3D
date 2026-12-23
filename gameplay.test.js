@@ -72,7 +72,7 @@ for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html'])
     for (const [choice, route] of Object.entries(E.aftermathRoutes)) {
       const profile = E.newProfile();
       profile.clears = Object.fromEntries(Object.keys(E.episodes)
-        .filter(id => !E.episodes[id].expedition && !E.episodes[id].aftermath).map(id => [id, 1]));
+        .filter(id => !E.episodes[id].expedition && !E.episodes[id].aftermath && !E.episodes[id].recovery).map(id => [id, 1]));
       let game = openGame(file, new Map([[saveKey, JSON.stringify(profile)]]));
       assert.match(game.panel.innerHTML, /Continue to the freight yard/);
       game.click('yard-open');
@@ -227,5 +227,54 @@ for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html'])
     game.click('menu', 'operations');
     assert.match(game.panel.innerHTML, /1 \/ 4 cleared/);
     assert.match(game.panel.innerHTML, /Best clear/);
+  });
+}
+
+for (const file of ['Play-Silver-City.html', 'web/silver-city/play/index.html']) {
+  test(file + ' plays Recovery Circuit objectives, reloads a suspended countdown and archives the campaign', () => {
+    const profile=E.newProfile();
+    profile.clears=Object.fromEntries(Object.keys(E.episodes).filter(id=>!E.episodes[id].recovery&&!E.episodes[id].expedition&&!E.episodes[id].aftermath).map(id=>[id,1]));
+    profile.annexAftermath='command'; profile.clears.ordertrace=1;
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(profile)]]));
+    assert.match(game.panel.innerHTML,/0 \/ 3 missions cleared/);
+    game.click('recovery-open','recoveryroute');
+    assert.match(game.panel.innerHTML,/Service Spire/);
+    assert.match(game.panel.innerHTML,/Clear Service Spire/);
+    game.change('recon-enemy','spire-disruptor');
+    assert.match(game.panel.innerHTML,/Frost Pin/);
+    game.click('deploy');
+    game.run(`state.index=state.order.indexOf('rook'); Object.assign(E.active(state),{x:7,y:2});
+      E.interact(state,8,2); render();`);
+    const deadline=game.checkpoint().suspended.battle.lockdownDeadline;
+    assert.match(game.panel.innerHTML,/Loading deck closes at end of round/);
+    game=openGame(file,game.storage);
+    game.click('resume-battle');
+    assert.equal(game.run('state.lockdownDeadline'),deadline);
+    game.run(`Object.assign(state.units.find(unit=>unit.id==='iven'),{x:2,y:2});
+      Object.assign(E.active(state),{x:1,y:3}); E.finishTurn(state); render();`);
+    assert.equal(game.checkpoint().clears.recoveryroute,1);
+    assert.match(game.panel.innerHTML,/Floodgate Relief unlocked/);
+    game.click('next'); game.click('deploy');
+    game.run(`for(const unit of state.units.filter(unit=>unit.side==='enemy')) unit.hp=0;
+      state.index=state.order.indexOf('rook'); Object.assign(E.active(state),{x:7,y:2}); E.interact(state,8,2);
+      state.turn.acted=false; Object.assign(E.active(state),{x:8,y:5}); E.interact(state,9,5);
+      for(let turn=0; turn<20 && state.round===1;turn++) E.finishTurn(state);
+      for(const worker of state.units.filter(unit=>unit.civilian)) {
+        Object.assign(worker,{x:1,y:1}); state.index=state.order.indexOf(worker.id); E.finishTurn(state);
+      } render();`);
+    assert.equal(game.checkpoint().clears.recoveryflood,1);
+    game.click('next'); game.click('deploy');
+    game.run(`for(const unit of state.units.filter(unit=>unit.side==='enemy'))unit.hp=0;
+      state.index=state.order.indexOf('rook'); Object.assign(E.active(state),{x:5,y:1}); E.interact(state,6,1);
+      for(let turn=0;turn<100 && state.phase==='battle';turn++) E.finishTurn(state); render();`);
+    assert.equal(game.checkpoint().clears.recoverybastion,1);
+    assert.match(game.panel.innerHTML,/Recovery Circuit complete/);
+    game.click('results-home');
+    assert.match(game.panel.innerHTML,/3 \/ 3 missions cleared/);
+    game=openGame(file,game.storage);
+    assert.match(game.panel.innerHTML,/Circuit complete/);
+    for (const id of E.recoveryEpisodes) assert.ok(game.checkpoint().runHistory[id][0].won);
+    // Export/import reader must accept the new campaign checkpoints using the existing save version.
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).clears.recoverybastion"),1);
   });
 }

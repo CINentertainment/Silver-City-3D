@@ -1,3 +1,13 @@
+# Build 0.36.0 acceptance checklist
+
+1. Export the previous save; retain the same file path or browser origin. Verify the earlier roster, clears, operation mastery, items and currency.
+2. With neither aftermath completed, confirm Recovery Circuit is locked. With either chosen aftermath completed, open Service Spire from Field Command. Confirm the second and third missions unlock in sequence.
+3. Inspect the Disruptor's Frost Pin; play Service Spire at each difficulty. Confirm the timer starts at module pickup, continues if the carrier drops it, and ends at extraction or expiry. Suspend and reload mid-countdown.
+4. At Floodgate Relief, inspect the water, energize the lift, locate two workers and escort both. Confirm the deadline and loss conditions.
+5. At Signal Bastion, try both panels, hold the relay for full rounds, and verify repair, destruction and victory behavior. Check high ground and west/south-facing cover in forecasts and Grid view.
+6. Check buttons and links in Field Command, Campaign, Squad, Operations, Expeditions, Camp, Rooms, Armory, Supplies, Saves, Archive, Training, Challenges, battle and results. Test keyboard focus, selected/disabled states, and grid/3D hit regions.
+7. Clear all three missions, replay on another difficulty, inspect archived results, export/import the save and reload. A full human playthrough and balance evaluation remain required.
+
 # Build 0.35.0 expansion acceptance checklist
 
 1. Export a 0.34 backup; update in place and confirm your prior progress, Standard operation record, roster and inventory remain intact.

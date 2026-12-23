@@ -643,6 +643,88 @@
       route: 'The bays sit on opposite sides of the dispatch annex. Either can be searched first.',
       victory: 'Dispatch annex secured',
       debrief: 'Both dispatch bays are secure. Field Command can now trace the remaining closure orders.'
+    },
+    recoveryroute: {
+      title: 'Service Spire', recovery: true, location: 'Service spire · loading deck',
+      map: [
+        '###########',
+        '#..UKKCK..#',
+        '#...#...D.#',
+        '#X..#..C..#',
+        '#....C....#',
+        '#.##.###..#',
+        '#.........#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 3 }, iven: { x: 1, y: 3 }, nera: { x: 2, y: 4 }, tarn: { x: 1, y: 4 } },
+      stationLog: { x: 8, y: 2 }, cargoName: 'relay module',
+      pickupDeadline: { recruit: 8, agent: 7, veteran: 6, commander: 5 },
+      highGroundTiles: 'K', coverFacings: { '6,1': 'east', '7,3': 'west', '5,4': 'east' },
+      enemies: [
+        { id: 'spire-anchor', name: 'Spire Anchor', branch: 'Shield', hp: 22, attack: 1, speed: 4, dex: 1, x: 7, y: 3 },
+        { id: 'spire-disruptor', name: 'Disruptor', branch: 'Crossbow', hp: 19, attack: 1, speed: 4, dex: 2, x: 8, y: 1, aiSkill: 'Frost Pin', spirit: 'Ice' },
+        { id: 'spire-runner', name: 'Lane Runner', branch: 'Daggers', hp: 17, attack: 1, speed: 5, dex: 2, x: 8, y: 6 }
+      ],
+      pickup: { x: 3, y: 4, item: 'Smoke Canister' },
+      briefing: 'Field Command simulation: a spare relay module is trapped on the upper loading deck. The deck seals when the module is removed. Recover it and return to west extraction.',
+      objective: 'Collect the relay module and extract before the loading deck closes.',
+      route: 'The north catwalk offers height and cover; the middle floor and southern service lane are alternate approaches. Clear or distract the patrol before pickup.',
+      victory: 'Relay module recovered',
+      debrief: 'Module secured. The response team has traced a simulated distress signal to the floodgate. Prepare a rescue squad.'
+    },
+    recoveryflood: {
+      title: 'Floodgate Relief', recovery: true, requires: 'recoveryroute', location: 'Floodgate service basin',
+      map: [
+        '###########',
+        '#X..WW....#',
+        '#...WW..P.#',
+        '#...C.....#',
+        '#.WWW..WW.#',
+        '#..C...C.S#',
+        '#.........#',
+        '###########'
+      ],
+      deploy: { rook: { x: 2, y: 2 }, iven: { x: 1, y: 2 }, nera: { x: 2, y: 3 }, tarn: { x: 1, y: 3 } },
+      escort: { site: { x: 9, y: 5 }, count: 2, requireAll: true },
+      rescueWindow: { recruit: 10, agent: 9, veteran: 8, commander: 7 },
+      enemies: [
+        { id: 'flood-gatekeeper', name: 'Gatekeeper', branch: 'Greatsword', hp: 23, attack: 2, speed: 3, dex: 1, x: 6, y: 3 },
+        { id: 'flood-disruptor', name: 'Frost Disruptor', branch: 'Carbine', hp: 18, attack: 1, speed: 5, dex: 2, x: 8, y: 3, aiSkill: 'Frost Pin', spirit: 'Ice' },
+        { id: 'flood-skirmisher', name: 'Basin Skirmisher', branch: 'Crossbow', hp: 18, attack: 1, speed: 4, dex: 2, x: 6, y: 6, aiSkill: 'Spore Dart', spirit: 'Bloom' }
+      ],
+      pickup: { x: 3, y: 5, item: 'Trauma Kit' },
+      briefing: 'The simulated distress signal has two workers trapped beyond the flooded channels. The recovered module will restore lift power, but the backup circuit is temporary.',
+      objective: 'Restore lift power, search the shelter and escort both workers to the west lift.',
+      route: 'Reach the northeast power console and east shelter via the central catwalk or lower causeway. Deep water is impassable.',
+      victory: 'Floodgate crew evacuated',
+      debrief: 'Both simulated workers reached safety. The final exercise tests whether the squad can protect a live emergency signal.'
+    },
+    recoverybastion: {
+      title: 'Signal Bastion', recovery: true, requires: 'recoveryflood', location: 'Emergency uplink chamber',
+      map: [
+        '###########',
+        '#...KKN...#',
+        '#..C#....C#',
+        '#......R..#',
+        '#..###.##.#',
+        '#...C.T...#',
+        '#.........#',
+        '###########'
+      ],
+      tracePanels: { N: 'upper access panel', T: 'lower access panel' },
+      defense: { x: 7, y: 3, integrity: 8, rounds: 3 },
+      highGroundTiles: 'KN', coverFacings: { '3,2': 'east', '9,2': 'west', '4,5': 'south' },
+      enemies: [
+        { id: 'bastion-warden', name: 'Bastion Warden', branch: 'Shield', hp: 25, attack: 2, speed: 3, dex: 1, x: 8, y: 2 },
+        { id: 'bastion-breacher', name: 'Relay Breacher', branch: 'Hammer', hp: 24, attack: 2, speed: 4, dex: 1, x: 9, y: 3 },
+        { id: 'bastion-interdictor', name: 'Interdictor', branch: 'Lance', hp: 20, attack: 1, speed: 5, dex: 2, x: 8, y: 6, aiSkill: 'Thorn Snare', spirit: 'Bloom' }
+      ],
+      pickup: { x: 3, y: 5, item: 'Relay Patch' },
+      briefing: 'Final simulation: activate the uplink from either panel, then keep it online long enough to transmit the evacuation report. Enemies prioritise the relay once it activates.',
+      objective: 'Activate either access panel and hold the emergency uplink.',
+      route: 'The upper access panel has high ground. The lower maintenance passage has a spare Relay Patch. Establish a defensive formation around the uplink before starting the trace.',
+      victory: 'Emergency uplink secured',
+      debrief: 'Recovery Circuit completed. Your squad has demonstrated extraction, evacuation and relay defense readiness. Field Command will archive the results.'
     }
   };
   const relayChallenge = {
@@ -809,10 +891,16 @@
     return { ...profile, annexAftermath: route };
   }
 
+  const recoveryEpisodes = ['recoveryroute', 'recoveryflood', 'recoverybastion'];
+  function recoveryUnlocked(profile) {
+    const route = aftermathRoutes[profile.annexAftermath];
+    return Boolean(route && episodeClears(profile, 'annexcommander') && episodeClears(profile, route.episode));
+  }
   function episodeUnlocked(profile, id) {
     if (!Object.hasOwn(episodes, id)) return false;
     const mission = episodes[id];
     if (mission.aftermath && profile.annexAftermath !== mission.aftermath) return false;
+    if (mission.recovery && !recoveryUnlocked(profile)) return false;
     return mission.expedition ? expeditionUnlocked(profile) && profile.expeditionClears?.[mission.expedition] > 0 :
       !mission.requires || episodeClears(profile, mission.requires) > 0;
   }
@@ -1352,7 +1440,7 @@
     const mission = battleMission(state);
     if (state.lockdownDeadline !== undefined && state.round >= state.lockdownDeadline) {
       state.phase = 'failure';
-      state.failureReason = mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
+      state.failureReason = mission.pickupDeadline ? 'Loading deck sealed' : mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
       addLog(state, mission.location + ' seals before the ' + mission.cargoName + ' reaches extraction.');
       return;
     }
@@ -1640,7 +1728,9 @@
     const dx = attacker.x - defender.x;
     const dy = attacker.y - defender.y;
     const covered = to?.cover === 'east' ? dx > 0 && dx >= Math.abs(dy) :
-      to?.cover === 'north' && dy < 0 && -dy >= Math.abs(dx);
+      to?.cover === 'west' ? dx < 0 && -dx >= Math.abs(dy) :
+      to?.cover === 'north' ? dy < 0 && -dy >= Math.abs(dx) :
+      to?.cover === 'south' && dy > 0 && dy >= Math.abs(dx);
     return {
       highHit: from?.high && !to?.high && distance(attacker, defender) > 1 ? 10 : 0,
       coverAvo: covered ? 12 : 0,
@@ -1984,8 +2074,8 @@
       state.turn.acted = true;
       const mission = missionFor(state.episode);
       addLog(state, unit.name + ' takes the ' + (mission.cargoName ?? 'station log') + '.');
-      if (mission.logLockdown && state.lockdownDeadline === undefined) {
-        state.lockdownDeadline = state.round + mission.logLockdown[battleDifficulty(state)];
+      if ((mission.logLockdown || mission.pickupDeadline) && state.lockdownDeadline === undefined) {
+        state.lockdownDeadline = state.round + (mission.logLockdown ?? mission.pickupDeadline)[battleDifficulty(state)];
         addLog(state, 'Lockdown started. Extract by the end of round ' + state.lockdownDeadline + '.');
       }
       return true;
@@ -2379,7 +2469,7 @@
       state.newRecord = true;
     }
     profile.stock.push('Medkit');
-    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch' }[state.episode];
+    const fieldReward = { siege: 'Relay Patch', missing: 'Trauma Kit', blackout: 'Smoke Canister', signalorigin: 'Relay Patch', recoveryroute: 'Smoke Canister', recoveryflood: 'Trauma Kit', recoverybastion: 'Relay Patch' }[state.episode];
     if (fieldReward) profile.stock.push(fieldReward);
     profile.supports[profile.support].level++;
     grantRecruitProgress(profile, state, 1);
@@ -2390,7 +2480,7 @@
   }
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };

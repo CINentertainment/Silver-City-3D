@@ -43,3 +43,42 @@ select option{background:#202636;color:#f3eaf9}
 .operation-locked { border-left:3px solid #bda2e5; padding-left:.65rem; }
 .operation-card details { margin:.65rem 0; }
 .operation-card details summary { cursor:pointer; }
+
+/* Enhancement 002: consistent action/link treatments in all game screens. */
+:root{--game-control-border:#94a0b6;--game-control-text:#f4eefb;--game-control-focus:#ffe3b8}
+.studio-nav a[href],.cin-game-nav a[href]{
+ display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:8px 13px;
+ border:1px solid #8773a2;border-radius:7px;background:linear-gradient(145deg,#332841,#202331);
+ color:#eee3ff;font-size:13px;font-weight:650;text-decoration:none;line-height:1.25;
+ box-shadow:inset 0 1px #fff1ff12,0 2px 8px #0004;
+}
+.studio-nav a[href]:hover,.cin-game-nav a[href]:hover{background:#48375d;border-color:#d0b2f5;color:#fff5ff;text-decoration:none}
+main a[href],footer a[href],header a[href]{color:#e2ceff;text-decoration:underline;text-underline-offset:.23em;text-decoration-color:#ac92d0}
+main a[href]:hover,footer a[href]:hover,header a[href]:hover{color:#fff1d9;text-decoration-color:#ffe3b8}
+button:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot){color:var(--game-control-text);border-color:#78859e;min-height:38px;border-radius:7px;font-weight:550}
+button.primary:not(.cell):not(.tile-hit):not(.unit-hit),button.chosen:not(.cell):not(.tile-hit):not(.unit-hit),button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot){
+ background:linear-gradient(120deg,#f9e6cb,#debb91);border-color:#ffe1b8;color:#251c17;font-weight:750;
+}
+button:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot):disabled{
+ background:#242937;border:1px solid #4f5668;color:#aaa7b5;opacity:1;box-shadow:none;cursor:not-allowed;
+}
+details>summary{border-radius:6px;border:1px solid #6e6684;background:#2e2a3c;color:#e9dcf8;padding:7px 10px;line-height:1.4}
+details>summary:hover{background:#423650;border-color:#c6aae9;color:#fff4ff}
+details[open]>summary{border-bottom-color:#a98ece}
+details>summary:focus-visible,a[href]:focus-visible{outline:3px solid var(--game-control-focus);outline-offset:3px}
+button.cell:focus-visible{outline:3px solid var(--game-control-focus);outline-offset:-3px}
+button.camp-plot:focus-visible,button.room-plot:focus-visible{outline:3px solid var(--game-control-focus);outline-offset:-3px}
+.recovery-panel{border-left:3px solid #c6a5ed;background:linear-gradient(120deg,#2d283e,#17222f 86%)}
+.recovery-panel .operation-progress{margin:8px 0 13px}
+.recovery-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:9px}
+.recovery-nav button{white-space:normal;text-align:left;min-height:64px!important;padding:10px 13px}
+.recovery-nav button span{display:block;font-size:12px;color:inherit;opacity:.89;margin-top:3px}
+@media(forced-colors:active){.studio-nav a[href],.cin-game-nav a[href],details>summary{border:1px solid ButtonText}button[aria-pressed="true"]{outline:2px solid Highlight}}
+
+.cell.cover-west{border-left:3px solid #ffd685}
+.cell.cover-south{border-bottom:3px solid #ffd685}
+button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-plot):not(.room-plot):hover:not(:disabled){
+ background:linear-gradient(120deg,#fff1db,#edc9a1);border-color:#ffeece;color:#251c17;
+}
+.field-settings summary,.field-legend summary{border:1px solid #74678c;background:#30283e;color:#e8daf8;border-radius:6px;padding:7px 10px}
+.field-settings summary:hover,.field-legend summary:hover{background:#473650;border-color:#c6aae9;color:#fff}

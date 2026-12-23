@@ -135,3 +135,38 @@ test('estate previews render built facilities, upgrades, and every decoration', 
     assert.ok(paint('room', { prop }).length > emptyRoom.length, prop);
   }
 });
+
+test('Recovery Circuit environments paint distinct terrain, active objectives and finite hit geometry', () => {
+  const scene=loadScene({performance:{now:()=>0}});
+  const profile=E.newProfile();
+  profile.annexAftermath='command';
+  profile.clears={rescue:1,annexcommander:1,ordertrace:1,recoveryroute:1,recoveryflood:1};
+  const environments=[
+    {site:'recovery-spire',alarm:true},
+    {site:'recovery-flood',powered:true},
+    {site:'recovery-bastion',panel:'N',integrity:7,capacity:8}
+  ];
+  const signatures=new Set();
+  for(const [index,id] of E.recoveryEpisodes.entries()){
+    const battle=E.start(profile,id);
+    const mission=E.episodes[id];
+    const tiles=mission.map.flatMap((row,y)=>[...row].map((symbol,x)=>{
+      const terrain=E.yardTerrain(x,y,id);
+      return {x,y,wall:symbol==='#',water:symbol==='W',stairs:symbol==='U',cover:symbol==='C',
+        highGround:terrain?.high,coverFacing:terrain?.cover,elevation:terrain?.high?.25:symbol==='W'?-.28:symbol==='P'?.16:0,
+        booth:symbol==='D',logHere:symbol==='D',power:symbol==='P',controlRoom:symbol==='P',
+        search:symbol==='S',extraction:symbol==='X',relay:symbol==='R',tracePanel:mission.tracePanels?.[symbol]?symbol:'',
+        actor:E.unitAt(battle,x,y)};
+    }));
+    const points=[],fills=[],labels=[];
+    const context={beginPath(){},moveTo(x,y){points.push([x,y]);},lineTo(x,y){points.push([x,y]);},closePath(){},
+      stroke(){},fill(){fills.push(this.fillStyle);},setTransform(){},clearRect(){},fillRect(){},fillText(t){labels.push(t);}};
+    const canvas={isConnected:true,getContext:()=>context};
+    scene.paint(canvas,1,tiles,[],[],new Map(),false,false,false,environments[index]);
+    assert.ok(points.length>1000,id);
+    assert.ok(points.every(pair=>pair.every(Number.isFinite)),id);
+    assert.ok(labels.includes(E.active(battle).name[0]+' '+E.active(battle).hp),id);
+    signatures.add(JSON.stringify(fills));
+  }
+  assert.equal(signatures.size,3);
+});

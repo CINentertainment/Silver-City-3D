@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.35.0';
+const buildNumber = '0.36.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -51,7 +51,7 @@ let armoryAttack = '';
 let compareSilhouettes = false;
 let revealSilhouettes = false;
 let hubNotice = '';
-const campaignEpisodes = Object.entries(E.episodes).filter(([, mission]) => !mission.expedition && !mission.aftermath);
+const campaignEpisodes = Object.entries(E.episodes).filter(([, mission]) => !mission.expedition && !mission.aftermath && !mission.recovery);
 let episode = briefing?.episode ?? nextCampaignOperation() ?? 'rescue';
 let state = null;
 let mode = 'move';
@@ -549,12 +549,16 @@ function tacticalRecon(mission, source) {
     V: ['◇', 'Vault relay'], P: ['ϟ', 'Power junction'], L: ['⇧', 'Freight lift'],
     R: ['◈', 'Evacuation relay'], S: ['?', 'Search site'], X: ['↥', 'Extraction'],
     Q: ['?', mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
-    D: ['◆', mission.lockdown ? 'Dispatch terminal' : 'Record terminal'], O: ['▫', 'Dispatch office'], U: ['≋', 'Service stairs'],
+    D: ['◆', mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? mission.cargoName + ' terminal' : 'Record terminal'], O: ['▫', 'Dispatch office'], U: ['≋', 'Service stairs'],
     N: ['Ⅰ', 'North access panel'], T: ['Ⅱ', 'South access panel'],
     a: ['Ⅰ', 'North breaker'], b: ['Ⅱ', 'South breaker'],
     A: ['▥', 'North gate (offline)'], B: ['▥', 'South gate (offline)'],
     J: ['◆', 'Control station'], F: ['◆', 'Departure console']
   };
+  if (mission.highGroundTiles) {
+    symbols.K = ['▲', 'High ground'];
+    symbols.U = ['≋', 'Service stairs'];
+  }
   if (mission.commander) Object.assign(symbols, {
     N: ['Ⅰ', 'Upper shield relay'], T: ['Ⅱ', 'Floor shield relay'],
     K: ['▲', 'Observation deck'], C: ['▧', 'Directional cover']
@@ -606,9 +610,9 @@ function tacticalRecon(mission, source) {
     '</div><p class="legend">' + [...legend].map(([glyph, label]) => glyph + ' · ' + label).join(' | ') + '</p></div>' +
     '<div><label>Inspect enemy ' + select('recon-enemy', mission.enemies.map((unit, index) =>
       option(unit.id, (index + 1) + ' · ' + unit.name, enemy.id)).join(''), 'Inspect enemy') + '</label>' +
-    '<p><strong>' + enemy.name + '</strong> · ' + enemy.branch + '</p><p>Movement ' + weapon.move +
+    '<p><strong>' + enemy.name + '</strong> · ' + enemy.branch + '</p>' +
+    (enemy.aiSkill ? '<p class="muted">Special action · ' + enemy.aiSkill + ' · ' + E.skills[enemy.aiSkill].description + '</p>' : '') + '<p>Movement ' + weapon.move +
     ' tiles · Basic attack range ' + weapon.range.join('–') + '</p>' +
-    (enemy.aiSkill ? '<p>' + enemy.aiSkill + ' · ' + E.skills[enemy.aiSkill].description + '</p>' : '') +
     (mission.defense ? '<p class="muted">Can damage the relay from its tile or an adjacent tile.</p>' : '') +
     (enemy.sabotage ? '<p class="muted">Can disable open gates.</p>' : '') + '</div></div>' +
     '<div class="row"><p role="status">' + (positions.some(unit => unit.id === swapRecruit) ?
@@ -936,6 +940,31 @@ function commandSquad() {
   }));
 }
 
+function recoveryPanel(inCampaign = false) {
+  const unlocked = E.recoveryUnlocked(profile);
+  const cleared = E.recoveryEpisodes.filter(id => E.episodeClears(profile, id) > 0).length;
+  const next = E.recoveryEpisodes.find(id => E.episodeUnlocked(profile, id) && !E.episodeClears(profile, id));
+  return '<section class="panel recovery-panel"><div class="row spread"><h3>Recovery Circuit</h3>' +
+    '<span class="muted">Field Command simulations · Optional campaign</span></div>' +
+    '<p>' + (unlocked ? cleared === E.recoveryEpisodes.length ?
+      'Circuit complete. Replay any exercise on a higher difficulty.' :
+      'Recover supplies, evacuate stranded workers, and defend the emergency uplink.' :
+      'Complete either Annex Aftermath route to unlock the optional campaign.') + '</p>' +
+    '<div class="operation-progress"><progress value="' + cleared + '" max="' + E.recoveryEpisodes.length +
+    '" aria-label="Recovery Circuit progress"></progress><span>' + cleared + ' / ' + E.recoveryEpisodes.length + ' missions cleared</span></div>' +
+    (!inCampaign && unlocked ? '<div class="row">' + button('recovery-open', next ? 'Continue Recovery Circuit' : 'Replay Recovery Circuit',
+      next ?? E.recoveryEpisodes[0], 'class="primary"') + '</div>' : '') +
+    (inCampaign ? '<nav class="recovery-nav" aria-label="Recovery Circuit missions">' +
+      E.recoveryEpisodes.map(id => {
+        const available = E.episodeUnlocked(profile, id);
+        const entry = E.episodes[id];
+        const detail = E.episodeClears(profile, id) ? 'Cleared · Replay available' : available ? 'Ready to deploy' :
+          entry.requires ? 'Clear ' + E.episodes[entry.requires].title : 'Complete Annex Aftermath';
+        return button('episode', '<strong>' + entry.title + '</strong><span>' + detail + '</span>', id,
+          'aria-pressed="' + (episode === id) + '"' + (episode === id ? ' class="chosen"' : '') + (!available ? ' disabled' : ''));
+      }).join('') + '</nav>' : '') + '</section>';
+}
+
 function commandRoom() {
   const episodes = campaignEpisodes.map(([id]) => id);
   const next = briefing?.episode ?? nextCampaignOperation();
@@ -976,7 +1005,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + (arcComplete ? recoveryPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -1336,7 +1365,9 @@ function objectivePrep(mission) {
   if (mission.lockdown) return 'The countdown starts when a recruit first enters dispatch. After that round, you have ' +
     mission.lockdown[missionDifficulty] + ' full rounds to collect the dispatch record with Interact and get its carrier to extraction' +
     exit + '. Another recruit can recover the record if the carrier falls.';
-  if (mission.stationLog) return 'Collect the station log with Interact. If the carrier falls, another recruit can recover it. ' +
+  if (mission.pickupDeadline) return 'Collect the ' + mission.cargoName + ' with Interact to start the countdown. ' +
+    'Extract its carrier within ' + mission.pickupDeadline[missionDifficulty] + ' additional rounds. Another recruit can recover a dropped module.';
+  if (mission.stationLog) return 'Collect the ' + (mission.cargoName ?? 'station log') + ' with Interact. If the carrier falls, another recruit can recover it. ' +
     'End the carrier’s activation on extraction' + exit + '.';
   if (mission.gates) return 'Bring both breakers online before reaching the control station. Vey can repair a damaged gate.';
   if (mission.map.some(row => row.includes('L'))) {
@@ -1409,11 +1440,11 @@ function prepare(squadOnly = false) {
     '<li>On your turn, choose a highlighted tile to move. Then choose an action and a target.</li>' +
     '<li>Review the forecast before confirming. Choose End activation when finished.</li></ol>' +
     '<p>Grid view gives you a flat map. Select an enemy in the timeline to inspect its attack range.</p></details>';
-  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + (unlocks ? '<details class="panel" data-key="episode-locks">' +
+  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
     '<summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + help +
-    '<section class="panel briefing"><div class="tag">Lower Section / ' + mission.location + '</div>' +
+    '<section class="panel briefing"><div class="tag">' + (mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
     '<h2>' + mission.title + '</h2><div class="radio"><strong>' +
-    (mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
+    (mission.recovery ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
     '<p>' + mission.briefing + '</p>' + (mission.escort?.caller ? secondSignalBriefing() : '') + '</div>' +
     (Object.hasOwn(E.campaignRecruits, episode) && !profile.units[E.campaignRecruits[episode]] ?
       '<p class="gain">First clear recruit · ' + ([...E.summonPool, E.technician]
@@ -1591,8 +1622,8 @@ function board(unit) {
     const logHere = log && !log.carrier && log.x === x && log.y === y;
     const carriesLog = actor && actor.id === log?.carrier;
     const cargo = mission.cargoName ?? 'station log';
-    const logLabel = logHere ? (log.dropped ? 'Dropped ' + cargo : mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? 'Supply crate' : 'Station log terminal') :
-      symbol === 'D' ? (mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? 'Loading station' : 'Control booth') : '';
+    const logLabel = logHere ? (log.dropped ? 'Dropped ' + cargo : mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? 'Recover ' + cargo : 'Station log terminal') :
+      symbol === 'D' ? (mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? cargo + ' terminal' : 'Control booth') : '';
     const tracePanel = mission.tracePanels?.[symbol];
     const yard = E.yardTerrain(x, y, state.episode);
     const annexTileNames = mission.logLockdown && {
@@ -1603,7 +1634,7 @@ function board(unit) {
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
     const terrain = (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + (state.tracePanel === symbol ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
-      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', Q: (mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
+      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
     const key = coordinate(x, y);
     const danger = threats?.get(key);
     const threat = danger?.length || (!threatOverlay && watched?.side === 'enemy' && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
@@ -1842,6 +1873,9 @@ function battle() {
     'Start the trace at either access panel using Interact' :
     'Trace active · Relay ' + state.relayIntegrity + '/' + defense.integrity + ' · Full rounds held ' +
     Math.max(0, state.round - state.traceStart - 1) + '/' + defense.rounds);
+  const timedCargoObjective = mission.pickupDeadline && (state.lockdownDeadline === undefined ?
+    'Collect the ' + cargo + ' to start the countdown · ' + logObjective :
+    'Loading deck closes at end of round ' + state.lockdownDeadline + ' · ' + logObjective);
   const exchangeObjective = mission.lockdown && (state.lockdownDeadline === undefined ?
     'Enter dispatch to start the countdown · ' + logObjective :
     'Lockdown at end of round ' + state.lockdownDeadline + ' · ' + logObjective);
@@ -1867,7 +1901,7 @@ function battle() {
     'Phase 2 · Command pulse incoming on marked tiles at the commander’s next activation' :
     command.recovering ? 'Phase 2 · Commander recovering · +4 base damage and no counters' :
     'Phase 2 · Shield down · Defeat the commander');
-  const objective = civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
+  const objective = civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
     'Activate both breakers' : 'Both breakers online · Reach the control station') +
     ' · ' + Object.entries(junction).map(([id, gate]) => (id === 'A' ? 'Ⅰ ' : 'Ⅱ ') + gate.name + ' gate ' + state.gates[id]).join(' · ') :
     escort ? (state.units.some(actor => actor.civilian) ?
@@ -2088,6 +2122,10 @@ const fieldRecaps = {
 };
 
 function fieldEnvironment() {
+  if (state?.episode === 'recoveryroute') return { site: 'recovery-spire', alarm: state.lockdownDeadline !== undefined };
+  if (state?.episode === 'recoveryflood') return { site: 'recovery-flood', powered: state.powered };
+  if (state?.episode === 'recoverybastion') return { site: 'recovery-bastion', panel: state.tracePanel,
+    integrity: state.relayIntegrity, capacity: E.episodes.recoverybastion.defense.integrity };
   if (state?.episode === 'annexcommander') return {
     site: 'annexcommander', changed: [], alarm: !state.commander.relays.length,
     boss: E.live(state).find(unit => unit.id === E.episodes.annexcommander.commander.id)
@@ -2134,7 +2172,7 @@ function results() {
   if (won && mission.departure && epiloguePage !== null) return epilogueScene(savedEpilogue(), false);
   return '<section class="panel"><span class="tag">Mission result · ' + E.difficulties[E.battleDifficulty(state)].label + '</span><h2>' +
     (won ? mission.victory : state.failureReason ?? 'Squad incapacitated') + '</h2>' +
-    (won ? '<div class="radio"><strong>' + (operation ? 'Field Command' : (mission.escort?.caller || mission.stationLog || mission.tracePanels) ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
+    (won ? '<div class="radio"><strong>' + (operation || mission.recovery ? 'Field Command' : (mission.escort?.caller || mission.stationLog || mission.tracePanels) ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
       '<p>' + mission.debrief + '</p></div>' : '') +
     (won && recap ? '<figure class="evacuation-recap"><canvas aria-label="' + recap[0] +
       '"></canvas><figcaption>' + recap[1] + '</figcaption></figure>' : '') +
@@ -2156,7 +2194,7 @@ function results() {
     (!won && Object.hasOwn(E.episodes, state.episode) && E.operationsUnlocked(profile) ?
       button('readiness-operations', 'Train in Field Operations') : '') +
     (operation ? returnToCampaignButton() : '') +
-    (won && (state.episode === 'rescue' || mission.aftermath) ?
+    (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
     button('prep', operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
@@ -2688,6 +2726,13 @@ game.addEventListener('click', event => {
         hubNotice = '';
       }
     }
+    if (action === 'recovery-open' && menu === 'home' && E.recoveryEpisodes.includes(value) && E.episodeUnlocked(profile, value)) {
+      episode = value;
+      menu = 'campaign';
+      hubNotice = '';
+      rememberBriefing();
+      swapRecruit = '';
+    }
     if (action === 'continue-campaign' && menu === 'home') {
       episode = briefing?.episode ?? nextCampaignOperation() ?? episode;
       menu = 'campaign';
@@ -3068,7 +3113,7 @@ function settleVictory() {
   const earned = E.roster(profile).filter(unit => !state.snapshot.units[unit.id]);
   if (earned.length) resultNote += earned.map(unit => unit.name).join(', ') + ' joined the reserve roster. ';
   if (E.episodes[state.episode]?.aftermath) {
-    resultNote += 'Lower Section arc complete. Replay Episodes or take on Field Operations from Field Command. ';
+    resultNote += 'Lower Section arc complete. Recovery Circuit unlocked at Field Command. ';
   }
   if (!save()) resultNote += 'Browser storage is unavailable. Progress will last for this session.';
 }

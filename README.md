@@ -1,6 +1,18 @@
-> **Visual finish:** updated backgrounds, panels, buttons and links in the existing 0.34 build. Gameplay, roster and save formats are unchanged. Standalone and web HTML are rebuilt. Copy over your existing game folder and refresh with Ctrl+F5. No new dependencies are required.
+> **Current build 0.36.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.36.0 · Recovery Circuit and control polish**
+
+Finish either Annex Aftermath route to unlock a separate, optional three-mission campaign of Field Command simulations. Open Recovery Circuit at Field Command or Campaign.
+
+- **Service Spire:** recover a relay module on a raised loading deck, then extract before the pickup-triggered deadline.
+- **Floodgate Relief:** navigate impassable water, restore temporary lift power and escort both workers to extraction.
+- **Signal Bastion:** start the emergency uplink from either access panel and protect it for the required full rounds.
+
+Each mission supports all four campaign difficulties, its own tactical briefing, progression, rewards, archive records, save checkpoints and 3D terrain. The exercises are game-only scenarios and do not establish new book or RESYN canon. West- and south-facing cover now protect the marked side. Navigation, game commands, disclosures and state indicators received a consistent visual treatment without changing board hitboxes.
+
+See PLAYTEST.md for acceptance checks. Existing 0.35 progress works with 0.36; saves containing new records cannot reliably be read by older versions.
 
 **Build 0.35.0 · Field Operations and Campaign Progression**
 
