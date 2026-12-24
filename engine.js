@@ -1959,8 +1959,115 @@
     }
     return true;
   }
+  // Bond maneuvers are optional combat actions, independent of Command Post orders and consumables.
+  const linkManeuvers = {
+    assault:{title:'Linked Assault',detail:'Basic attack followed by a bonded partner’s half-damage strike if both units survive the opening exchange.'},
+    exchange:{title:'Cover Exchange',detail:'Swap tiles with an adjacent bonded recruit. Spends your movement and action.'}
+  };
+  const linkOutcomes={ 'primary-miss':'Opening attack missed', 'target-down':'Target defeated by opening attack',
+    'initiator-down':'Initiator fell to retaliation', 'followup-miss':'Follow-up missed', 'followup-hit':'Follow-up hit', exchanged:'Positions exchanged' };
+  function linkCapacity(profile,episode,ids,practice=false) {
+    if(practice||!honorEligible(episode)||episodeClears(profile,'rescue')<1)return 0;
+    const team=[...new Set(ids)].filter(id=>Object.hasOwn(profile.units,id));
+    let pairs=0;
+    for(let i=0;i<team.length;i++)for(let j=i+1;j<team.length;j++)
+      if(bondCount(profile,team[i],team[j])===bondClearTarget)pairs++;
+    return Math.min(2,pairs);
+  }
+  function linksRemaining(state) {
+    return state.links?Math.max(0,state.links.capacity-state.links.used.length):0;
+  }
+  function linkBlock(state,id,partner,target) {
+    const actor=active(state);
+    if(!Object.hasOwn(linkManeuvers,id))return 'Unknown maneuver.';
+    if(state.phase!=='battle'||!actor||actor.side!=='ally'||actor.civilian||actor.hp<=0||actor.extracted||
+        actor.status.stun||state.turn.acted)return 'Action unavailable this activation.';
+    if(!linksRemaining(state))return 'No squad links remain.';
+    if(state.links.used.some(use=>use.round===state.round))return 'A squad link was used this round.';
+    if(!partner||!state.units.includes(partner)||partner===actor||partner.side!=='ally'||partner.civilian||
+        partner.hp<=0||partner.extracted||partner.status.stun)return 'Choose a living, unstunned combat partner.';
+    if(bondCount(state.snapshot,actor.id,partner.id)!==bondClearTarget)return 'This pair has not unlocked its bond.';
+    if(state.links.used.some(use=>bondKey(use.actor,use.partner)===bondKey(actor.id,partner.id)))return 'This pair has used its link this deployment.';
+    if(!partner.counter)return 'Partner counter already spent.';
+    if(id==='exchange'){
+      if(state.turn.moved||actor.status.root||partner.status.root)return 'Both recruits must be unrooted; your movement must be ready.';
+      if(!adjacent(actor,partner)||[actor,partner].some(u=>blocked(u.x,u.y,state.episode,state)||tile(u.x,u.y,state.episode)==='~'))
+        return 'Choose an adjacent partner on safe, walkable ground.';
+    }else{
+      if(!target||!state.units.includes(target)||target.side!=='enemy')return 'Choose a hostile on the field.';
+      const reason=attackBlock(state,target);
+      if(reason)return reason;
+      if(!inRange(actor,partner,[1,3],state))return 'Partner must be within three tiles and clear line of sight.';
+      if(!inRange(partner,target,stats(partner).range,state))return 'Target is outside partner’s basic attack range or line of sight.';
+    }
+    return '';
+  }
+  function linkPartners(state,id,target) {
+    return live(state).filter(partner=>!linkBlock(state,id,partner,target));
+  }
+  function spendLink(state,id,actor,partner,target) {
+    const entry={id,round:state.round,actor:actor.id,partner:partner.id,...(target?{target:target.id}:{})};
+    state.links.used.push(entry);
+    partner.counter=false;
+    return entry;
+  }
+  function linkForecast(state,partner,target) {
+    const shot=forecast(partner,target,null,state);
+    return {hit:shot.hit,damage:Math.ceil(shot.damage/2)};
+  }
+  function linkAssault(state,target,partner,rng=Math.random) {
+    if(linkBlock(state,'assault',partner,target))return false;
+    return attack(state,target,'',rng,partner);
+  }
+  function linkExchange(state,partner) {
+    if(linkBlock(state,'exchange',partner))return false;
+    const actor=active(state),first={x:actor.x,y:actor.y},second={x:partner.x,y:partner.y};
+    const entry=spendLink(state,'exchange',actor,partner);
+    entry.outcome='exchanged';
+    state.turn.acted=true;state.turn.moved=true;state.turn.reposition=false;
+    dispatchEntry(state,actor,[first,second]);dispatchEntry(state,partner,[second,first]);
+    state.onMove?.(actor,[first,second]);state.onMove?.(partner,[second,first]);
+    Object.assign(actor,second);Object.assign(partner,first);
+    addLog(state,actor.name+' and '+partner.name+' exchange cover positions.');
+    return true;
+  }
+  function validLinkEvents(profile,ids,round,events,capacity,targets) {
+    return Array.isArray(events)&&events.length<=capacity&&
+      events.every(e=>layoutObject(e)&&typeof e.id==='string'&&Object.hasOwn(linkManeuvers,e.id)&&
+        Number.isSafeInteger(e.round)&&e.round>=1&&e.round<=round&&
+        typeof e.actor==='string'&&typeof e.partner==='string'&&e.actor!==e.partner&&ids.includes(e.actor)&&ids.includes(e.partner)&&
+        bondCount(profile,e.actor,e.partner)===bondClearTarget&&
+        (e.id==='exchange'?e.outcome==='exchanged'&&Object.keys(e).length===5:
+          typeof e.target==='string'&&targets.includes(e.target)&&typeof e.outcome==='string'&&Object.hasOwn(linkOutcomes,e.outcome)&&
+          e.outcome!=='exchanged'&&Object.keys(e).length===6))&&
+      new Set(events.map(e=>e.round)).size===events.length&&
+      new Set(events.map(e=>bondKey(e.actor,e.partner))).size===events.length;
+  }
+  function validLinkState(state) {
+    if(state.links===undefined)return true; // Earlier checkpoints retain their original rules.
+    if(!layoutObject(state.links)||!state.snapshot?.units||!Array.isArray(state.units)||state.practice||!honorEligible(state.episode)||
+      !Number.isSafeInteger(state.round)||state.round<1)return false;
+    const ids=state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id);
+    if(ids.length!==new Set(ids).size||!ids.every(id=>state.snapshot.units[id]?.deployed)||
+        Object.keys(state.links).length!==2)return false;
+    const capacity=linkCapacity(state.snapshot,state.episode,ids);
+    return state.links.capacity===capacity&&validLinkEvents(state.snapshot,ids,state.round,state.links.used,capacity,
+      state.units.filter(u=>u.side==='enemy').map(u=>u.id));
+  }
+  function validLinkArchive(profile,run,id) {
+    if(!layoutObject(run)||!layoutObject(run.summary)||!Array.isArray(run.squad))return false;
+    if(run.links===undefined)return run.summary.linksUsed===undefined;
+    if(!honorEligible(id)||!Array.isArray(run.links)||run.summary.linksUsed!==run.links.length||
+        run.summary.deployed!==run.squad.length||!Number.isSafeInteger(run.summary.rounds)||run.summary.rounds<1)return false;
+    const ids=run.squad.map(u=>u.id),mission=run.directive?directiveMission(id,run.directive):difficultyMission(id,run.difficulty??'agent');
+    if(!mission||new Set(ids).size!==ids.length)return false;
+    const targets=mission.enemies.map(u=>u.id);
+    for(let i=0;i<(mission.reinforcements?.[run.difficulty]?.count??0);i++)targets.push('yard-reinforcement-'+i);
+    return validLinkEvents(profile,ids,run.summary.rounds,run.links,linkCapacity(profile,id,ids),targets);
+  }
+
   function validTacticalState(state) {
-    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state))return false;
+    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2070,6 +2177,7 @@
     ];
     const deployed = practice ? ready.map(unit => ({ ...unit, x: 4, y: 4 })) : deploymentPositions(profile, mission, formation);
     if (!practice) state.formation = deployed.map(unit => unit.id);
+    if(!practice&&honorEligible(episode))state.links={capacity:linkCapacity(snapshot,episode,state.formation),used:[]};
     const opponents = !practice ? mission.enemies : practice.drill === 'counter' ? [trainingTargets[0]] : trainingTargets;
     state.units = [
       ...deployed
@@ -2566,11 +2674,12 @@
     return inRange(a, target, range, state) ? '' : 'A wall or closed gate blocks the line of sight to ' + target.name + '.';
   }
 
-  function attack(state, target, name = '', rng = Math.random) {
+  function attack(state, target, name = '', rng = Math.random, linkedPartner) {
     const a = active(state);
     const skill = skills[name];
-    if (attackBlock(state, target, name)) return false;
+    if (attackBlock(state, target, name) || (linkedPartner && (name || linkBlock(state,'assault',linkedPartner,target)))) return false;
     state.turn.acted = true;
+    const link=linkedPartner?spendLink(state,'assault',a,linkedPartner,target):null;
     if (skill) a.cooldowns[name] = a.activations + skill.cd + 1;
     if (isAid(skill)) {
       let healing = 0;
@@ -2592,7 +2701,8 @@
       state.onAid?.(a, target, { name, healing, clear: Boolean(skill.clear), smoke: Boolean(skill.smoke), heal: Boolean(skill.heal) });
       return true;
     }
-    if (strike(state, a, target, skill, rng)) {
+    const hit=strike(state, a, target, skill, rng);
+    if (hit) {
       if (target.hp > 0 && skill?.effect && applyStatus(target, ...skill.effect)) {
         addLog(state, target.name + ' gains ' + skill.effect[0] + '.');
       }
@@ -2612,6 +2722,20 @@
           inRange(target, a, stats(target).range, state)) {
         target.counter = false;
         strike(state, target, a, null, rng, true);
+      }
+    }
+    if(link){
+      if(!hit)link.outcome='primary-miss';
+      else if(target.hp<=0)link.outcome='target-down';
+      else if(a.hp<=0)link.outcome='initiator-down';
+      else{
+        const shot=linkForecast(state,linkedPartner,target);
+        const supportHit=rng()*100<shot.hit;
+        const damage=supportHit?shot.damage:0;
+        target.hp=Math.max(0,target.hp-damage);
+        link.outcome=supportHit?'followup-hit':'followup-miss';
+        state.onStrike?.(linkedPartner,target,null,damage,false,'',target.guard,false,'Linked Assault');
+        addLog(state,linkedPartner.name+' · Linked Assault '+(supportHit?'hits '+target.name+' for '+damage+'.':'misses '+target.name+'.'));
       }
     }
     if (!checkFailure(state) && a.hp <= 0) finishTurn(state);
@@ -3084,6 +3208,7 @@
       rounds: state.round, standing: squad.filter(unit => unit.hp > 0).length,
       deployed: squad.length, suppliesUsed: state.suppliesUsed,
       ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
+      ...(state.links ? {linksUsed:state.links.used.length} : {}),
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
@@ -3122,6 +3247,7 @@
       styleTokens: 0,
       contracts: [],
       ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
+      ...(state.links ? {links:copy(state.links.used)} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...details
@@ -3130,7 +3256,7 @@
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -3159,7 +3285,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3274,7 +3400,7 @@
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;

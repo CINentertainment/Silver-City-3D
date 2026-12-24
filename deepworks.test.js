@@ -244,7 +244,7 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false){
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false){
   const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
@@ -292,8 +292,15 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
         if(!E.inRange(source,target,skill?.range??E.stats(actor).range,state))continue;
         const f=E.forecast(source,target,skill,state);
         const chance=f.hit/100;
-        const score=(f.damage+(skill?.effect?.[0]==='burn'?4:skill?.effect?.[0]==='poison'?3:skill?.effect?.[0]==='stun'?4:0))*chance+
+        let score=(f.damage+(skill?.effect?.[0]==='burn'?4:skill?.effect?.[0]==='poison'?3:skill?.effect?.[0]==='stun'?4:0))*chance+
           (f.damage>=target.hp?12*chance:0)-(f.counter?f.counterDamage*f.counterHit/100*chance:0);
+        if(withLinks&&!name&&E.linksRemaining(state)&&f.damage<target.hp){
+          const original={x:actor.x,y:actor.y};
+          Object.assign(actor,pos);
+          const partner=E.linkPartners(state,'assault',target)[0];
+          Object.assign(actor,original);
+          if(partner)score+=20;
+        }
         choices.push({pos,target,name,score});
       }
     }
@@ -307,6 +314,10 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
     if(!state.turn.acted&&needsObjective){
       const target=goals.find(g=>E.distance(actor,g)<=1&&E.interaction(state,g.x,g.y).kind);
       if(target&&E.interact(state,target.x,target.y))interactions++;
+    }
+    if(withLinks&&!state.turn.acted&&E.linksRemaining(state)){
+      const target=foes.find(t=>E.linkPartners(state,'assault',t).length&&E.forecast(actor,t,null,state).damage<t.hp);
+      if(target){assert.ok(E.linkAssault(state,target,E.linkPartners(state,'assault',target)[0],rng));attacks++;}
     }
     if(!state.turn.acted&&choices[0]&&E.attack(state,choices[0].target,choices[0].name,rng))attacks++;
     if(!state.turn.acted){
@@ -429,4 +440,21 @@ test('Seeded legal-action Gauntlet run completes all three tours with one prepar
     assert.equal(p.gauntletRecords[key].clears,1);assert.equal(p.gauntletRun,undefined);
   }
   assert.ok(p.cosmeticsOwned.includes('gauntletcoat'));
+});
+
+
+test('Prepared bonded squad uses legal linked assaults in seeded Field Operations and archives the results',()=>{
+  const p=trialProfile(),ids=E.roster(p).filter(u=>p.units[u.id].deployed).map(u=>u.id);
+  p.bonds={};
+  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)p.bonds[[ids[i],ids[j]].sort().join('|')]=3;
+  const id='field-sweep-commander';
+  const {state,moves,attacks}=playTrial(p,id,'commander',20261223,false,'',false,true);
+  assert.equal(state.phase,'victory',JSON.stringify(state.log));
+  assert.ok(moves>0&&attacks>0);
+  assert.ok(state.links.used.some(l=>l.outcome==='followup-hit'),JSON.stringify(state.links));
+  assert.ok(state.links.used.length<=2);
+  assert.ok(E.validLinkState(state));
+  const updated=E.settle(state),run=updated.runHistory[id][0];
+  assert.equal(run.summary.linksUsed,state.links.used.length);
+  assert.ok(E.validLinkArchive(updated,run,id));
 });

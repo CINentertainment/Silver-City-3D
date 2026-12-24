@@ -193,3 +193,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .gauntlet-budget{font-size:1.2rem;font-weight:700;color:#dfc9ff}
 .gauntlet-battle{display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center;justify-content:space-between;padding:.7rem .85rem;margin:.6rem 0;background:rgba(128,99,186,.18);border:1px solid #8d78b2;border-radius:8px;color:#e4d8ff}
 .gauntlet-history{color:#dfc9ff}
+
+/* Squad link command and forecast presentation */
+.squad-links{border-color:#c09bcf;background:linear-gradient(145deg,#392940,#1b2638 90%)}
+.squad-links h3{color:#f3d9ff}
+.squad-links .order-balance{background:#462e50;border-color:#c09bcf}
+.link-partners,.link-readiness{color:#e6c9f4;font-size:.85rem;line-height:1.4}
+.link-preview{display:grid;gap:.7rem}
+.link-preview p,.link-preview h3{margin:0}
+.link-followup{padding:.65rem;border:1px solid #9777aa;border-radius:8px;background:#29243c;display:grid;gap:.4rem}
+.link-followup span{font-size:.875rem;color:#e6cefb}
+.link-followup button{white-space:normal}
+.link-history{margin:.8rem 0;padding:.7rem;border:1px solid #755e93;border-radius:8px;background:#242138}
+.link-history h3{margin:0;color:#f1d9ff;font-size:1rem}

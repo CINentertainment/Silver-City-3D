@@ -649,3 +649,53 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.match(game.panel.innerHTML,/Supplyline Traverse · Leg 3 · completed/);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' selects, forecasts, confirms and resumes squad links; records both maneuvers and rejects malformed backup history',()=>{
+    const p=E.newProfile();
+    p.clears={rescue:1,siege:1};p.bonds={'iven|rook':3,'nera|rook':3};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(E.updateRoster(p))]]));
+    game.click('menu','campaign');game.click('episode','rescue');
+    assert.match(game.panel.innerHTML,/Squad links · <strong>2 \/ 2/);
+    game.click('deploy');
+    game.run("state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};Object.assign(E.active(state),{x:4,y:2});Object.assign(state.units.find(u=>u.id==='iven'),{x:4,y:3});resetControls();render()");
+    assert.match(game.panel.innerHTML,/Squad link maneuvers/);
+    game.click('mode','link-exchange');game.click('tile','4,3');
+    assert.match(game.panel.innerHTML,/Cover Exchange · Iven/);
+    assert.match(game.panel.innerHTML,/retains their normal activation/);
+    game.click('commit');
+    assert.equal(game.checkpoint().suspended.battle.links.used[0].outcome,'exchanged');
+    assert.equal(game.run('E.active(state).y'),3);
+    assert.equal(game.run('state.turn.moved&&state.turn.acted'),true);
+    game.click('suspend-battle');
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/1 \/ 2/);
+    assert.match(game.panel.innerHTML,/Link issued this round/);
+    assert.equal(game.run('E.active(state).y'),3);
+    game.run("state.round=2;state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};Object.assign(E.active(state),{x:4,y:2});Object.assign(state.units.find(u=>u.id==='iven'),{x:4,y:3});Object.assign(state.units.find(u=>u.id==='nera'),{x:1,y:2,counter:true});Object.assign(state.units.find(u=>u.id==='watch'),{x:3,y:2,hp:100,maxHP:100,counter:false});resetControls();render()");
+    game.click('mode','link-assault');game.click('tile','3,2');
+    assert.match(game.panel.innerHTML,/Linked assault forecast/);
+    assert.match(game.panel.innerHTML,/Opening basic attack/);
+    assert.match(game.panel.innerHTML,/Confirm with Nera/);
+    assert.doesNotMatch(game.panel.innerHTML,/Confirm with Iven/);
+    game.click('suspend-battle');game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/Confirm with Nera/);
+    game.run('Math.random=()=>0');
+    game.click('confirm-link-assault','nera');
+    assert.equal(game.checkpoint().suspended.battle.links.used[1].outcome,'followup-hit');
+    assert.match(game.panel.innerHTML,/All links spent/);
+    assert.equal(game.run("state.units.find(u=>u.id==='nera').counter"),false);
+    game.run("state.phase='victory';render()");
+    assert.match(game.panel.innerHTML,/Squad link maneuvers/);
+    const latest=game.checkpoint().runHistory.rescue[0];
+    assert.deepEqual(latest.links.map(l=>l.id),['exchange','assault']);
+    assert.equal(latest.summary.linksUsed,2);
+    game.click('results-home');game.click('menu','archive');
+    assert.match(game.panel.innerHTML,/Positions exchanged/);
+    assert.match(game.panel.innerHTML,/Follow-up hit/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory.rescue[0].links.length"),2);
+    for(const mutation of ["bad.runHistory.rescue[0].links[1].actor='iven'","bad.runHistory.rescue[0].links[1].target='not-real'","bad.runHistory.rescue[0].summary.linksUsed=1"]){
+      assert.throws(()=>game.run("(()=>{const bad=E.copy(profile);"+mutation+";return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:bad}));})()"),/Invalid save data/);
+    }
+  });
+}

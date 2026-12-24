@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.43.0';
+const buildNumber = '0.44.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -254,7 +254,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) &&
+    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -433,7 +433,7 @@ function specializationPanel(unit, loadout) {
     (mastered ? '<small class="muted">Free swaps · applies on next deployment.</small>' :
       '<small class="muted">Unlock at level 5 and 4 total weapon branch clears.</small>') +
     Object.values(E.specializations).map(role=>'<div class="specialization-option"><strong>'+role.name+'</strong><span>'+gearStatText(role.bonuses)+'</span><small>'+role.detail+'</small></div>').join('') +
-    '</div><div class="bond-summary"><strong>Squad bonds</strong><p class="muted">Survive 3 campaign or Field Operations victories together to bond. Each bonded, deployed partner grants +1 starting HP (max +2). No bond progression in practice or challenges.</p>' +
+    '</div><div class="bond-summary"><strong>Squad bonds</strong><p class="muted">Survive 3 campaign or Field Operations victories together to bond. Each bonded, deployed partner grants +1 starting HP (max +2). Bonded partners unlock Linked Assault and Cover Exchange after the opening rescue. No bond progression or maneuvers in practice or challenges.</p>' +
     (loadout.deployed && E.bondBonus(profile,unit.id,deployed) ? '<span class="gain">Next deployment · +'+E.bondBonus(profile,unit.id,deployed)+' bond HP</span>' : '') +
     (partners.length ? '<ul class="bond-list">'+partners.map(other=>{
       const clears=E.bondCount(profile,unit.id,other.id);
@@ -479,6 +479,7 @@ function missionMetricRows(summary, mission) {
     ['Supplies used', summary.suppliesUsed]
   ];
   if (summary.ordersUsed!==undefined) metrics.push(['Orders used',summary.ordersUsed]);
+  if (summary.linksUsed!==undefined) metrics.push(['Squad links used',summary.linksUsed]);
   if (mission.escort) metrics.push(['Crew extracted', summary.crewExtracted + '/' + mission.escort.count]);
   if (mission.departure) {
     metrics.push(['Crew boarded', summary.crewExtracted + '/' + mission.departure.crew.length],
@@ -492,6 +493,11 @@ function missionMetricRows(summary, mission) {
   return metrics;
 }
 
+function linkHistory(entries,names) {
+  return entries?.length?'<section class="link-history"><h3>Squad link maneuvers</h3><ul class="order-history">'+entries.map(entry=>
+    '<li>Round '+entry.round+' · '+E.linkManeuvers[entry.id].title+' · '+(names.get(entry.actor)??'Recruit')+' &amp; '+(names.get(entry.partner)??'Recruit')+
+    ' · '+E.linkOutcomes[entry.outcome]+'</li>').join('')+'</ul></section>':'';
+}
 function missionMetrics(summary, mission) {
   return '<dl class="mission-metrics">' + missionMetricRows(summary, mission).map(([label, value]) =>
     '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>';
@@ -617,7 +623,7 @@ function archiveMenu() {
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
-      '<p>' + runRewards(run) + '</p></details>').join('') :
+      linkHistory(run.links,names)+'<p>' + runRewards(run) + '</p></details>').join('') :
     '<p>No recent runs recorded. Finish an attempt to add it to the archive.</p>') + '</section>';
 }
 
@@ -1645,6 +1651,7 @@ function squadSupplyOverview(assigned, context = '') {
       ['Recruit', 'Level', 'Equipped branch', 'Upgrades available', 'Carried', 'Free slots', 'Saved supplies', 'Loadout']
         .map(label => '<th scope="col">' + label + '</th>').join('') +
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p>No recruits assigned.</p>') +
+    '<p class="link-readiness">Squad links · <strong>'+E.linkCapacity(profile,'rescue',assigned.map(u=>u.id))+' / 2</strong> available per deployment. Bond after 3 shared surviving victories; one use per pair and round.</p>'+
     '<p class="muted">Shared stock · ' + listItems(profile.stock) + '</p><div class="row">' +
     button('supply-save', 'Save current supply plan', '', assigned.length ? '' : 'disabled') +
     button('supply-restock', 'Restock deployed squad', '', hasPlan ? 'class="primary"' : 'disabled') +
@@ -1817,6 +1824,11 @@ function effectMarkers(unit) {
 
 function attackTargets(unit) {
   if (unit.side !== 'ally' || unit.civilian || state.turn.acted) return { tiles: new Set(), healing: false };
+  if(mode==='link-assault'||mode==='link-exchange'){
+    const assault=mode==='link-assault';
+    const tiles=E.live(state).filter(target=>assault?E.linkPartners(state,'assault',target).length:!E.linkBlock(state,'exchange',target));
+    return {tiles:new Set(tiles.map(target=>coordinate(target.x,target.y))),healing:!assault};
+  }
   if(mode.startsWith('order-')) {
     const order=mode.slice(6);
     const tiles=E.live(state).filter(target=>!E.orderBlock(state,order,target));
@@ -1973,7 +1985,7 @@ function rescueTip(unit) {
     tip = 'Stand on or beside the vault relay. Choose Interact, select the relay, then Confirm to free the crew.';
   } else if (mode === 'use' || mode === 'handoff') {
     tip = 'Choose a supply, then choose an eligible ally. Use a Medkit to restore HP or hand it to an adjacent ally with room.';
-  } else if (mode === 'basic' || mode.startsWith('skill-')) {
+  } else if (mode === 'link-assault' || mode === 'basic' || mode.startsWith('skill-')) {
     tip = 'Choose a highlighted target. HIT raises the chance to connect, while AVO and cover lower it. A surviving defender may counter after a hit if you are in reach.';
   } else if (mode === 'move' && state.turn.moved) {
     tip = 'Choose Basic Attack to preview enemies in reach, or end the activation to move the next recruit.';
@@ -2227,7 +2239,7 @@ function combatOutcome() {
         attack.damage ? (attack.critical ? 'Critical · ' : '') + (attack.blocked ? 'Guarded · ' : '') + attack.damage + ' damage' : 'Dodge';
       return '<li class="' + (attack.aid ? 'exchange-aid' : attack.critical ? 'exchange-critical' : '') + '">' +
         (attack.retaliation ? 'Counter · ' : '') + attack.fromName + ' → ' + attack.toName +
-        (attack.technique ? ' · ' + attack.technique : attack.aid ? ' · ' + attack.name : '') +
+        (attack.link ? ' · '+attack.link : attack.technique ? ' · ' + attack.technique : attack.aid ? ' · ' + attack.name : '') +
         ' · ' + result + (attack.effect ? ' · ' + attack.effect.toUpperCase() : '') + '</li>';
     }).join('') + '</ul></section>';
 }
@@ -2256,6 +2268,19 @@ function tacticalOrderPanel(unit) {
       return '<div>'+button('mode',order.title,'order-'+id,(mode==='order-'+id?'class="chosen" ':'')+(!viable?'disabled':''))+'<small>'+order.detail+'</small></div>';
     }).join('')+'</div></section>';
 }
+function squadLinkPanel(unit) {
+  if(!state.links?.capacity)return '';
+  const remaining=E.linksRemaining(state), usedRound=state.links.used.some(entry=>entry.round===state.round);
+  const assault=E.live(state).some(target=>E.linkPartners(state,'assault',target).length);
+  const exchange=E.linkPartners(state,'exchange').length>0;
+  const partners=E.live(state).filter(other=>other.side==='ally'&&!other.civilian&&other.id!==unit.id&&E.bondCount(state.snapshot,unit.id,other.id)>=E.bondClearTarget);
+  return '<section class="tactical-orders squad-links" aria-label="Squad link maneuvers"><div class="row spread"><h3>Squad links</h3><span class="order-balance">'+remaining+' / '+state.links.capacity+'</span></div>'+
+    '<p class="muted">'+(!remaining?'All links spent.':usedRound?'Link issued this round.':'One use per pair and round · partner spends counter.')+'</p>'+
+    '<p class="link-partners">'+(partners.length?'Bonded on field: '+partners.map(p=>{const used=state.links.used.some(e=>[e.actor,e.partner].includes(unit.id)&&[e.actor,e.partner].includes(p.id));return p.name+(used?' (pair spent)':p.status.stun?' (stunned)':!p.counter?' (counter spent)':'');}).join(' · '):'No bonded partner on the field.')+'</p>'+
+    '<div class="order-options">'+Object.entries(E.linkManeuvers).map(([id,maneuver])=>'<div>'+
+      button('mode',maneuver.title,'link-'+id,(mode==='link-'+id?'class="chosen" ':'')+(!(id==='assault'?assault:exchange)?'disabled':''))+
+      '<small>'+maneuver.detail+'</small></div>').join('')+'</div></section>';
+}
 function commands(unit) {
   const { acted, moved, reposition } = state.turn;
   const cmd = (value, label, disabled) => button('mode', label, value,
@@ -2279,7 +2304,7 @@ function commands(unit) {
   }
   if (unit.branch === 'Gun') html += cmd('overwatch', 'Preview Overwatch', acted);
   if (unit.technician) html += cmd('assist', 'Assist reposition', acted);
-  return '<div class="action-preview">' + preview(unit) + '</div><div class="action-options">' + html + '</div>' + tacticalOrderPanel(unit) + (endConfirmation ?
+  return '<div class="action-preview">' + preview(unit) + '</div><div class="action-options">' + html + '</div>' + squadLinkPanel(unit) + tacticalOrderPanel(unit) + (endConfirmation ?
     '<div class="end-confirm" role="group" aria-label="Confirm end activation"><p role="status">An action is still available.</p><div class="row">' +
       button('end-confirm', 'End anyway', '', 'class="primary"') + button('end-cancel', 'Keep playing') + '</div></div>' :
     button('end', 'End activation', '', 'class="primary"'));
@@ -2312,6 +2337,26 @@ function preview(unit) {
     }
     return '<p class="muted">' + (state.turn.moved ? 'Movement spent.' : unit.status.root ?
       'Root prevents movement.' : 'Select a highlighted tile to preview its route.') + '</p>';
+  }
+  if(mode==='link-assault'){
+    if(!selected)return '<p>Select a highlighted hostile. The opening attack and normal retaliation resolve before the follow-up.</p>';
+    const target=E.unitAt(state,selected.x,selected.y),partners=E.linkPartners(state,'assault',target);
+    if(!partners.length)return '<p>No ready bonded partner can attack the selected hostile from here.</p>';
+    const shot=E.forecast(unit,target,null,state);
+    return '<section class="attack-preview link-preview" aria-label="Linked assault forecast"><h3>'+target.name+' · '+target.hp+' HP</h3>'+
+      '<div class="forecast"><div><strong>Opening basic attack</strong><p>'+shot.hit+'% hit · '+shot.damage+' damage</p><small>'+shot.crit+'% crit · '+shot.critDamage+' critical damage</small></div>'+
+      '<div><strong>'+(shot.counter?'Counter possible':'No counter')+'</strong><p>'+(shot.counter?shot.counterHit+'% hit · '+shot.counterDamage+' damage · '+shot.counterCrit+'% crit':shot.counterReason)+'</p></div></div>'+
+      '<p>Follow-up requires an opening hit and both initiator and hostile to survive. No follow-up critical or retaliation. Charge and partner counter are spent even if the opening attack misses.</p>'+
+      partners.map(partner=>{const follow=E.linkForecast(state,partner,target);return '<div class="link-followup"><strong>'+partner.name+'</strong><span>'+follow.hit+'% hit · '+follow.damage+' damage</span>'+
+        button('confirm-link-assault','Confirm with '+partner.name,partner.id,'class="primary"')+'</div>';}).join('')+'</section>';
+  }
+  if(mode==='link-exchange'){
+    if(!selected)return '<p>Select an adjacent highlighted bonded recruit on safe ground.</p>';
+    const partner=E.unitAt(state,selected.x,selected.y),reason=E.linkBlock(state,'exchange',partner);
+    if(reason)return '<p>'+reason+'</p>';
+    const danger=[unit,partner].some(u=>E.gridHazards(state).includes(coordinate(u.x,u.y)))?'<p class="directive-inline">Grid surge marked: ending an activation here still causes damage.</p>':'';
+    return '<section class="link-preview"><h3>Cover Exchange · '+partner.name+'</h3><p>Swap '+coordinate(unit.x,unit.y)+' ↔ '+coordinate(partner.x,partner.y)+'. Your move and action are spent; '+partner.name+' spends their counter but retains their normal activation.</p>'+danger+
+      button('commit','Confirm exchange','','class="primary"')+'</section>';
   }
   if (mode==='order-advance') {
     const reason=E.orderBlock(state,'advance',unit);
@@ -2507,6 +2552,7 @@ function results() {
     (state.tactical?.used.length ? '<section class="record"><h3>Tactical orders issued</h3><ul class="order-history">'+state.tactical.used.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(state.units.find(u=>u.id===order.actor)?.name??'Recruit')+'</li>').join('')+'</ul></section>' : '') +
     (won && state.earnedHonors?.length ? '<section class="record mission-honors"><h3>Mission Honors</h3><div class="honor-list">'+state.earnedHonors.map(id=>'<div class="honor-earned"><strong>'+E.missionHonors[id].title+'</strong><small>'+(state.newHonors.includes(id)?'New commendation earned':'Previously earned')+'</small></div>').join('')+'</div>'+
       (state.honorCosmetics?.length?'<p class="gain">Armory unlocked · '+state.honorCosmetics.map(id=>E.cosmetics[id].name).join(' · ')+'</p>':'')+'</section>':'') +
+    linkHistory(state.links?.used,new Map(state.units.map(u=>[u.id,u.name])))+
     (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
@@ -3349,7 +3395,7 @@ game.addEventListener('click', event => {
 
 function wireAnimations(battle) {
   battle.onMove = (unit, path) => moveFrames.set(unit.id, path);
-  battle.onStrike = (from, to, skill, damage, retaliation, effect, blocked, critical) => {
+  battle.onStrike = (from, to, skill, damage, retaliation, effect, blocked, critical, link = '') => {
     const name = skill && Object.keys(E.skills).find(name => E.skills[name] === skill);
     const technique = E.isTechnique(name) ? name : '';
     const element = skill && !technique ? from.spirit : '';
@@ -3357,7 +3403,7 @@ function wireAnimations(battle) {
     const color = technique ? '#dcc5ff' : skill ? Scene.palette[from.spirit] ?? '#fca483' : E.cosmetics[from.cosmetics?.effect]?.colors[0] ?? '#eee3ff';
     attackFrames.push({ attacker: from.id, defender: to.id, fromName: from.name, toName: to.name,
       fallen: to.hp <= 0 ? { ...to } : null, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y },
-      color, ranged: E.distance(from, to) > 1, branch: from.branch, finish: skill ? null : from.cosmetics?.effect, damage, retaliation, effect, element, blocked, critical, technique });
+      color, ranged: E.distance(from, to) > 1, branch: from.branch, finish: skill ? null : from.cosmetics?.effect, damage, retaliation, effect, element, blocked, critical, technique, link });
   };
   battle.onAid = (from, to, detail) => {
     const aidLabel = detail.aidLabel || [detail.clear ? 'CLEANSE' : '', detail.smoke ? 'CONCEAL' : ''].filter(Boolean).join(' · ');
@@ -3451,7 +3497,7 @@ function handleBattle(action, value) {
     E.finishTurn(state);
     resetControls();
   }
-  if ((action === 'commit' || action === 'swap') && selected) {
+  if ((action === 'commit' || action === 'swap' || action==='confirm-link-assault'&&mode==='link-assault') && selected) {
     const { x, y } = selected;
     const target = E.unitAt(state, x, y);
     let done;
@@ -3462,6 +3508,8 @@ function handleBattle(action, value) {
     }
     else if (mode === 'use' && E.items[unit.items[itemIndex]]?.relay) done = E.useRelayPatch(state, x, y, itemIndex);
     else if (mode === 'use' || mode === 'handoff') done = E.itemAction(state, target, itemIndex, mode === 'handoff');
+    else if (mode==='link-assault'&&action==='confirm-link-assault') done=E.linkAssault(state,target,E.live(state).find(u=>u.id===value));
+    else if (mode==='link-exchange'&&action==='commit') done=E.linkExchange(state,target);
     else if (mode==='order-brace'||mode==='order-aid') done=E.issueOrder(state,mode.slice(6),target);
     else if (mode === 'basic' || mode.startsWith('skill-')) done = E.attack(state, target, mode.startsWith('skill-') ? skillByIndex(Number(mode.slice(6))) : '');
     message = done ? '' : 'That action is unavailable.';

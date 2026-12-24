@@ -1,3 +1,12 @@
+# Build 0.44.0 acceptance checklist
+
+1. Export the previous save. Verify a fresh campaign, old suspended battle and new deployment with zero bonds. Complete three surviving shared victories with a chosen pair, then redeploy; confirm bond HP is unchanged and link capacity reflects only deployed bonded pairs.
+2. Select Linked Assault with two recruits whose basic weapon ranges overlap. Compare opening hit, damage, critical and retaliation forecasts and partner follow-up. Verify primary hit/miss/kill, initiator defeat, follow-up hit/miss and that spent charge/counter remain spent on all committed outcomes. Try a shielded commander, closed gate, out-of-range partner, stunned or down partner, and spent counter.
+3. Confirm Cover Exchange between two adjacent bonded recruits on safe ground. Verify both positions really swap, active move/action are spent, partner counter is spent, and the partner retains their normal activation. Try Root on either recruit, fire, non-adjacent partner and a second exchange after moving.
+4. Confirm no link can repeat in the same round or with a previously used pair (even reversed). Suspend before confirmation and after spending a charge; reload and verify forecast, turn, charge and participants. Try Field Directives, gauntlet leg reset, practice and Challenge Operations.
+5. Verify mission summary and archive identify both participants and exact outcome on win and failure. Export/import the save, reject malformed link histories and retain older runs. Compare standard credits, XP, supplies, honors, and unlock rules.
+6. Test the integrated and standalone editions on Windows at multiple screen sizes and camera angles, including keyboard focus and Grid view. Complete multiple combat scenarios with organically progressed squads. Seeded automated victories do not establish universal balance or visual acceptance.
+
 # Build 0.43.0 acceptance checklist
 
 1. Export the existing save. Open Gauntlets with a fresh profile; verify all tours locked. Unlock the required ordinary variants and register exactly four recruits. Check prerequisite descriptions.

@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.44.0 · Squad Link Maneuvers
+
+- Turned the existing three-victory squad bond into a deployment-scoped tactical resource: up to two linked maneuvers, one per distinct bonded pair and round, with the supporting recruit's counter spent on commitment.
+- Linked Assault resolves a normal basic attack and retaliation before an independently rolled, half-damage support strike. Cover Exchange swaps adjacent bonded recruits on non-fire walkable tiles, spending the active recruit's move and action while preserving the partner's activation.
+- Styled target highlights, dual-strike forecasts, exchange confirmation, squad readiness, live charge counter, outcomes and After-Action Archive. Compatible with campaign, Field Directives and gauntlet deployments; training and challenges excluded.
+- Suspended battle and archive validation, old checkpoint compatibility, unchanged save key and separate deployment allowances. No new story canon, economy awards or dependencies.
+- Both packaged games rebuilt; automated qualification and seeded legal-action Commander operation recorded separately. Manual Windows visual and human balance acceptance pending.
+
 # Silver City 3D · Build 0.43.0 · Field Command Gauntlets
 
 - Three linked, optional tactical tours using nine existing Field Operation variants, sequential unlocks, fixed four-recruit squads and a shared consumable allowance.

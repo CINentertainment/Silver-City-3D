@@ -1,6 +1,15 @@
-> **Current build 0.43.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.44.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.44.0 · Squad Link Maneuvers**
+
+Three surviving campaign or Field Operation victories together establish a recruit pair's bond. The existing +1 starting HP per bonded deployed partner (max +2) is unchanged. After the opening rescue, deploy bonded recruits together to unlock up to two squad link uses (one per distinct bonded pair, max one link per round). Links are separate from Tactical Orders and consumables, work in campaign and Field Operations including directives and gauntlet legs, and reset on each deployment. Practice and Challenge Operations are excluded.
+
+- **Linked Assault:** choose a hostile in basic weapon range and a ready bonded partner within three tiles and clear line of sight. Both recruits must have basic range and line of sight to the same hostile. Your normal attack (including potential critical and retaliation) resolves first. If it hits and you and the target survive, your partner independently rolls their regular hit chance and deals half their normal forecast damage, rounded up, with no critical or additional retaliation. The link charge and partner counter are spent at confirmation, even if the opening attack misses or defeats the target.
+- **Cover Exchange:** choose an adjacent bonded combat recruit on safe, walkable, non-fire ground. Neither recruit can be rooted or stunned; your movement and action must be available. They swap tiles, spending your movement and action and your partner's counter. The partner keeps their regular activation. Movement triggers ordinary dispatch entry rules; objectives and end-of-activation hazards still follow their existing rules.
+
+The squad screen shows bond progression and potential charges. During battle, eligible targets are highlighted in the existing Grid/3D views, and confirmations forecast the opening strike, retaliation, follow-up hit/damage or position exchange. The mission summary and After-Action Archive record link usage and outcomes. Constraints and spent charges persist in suspended battles; old checkpoints retain their original rules until the next deployment. No extra XP, drops, credits, Style Tokens, story events or skill slots are granted. Export a backup before updating; do not downgrade after recording new progress.
 
 **Build 0.43.0 · Field Command Gauntlets**
 
