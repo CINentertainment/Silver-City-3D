@@ -244,13 +244,21 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false){
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false){
   const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
     const actor=E.active(state),mission=E.battleMission(state);
     if(actor.side==='enemy'){E.enemyTurn(state,rng);continue;}
+    if(withReserve){
+      const target=E.reserveTargets(state).find(u=>u.side==='enemy')??E.reserveTargets(state)[0];
+      if(target){
+        assert.ok(E.reserveActivation(state,target));
+        assert.ok(E.validReserveState(E.copy(state)));
+        continue;
+      }
+    }
     let positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
@@ -457,4 +465,21 @@ test('Prepared bonded squad uses legal linked assaults in seeded Field Operation
   const updated=E.settle(state),run=updated.runHistory[id][0];
   assert.equal(run.summary.linksUsed,state.links.used.length);
   assert.ok(E.validLinkArchive(updated,run,id));
+});
+
+
+test('Seeded Commander Sweep uses both Reserve Activations with actual legal actions and archives the clear',()=>{
+  const p=trialProfile();
+  assert.ok(E.placeFacility(p,'command',2));assert.ok(E.upgradeFacility(p,'command'));
+  const id='field-sweep-commander';
+  const {state,moves,attacks,interactions}=playTrial(p,id,'commander',20261224,false,'',false,false,true);
+  assert.equal(state.phase,'victory',JSON.stringify({round:state.round,log:state.log}));
+  assert.ok(moves>0&&attacks>0);assert.equal(interactions,2);
+  assert.equal(state.reserve.used.length,2);
+  assert.notEqual(state.reserve.used[0].round,state.reserve.used[1].round);
+  const summary=E.missionSummary(state);
+  const result=E.settle(state);assert.ok(result);
+  const run=result.runHistory[id][0];assert.equal(run.summary.reservesUsed,2);
+  assert.ok(E.validReserveArchive(result,run,id));
+  console.log('Reserve legal-action Commander Sweep:',summary.rounds,'rounds,',summary.standing,'standing,',moves,'moves,',attacks,'attacks,',summary.reservesUsed,'reserves');
 });

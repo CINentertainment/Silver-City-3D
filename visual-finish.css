@@ -206,3 +206,13 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .link-followup button{white-space:normal}
 .link-history{margin:.8rem 0;padding:.7rem;border:1px solid #755e93;border-radius:8px;background:#242138}
 .link-history h3{margin:0;color:#f1d9ff;font-size:1rem}
+
+/* Reserve Activation: lavender timing controls and persistent initiative marker. */
+.reserve-panel{border-color:#a991d8;background:linear-gradient(145deg,#302b48,#1b2332 90%)}
+.reserve-panel .order-balance{background:#3f365b;border-color:#ad96da}
+.reserve-panel details{min-width:0}
+.reserve-panel details[open]{display:grid;gap:.55rem}
+.reserve-panel .order-options small{overflow-wrap:anywhere}
+.timeline button.initiative-reserved{border-color:#c4a9ff;background:#39304e;color:#f0e6ff}
+.reserve-history{margin:.8rem 0;padding:.7rem;border:1px solid #806da8;border-radius:8px;background:#272339}
+.reserve-history h3{margin:0;color:#e9d8ff;font-size:1rem}

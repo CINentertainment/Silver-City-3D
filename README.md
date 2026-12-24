@@ -1,6 +1,16 @@
-> **Current build 0.44.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.45.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.45.0 · Initiative Reserve**
+
+After clearing the opening rescue, build the Command Post for one **Reserve Activation** per deployment or upgrade to level 2 for two. Before a living combat recruit has moved or acted, open Reserve Activation and choose any living, unstunned combatant later in the same round. Preview the intervening turns (hostiles marked) before committing. The recruit moves to immediately after that combatant in the initiative queue, retaining their ordinary movement and action; every other combatant keeps their relative turn order. Use at most one reserve per round.
+
+- The selected recruit's Guard and Overwatch have already expired at the original activation opening. Reserving does not restore them or refresh their counter. Cooldowns and activation counts advance only at the actual activation; Burn, Poison, Root, Stun, Smoke, and Unstable Grid continue to follow their normal rules, including if the deferred recruit is hit, stunned, or incapacitated in the meantime. No new round or extra action is granted.
+- Reserve is a separate charge from Tactical Orders, Squad Links and consumables, including the gauntlet shared supply budget. It does not change Honor criteria, XP, rewards, equipment or story canon. Available in campaign and Field Operations including directives and each gauntlet leg; excluded in Training and Challenge Operations.
+- Deployment readiness displays capacity; the battle panel previews the shift, initiative marks the reserved recruit, and result and After-Action Archive list use and target with round. Local suspension preserves the exact reordered queue, charge and cooldowns. Portable save exports preserve completed-run history, as before; older suspended battles have no Reserve Activation until a new deployment.
+
+Export a save backup before updating, retain the same save origin and avoid downgrading after saving new progress. Both standalone and integrated web editions are rebuilt from the same sources without additional dependencies. Automated qualification includes a legal-action Commander Sweep with two reserves, all four recruits standing; manual Windows visual/input and human balance acceptance remain pending.
 
 **Build 0.44.0 · Squad Link Maneuvers**
 

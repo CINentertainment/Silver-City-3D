@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.45.0 · Initiative Reserve
+
+- Added a Command Post progression benefit: 1/2 separate Reserve Activation charges per deployment at levels 1/2, after the opening rescue, limited to one per round.
+- Before movement or action, preview and shift a recruit to immediately after a later living, unstunned combatant. Retain normal move/action; preserve every other turn, counters, cooldowns, Guard/Overwatch expiry, status ticks, hazards and objective deadlines.
+- Styled readiness, timing choice and hostile route preview, reserved initiative marker, keyboard focus transition, charge counter, mission results and After-Action Archive. Campaign, Field Directives and gauntlet legs supported; training and challenge excluded.
+- Reconstruct current reserved initiative from saved round-start speed and verify event capacity, order, target, round, archive and backup data. Old suspended battles keep original rules, save key and format unchanged. No new rewards or story canon.
+- Rebuilt both editions; automated engine, packaged UI, and legal-action Commander Sweep verification. Human Windows visual/input and combat-balance acceptance pending.
+
 # Silver City 3D · Build 0.44.0 · Squad Link Maneuvers
 
 - Turned the existing three-victory squad bond into a deployment-scoped tactical resource: up to two linked maneuvers, one per distinct bonded pair and round, with the supporting recruit's counter spent on commitment.

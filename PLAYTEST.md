@@ -1,3 +1,12 @@
+# Build 0.45.0 acceptance checklist
+
+1. Export a backup at the existing save origin. Inspect a fresh campaign, an older suspended session, and a new deployment after rescue. Build Command Post, then upgrade to level 2; verify one/two reserves separately from orders and links. No reserves in practice or Challenge Operations.
+2. Before a recruit has moved or acted, open Reserve Activation and compare the preview with the initiative strip. Select an ally or hostile later in the round. Confirm the actor shifts immediately after the chosen combatant; all other turns retain order. Verify selected actor's move and action remain after the intervening turns, with no counter refresh or extra turn. Try after moving, acting, or using a reposition skill, with no later combatant, and after the one-per-round limit.
+3. Inspect Guard/Overwatch expiry, skill cooldowns, Burn/Poison/Root/Smoke and Unstable Grid damage. Delay behind a hostile, take a hit or Stun while waiting, and verify normal skip/incapacitation rules; defeat the intended intervening combatant and confirm the reserved recruit still gets their scheduled turn if alive.
+4. Reserve to the last slot of a timed defense, evacuation or control-hold round. Confirm no timer extension and normal win/loss checks. Try directives, gauntlet legs and between-leg reset; reserve does not spend a supply, order, link or gauntlet consumable use.
+5. Suspend immediately after reordering while another ally or an enemy is active. Reload and verify exact queue, round, pending recruit, charge count and cooldown. Complete or lose, inspect archive and export/import completed history. A retry begins with fresh charges and the original pre-mission stock.
+6. On Windows, use keyboard and pointer in desktop and narrow layouts, Grid and Enhanced/Performance 3D views. Verify the preview remains readable, the reserved marker is distinct, focus moves to the current initiative entry on confirmation, and the selected enemy's normal phase runs. Play a few missions on each difficulty with organically progressed squads to assess balance. Automated engine and packaged UI simulations are not a substitute for this manual visual and balance check.
+
 # Build 0.44.0 acceptance checklist
 
 1. Export the previous save. Verify a fresh campaign, old suspended battle and new deployment with zero bonds. Complete three surviving shared victories with a chosen pair, then redeploy; confirm bond HP is unchanged and link capacity reflects only deployed bonded pairs.

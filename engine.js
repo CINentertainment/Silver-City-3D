@@ -1808,7 +1808,7 @@
   const campFacilities = {
     clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
     workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks engineering kits and armor/module refinement.' },
-    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear. After the opening rescue, gain one tactical order per level per deployment.' }
+    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear. After the opening rescue, gain one tactical order and one Reserve Activation per level per deployment.' }
   };
   const campRecipes = {
     medical: { label: 'Medical kit', level: 1, stock: ['Medkit', 'Dressing'] },
@@ -2066,8 +2066,92 @@
     return validLinkEvents(profile,ids,run.summary.rounds,run.links,linkCapacity(profile,id,ids),targets);
   }
 
+  // Reserve Activation changes timing, never the number of activations in a round.
+  // A recruit must commit before moving or acting; the current activation has
+  // already opened, so its counter/guard/overwatch are not restored by reserving.
+  const reserveCapacity = (profile, episode, practice=false) => orderCapacity(profile,episode,practice);
+  const reservesRemaining = state => state.reserve ? Math.max(0,state.reserve.capacity-state.reserve.used.length) : 0;
+  function reserveBlock(state, after) {
+    const actor=active(state);
+    if(state.phase!=='battle'||!actor||actor.side!=='ally'||actor.civilian||actor.hp<=0||actor.extracted||actor.status.stun||
+        !Number.isSafeInteger(actor.activations)||actor.activations<1||
+        state.turn?.moved!==false||state.turn?.acted!==false||state.turn?.reposition!==false)
+      return 'Reserve before moving or acting, with a living, unstunned combat recruit.';
+    if(state.practice||!honorEligible(state.episode)||!reservesRemaining(state))return 'No Reserve Activations remain.';
+    if(state.reserve.used.some(entry=>entry.round===state.round))return 'A Reserve Activation was used this round.';
+    if(!after||!state.units.includes(after)||after===actor||after.civilian||after.hp<=0||after.extracted||after.status.stun||
+        state.order.indexOf(after.id)<=state.index)
+      return 'Choose a living, unstunned combatant later in this round.';
+    return '';
+  }
+  function reserveTargets(state) {
+    return state.order.slice(state.index+1).map(id=>state.units.find(u=>u.id===id)).filter(target=>!reserveBlock(state,target));
+  }
+  function reserveActivation(state, after) {
+    if(reserveBlock(state,after))return false;
+    const actor=active(state);
+    state.reserve.used.push({round:state.round,actor:actor.id,after:after.id});
+    state.order.splice(state.index,1);
+    state.order.splice(state.order.indexOf(after.id)+1,0,actor.id);
+    // Undo only the increment from beginTurn: the deferred recruit has not
+    // activated yet. No finishTurn call, counter refresh, hazard or status tick.
+    actor.activations--;
+    addLog(state,actor.name+' reserves their activation until after '+after.name+'.');
+    beginTurn(state);
+    return true;
+  }
+  function validReserveEvents(entries,capacity,round,actors,targets) {
+    return Array.isArray(entries)&&entries.length<=capacity&&entries.every((e,i)=>
+      layoutObject(e)&&Object.keys(e).length===3&&Number.isSafeInteger(e.round)&&e.round>=1&&e.round<=round&&
+      (!i||entries[i-1].round<e.round)&&typeof e.actor==='string'&&actors.includes(e.actor)&&
+      typeof e.after==='string'&&targets.includes(e.after)&&e.actor!==e.after);
+  }
+  function validReserveState(state) {
+    if(state.reserve===undefined)return true; // Existing checkpoints retain their original rules.
+    const r=state.reserve;
+    if(!layoutObject(r)||Object.keys(r).length!==2||!state.snapshot?.units||!Array.isArray(state.units)||
+        !Array.isArray(state.order)||!Number.isSafeInteger(state.round)||state.round<1||state.practice||!honorEligible(state.episode))
+      return false;
+    const actors=state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id);
+    const targets=state.units.filter(u=>!u.civilian).map(u=>u.id);
+    if(new Set(actors).size!==actors.length||!actors.every(id=>state.snapshot.units[id]?.deployed)||
+        r.capacity!==reserveCapacity(state.snapshot,state.episode)||
+        !validReserveEvents(r.used,r.capacity,state.round,actors,targets))return false;
+    const current=r.used.find(e=>e.round===state.round);
+    if(!current)return true;
+    // Reconstruct initiative from the saved round-start speeds. Only the
+    // selected recruit may be shifted; dead/extracted units remain in the queue.
+    const speeds=state.initiative;
+    if(!layoutObject(speeds)||!Object.values(speeds).every(Number.isFinite))return false;
+    const original=Object.keys(speeds).map(id=>state.units.find(u=>u.id===id));
+    if(original.some(u=>!u)||original.length!==state.order.length)return false;
+    const expected=original.sort((a,b)=>speeds[b.id]-speeds[a.id]||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)).map(u=>u.id);
+    const initial=expected.indexOf(current.actor),after=expected.indexOf(current.after);
+    if(initial<0||after<=initial)return false;
+    expected.splice(initial,1);expected.splice(expected.indexOf(current.after)+1,0,current.actor);
+    return expected.every((id,i)=>id===state.order[i])&&Number.isSafeInteger(state.index)&&
+      state.index>=initial&&(state.phase==='battle'?state.index<state.order.length:state.index<=state.order.length);
+  }
+  function reserveArchiveTargets(id,difficulty,directive) {
+    const mission=directive?directiveMission(id,directive):difficultyMission(id,difficulty);
+    if(!mission)return {};
+    const names=Object.fromEntries(mission.enemies.map(u=>[u.id,u.name]));
+    for(let i=0;i<(mission.reinforcements?.[difficulty]?.count??0);i++)
+      names['yard-reinforcement-'+i]=i===0?'Yard Runner':'Backup Gunner';
+    return names;
+  }
+  function validReserveArchive(profile,run,id) {
+    if(!layoutObject(run)||!layoutObject(run.summary)||!Array.isArray(run.squad))return false;
+    if(run.reserves===undefined)return run.summary.reservesUsed===undefined;
+    if(!honorEligible(id)||!Array.isArray(run.reserves)||run.summary.reservesUsed!==run.reserves.length||
+        run.summary.deployed!==run.squad.length||!Number.isSafeInteger(run.summary.rounds)||run.summary.rounds<1)return false;
+    const actors=run.squad.map(u=>u.id);
+    return new Set(actors).size===actors.length&&validReserveEvents(run.reserves,reserveCapacity(profile,id),
+      run.summary.rounds,actors,[...actors,...Object.keys(reserveArchiveTargets(id,run.difficulty??'agent',run.directive))]);
+  }
+
   function validTacticalState(state) {
-    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state))return false;
+    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2166,7 +2250,10 @@
       departureStage: mission.departure ? 'controls' : null
     };
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
-    if (!practice && honorEligible(episode)) state.tactical={capacity:orderCapacity(profile,episode),used:[]};
+    if (!practice && honorEligible(episode)) {
+      state.tactical={capacity:orderCapacity(profile,episode),used:[]};
+      state.reserve={capacity:reserveCapacity(profile,episode),used:[]};
+    }
     if (mission.controlZones) state.controlHeld=0;
     if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
@@ -3209,6 +3296,7 @@
       deployed: squad.length, suppliesUsed: state.suppliesUsed,
       ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
       ...(state.links ? {linksUsed:state.links.used.length} : {}),
+      ...(state.reserve ? {reservesUsed:state.reserve.used.length} : {}),
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
@@ -3248,6 +3336,7 @@
       contracts: [],
       ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
       ...(state.links ? {links:copy(state.links.used)} : {}),
+      ...(state.reserve ? {reserves:copy(state.reserve.used)} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...details
@@ -3256,7 +3345,7 @@
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -3285,7 +3374,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3400,7 +3489,7 @@
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;

@@ -699,3 +699,66 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     }
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' displays Reserve Activation timing, resumes exact initiative, and validates portable archive history',()=>{
+    const p=E.newProfile();p.clears={rescue:1,siege:1};p.credits=1000;
+    E.placeFacility(p,'command',0);E.upgradeFacility(p,'command');
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(E.updateRoster(p))]]));
+    game.click('menu','campaign');game.click('episode','rescue');
+    assert.match(game.panel.innerHTML,/Reserve Activations · 2 per deployment/);
+    game.click('deploy');
+    assert.match(game.panel.innerHTML,/aria-label="Reserve Activation"/);
+    const actor=game.run('E.active(state).id'),name=game.run('E.active(state).name');
+    const after=game.run("E.reserveTargets(state).find(u=>u.side==='enemy').id");
+    const afterName=game.run("state.units.find(u=>u.id==='"+after+"').name");
+    assert.match(game.panel.innerHTML,/Choose a later activation/);
+    assert.ok(game.panel.innerHTML.includes('Hold until after '+afterName));
+    assert.match(game.panel.innerHTML,/\(hostile\)/);
+    game.click('reserve-activation',after);
+    const checkpoint=game.checkpoint().suspended.battle;
+    assert.deepEqual(checkpoint.reserve.used,[{round:1,actor,after}]);
+    assert.match(game.panel.innerHTML,/initiative-reserved/);
+    assert.match(game.panel.innerHTML,/Reserve Activation used this round/);
+    assert.match(game.panel.innerHTML,new RegExp(name+' reserved until after '+afterName));
+    assert.ok(E.validTacticalState(checkpoint));
+    game.click('suspend-battle');game=openGame(file,game.storage);game.click('resume-battle');
+    assert.deepEqual(game.checkpoint().suspended.battle.order,checkpoint.order);
+    assert.deepEqual(game.checkpoint().suspended.battle.reserve,checkpoint.reserve);
+    assert.match(game.panel.innerHTML,/initiative-reserved/);
+    assert.throws(()=>game.click('reserve-activation',after));
+    game.run("Math.random=()=>0.99");
+    // Play the intervening ally activations and allow the real enemy timer
+    // to execute the selected enemy's turn.
+    for(let i=0;i<8&&game.run('E.active(state).id')!==actor;i++){
+      if(game.run("E.active(state).side")==='ally'){
+        game.click('guard');game.click('end');
+      }
+      game.drainEnemyTurns();
+    }
+    assert.equal(game.run('E.active(state).id'),actor);
+    assert.deepEqual(game.checkpoint().suspended.battle.turn,{moved:false,acted:false,reposition:false});
+    assert.equal(game.checkpoint().suspended.battle.round,1);
+    game.click('guard');game.click('end');
+    // Finish round one without manufacturing extra activations.
+    game.run("while(state.phase==='battle'&&state.round===1){if(E.active(state).side==='enemy')E.enemyTurn(state,()=>0.99);else E.finishTurn(state);}resetControls();render()");
+    assert.equal(game.run('state.round'),2);
+    const nextAfter=game.run('E.reserveTargets(state).at(-1).id');
+    game.click('reserve-activation',nextAfter);
+    assert.equal(game.checkpoint().suspended.battle.reserve.used.length,2);
+    assert.match(game.panel.innerHTML,/All Reserve Activations spent/);
+    // Exercise the normal victory/result/archive handlers; a separate
+    // legal-action mission test qualifies a full combat victory.
+    game.run("state.phase='victory';render()");
+    assert.match(game.panel.innerHTML,/Reserve Activations used/);
+    assert.match(game.panel.innerHTML,/holds until after/);
+    const run=game.checkpoint().runHistory.rescue[0];assert.equal(run.summary.reservesUsed,2);
+    game.click('results-home');game.click('menu','archive');
+    assert.match(game.panel.innerHTML,/Reserve Activations/);
+    assert.ok(game.panel.innerHTML.includes(name+' holds until after '+afterName));
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory.rescue[0].reserves.length"),2);
+    for(const mutation of ["bad.runHistory.rescue[0].reserves[0].after='not-real'","bad.runHistory.rescue[0].summary.reservesUsed=1","bad.runHistory.rescue[0].reserves[1].round=1"]){
+      assert.throws(()=>game.run("(()=>{const bad=E.copy(profile);"+mutation+";return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:bad}));})()"),/Invalid save data/);
+    }
+  });
+}

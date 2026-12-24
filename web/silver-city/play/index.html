@@ -473,6 +473,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .link-history{margin:.8rem 0;padding:.7rem;border:1px solid #755e93;border-radius:8px;background:#242138}
 .link-history h3{margin:0;color:#f1d9ff;font-size:1rem}
 
+/* Reserve Activation: lavender timing controls and persistent initiative marker. */
+.reserve-panel{border-color:#a991d8;background:linear-gradient(145deg,#302b48,#1b2332 90%)}
+.reserve-panel .order-balance{background:#3f365b;border-color:#ad96da}
+.reserve-panel details{min-width:0}
+.reserve-panel details[open]{display:grid;gap:.55rem}
+.reserve-panel .order-options small{overflow-wrap:anywhere}
+.timeline button.initiative-reserved{border-color:#c4a9ff;background:#39304e;color:#f0e6ff}
+.reserve-history{margin:.8rem 0;padding:.7rem;border:1px solid #806da8;border-radius:8px;background:#272339}
+.reserve-history h3{margin:0;color:#e9d8ff;font-size:1rem}
+
 </style>
 </head>
 <body>
@@ -2289,7 +2299,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   const campFacilities = {
     clinic: { label: 'Field Clinic', icon: '✚', cost: 50, upgrade: 90, detail: 'Squad starts missions with +2 HP per level.' },
     workshop: { label: 'Workshop', icon: '⚙', cost: 45, upgrade: 80, detail: 'Fabricate supplies. Level 2 unlocks engineering kits and armor/module refinement.' },
-    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear. After the opening rescue, gain one tactical order per level per deployment.' }
+    command: { label: 'Command Post', icon: '⌁', cost: 60, upgrade: 100, detail: 'Earn 8 extra Credits per level on each mission clear. After the opening rescue, gain one tactical order and one Reserve Activation per level per deployment.' }
   };
   const campRecipes = {
     medical: { label: 'Medical kit', level: 1, stock: ['Medkit', 'Dressing'] },
@@ -2547,8 +2557,92 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return validLinkEvents(profile,ids,run.summary.rounds,run.links,linkCapacity(profile,id,ids),targets);
   }
 
+  // Reserve Activation changes timing, never the number of activations in a round.
+  // A recruit must commit before moving or acting; the current activation has
+  // already opened, so its counter/guard/overwatch are not restored by reserving.
+  const reserveCapacity = (profile, episode, practice=false) => orderCapacity(profile,episode,practice);
+  const reservesRemaining = state => state.reserve ? Math.max(0,state.reserve.capacity-state.reserve.used.length) : 0;
+  function reserveBlock(state, after) {
+    const actor=active(state);
+    if(state.phase!=='battle'||!actor||actor.side!=='ally'||actor.civilian||actor.hp<=0||actor.extracted||actor.status.stun||
+        !Number.isSafeInteger(actor.activations)||actor.activations<1||
+        state.turn?.moved!==false||state.turn?.acted!==false||state.turn?.reposition!==false)
+      return 'Reserve before moving or acting, with a living, unstunned combat recruit.';
+    if(state.practice||!honorEligible(state.episode)||!reservesRemaining(state))return 'No Reserve Activations remain.';
+    if(state.reserve.used.some(entry=>entry.round===state.round))return 'A Reserve Activation was used this round.';
+    if(!after||!state.units.includes(after)||after===actor||after.civilian||after.hp<=0||after.extracted||after.status.stun||
+        state.order.indexOf(after.id)<=state.index)
+      return 'Choose a living, unstunned combatant later in this round.';
+    return '';
+  }
+  function reserveTargets(state) {
+    return state.order.slice(state.index+1).map(id=>state.units.find(u=>u.id===id)).filter(target=>!reserveBlock(state,target));
+  }
+  function reserveActivation(state, after) {
+    if(reserveBlock(state,after))return false;
+    const actor=active(state);
+    state.reserve.used.push({round:state.round,actor:actor.id,after:after.id});
+    state.order.splice(state.index,1);
+    state.order.splice(state.order.indexOf(after.id)+1,0,actor.id);
+    // Undo only the increment from beginTurn: the deferred recruit has not
+    // activated yet. No finishTurn call, counter refresh, hazard or status tick.
+    actor.activations--;
+    addLog(state,actor.name+' reserves their activation until after '+after.name+'.');
+    beginTurn(state);
+    return true;
+  }
+  function validReserveEvents(entries,capacity,round,actors,targets) {
+    return Array.isArray(entries)&&entries.length<=capacity&&entries.every((e,i)=>
+      layoutObject(e)&&Object.keys(e).length===3&&Number.isSafeInteger(e.round)&&e.round>=1&&e.round<=round&&
+      (!i||entries[i-1].round<e.round)&&typeof e.actor==='string'&&actors.includes(e.actor)&&
+      typeof e.after==='string'&&targets.includes(e.after)&&e.actor!==e.after);
+  }
+  function validReserveState(state) {
+    if(state.reserve===undefined)return true; // Existing checkpoints retain their original rules.
+    const r=state.reserve;
+    if(!layoutObject(r)||Object.keys(r).length!==2||!state.snapshot?.units||!Array.isArray(state.units)||
+        !Array.isArray(state.order)||!Number.isSafeInteger(state.round)||state.round<1||state.practice||!honorEligible(state.episode))
+      return false;
+    const actors=state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id);
+    const targets=state.units.filter(u=>!u.civilian).map(u=>u.id);
+    if(new Set(actors).size!==actors.length||!actors.every(id=>state.snapshot.units[id]?.deployed)||
+        r.capacity!==reserveCapacity(state.snapshot,state.episode)||
+        !validReserveEvents(r.used,r.capacity,state.round,actors,targets))return false;
+    const current=r.used.find(e=>e.round===state.round);
+    if(!current)return true;
+    // Reconstruct initiative from the saved round-start speeds. Only the
+    // selected recruit may be shifted; dead/extracted units remain in the queue.
+    const speeds=state.initiative;
+    if(!layoutObject(speeds)||!Object.values(speeds).every(Number.isFinite))return false;
+    const original=Object.keys(speeds).map(id=>state.units.find(u=>u.id===id));
+    if(original.some(u=>!u)||original.length!==state.order.length)return false;
+    const expected=original.sort((a,b)=>speeds[b.id]-speeds[a.id]||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)).map(u=>u.id);
+    const initial=expected.indexOf(current.actor),after=expected.indexOf(current.after);
+    if(initial<0||after<=initial)return false;
+    expected.splice(initial,1);expected.splice(expected.indexOf(current.after)+1,0,current.actor);
+    return expected.every((id,i)=>id===state.order[i])&&Number.isSafeInteger(state.index)&&
+      state.index>=initial&&(state.phase==='battle'?state.index<state.order.length:state.index<=state.order.length);
+  }
+  function reserveArchiveTargets(id,difficulty,directive) {
+    const mission=directive?directiveMission(id,directive):difficultyMission(id,difficulty);
+    if(!mission)return {};
+    const names=Object.fromEntries(mission.enemies.map(u=>[u.id,u.name]));
+    for(let i=0;i<(mission.reinforcements?.[difficulty]?.count??0);i++)
+      names['yard-reinforcement-'+i]=i===0?'Yard Runner':'Backup Gunner';
+    return names;
+  }
+  function validReserveArchive(profile,run,id) {
+    if(!layoutObject(run)||!layoutObject(run.summary)||!Array.isArray(run.squad))return false;
+    if(run.reserves===undefined)return run.summary.reservesUsed===undefined;
+    if(!honorEligible(id)||!Array.isArray(run.reserves)||run.summary.reservesUsed!==run.reserves.length||
+        run.summary.deployed!==run.squad.length||!Number.isSafeInteger(run.summary.rounds)||run.summary.rounds<1)return false;
+    const actors=run.squad.map(u=>u.id);
+    return new Set(actors).size===actors.length&&validReserveEvents(run.reserves,reserveCapacity(profile,id),
+      run.summary.rounds,actors,[...actors,...Object.keys(reserveArchiveTargets(id,run.difficulty??'agent',run.directive))]);
+  }
+
   function validTacticalState(state) {
-    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state))return false;
+    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2647,7 +2741,10 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       departureStage: mission.departure ? 'controls' : null
     };
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
-    if (!practice && honorEligible(episode)) state.tactical={capacity:orderCapacity(profile,episode),used:[]};
+    if (!practice && honorEligible(episode)) {
+      state.tactical={capacity:orderCapacity(profile,episode),used:[]};
+      state.reserve={capacity:reserveCapacity(profile,episode),used:[]};
+    }
     if (mission.controlZones) state.controlHeld=0;
     if (mission.traceRequired) state.traceActivated = [];
     if (mission.commander) state.commander = { relays: Object.keys(mission.commander.relays), marked: [], recovering: false };
@@ -3690,6 +3787,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       deployed: squad.length, suppliesUsed: state.suppliesUsed,
       ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
       ...(state.links ? {linksUsed:state.links.used.length} : {}),
+      ...(state.reserve ? {reservesUsed:state.reserve.used.length} : {}),
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
@@ -3729,6 +3827,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       contracts: [],
       ...(state.tactical ? {orders:copy(state.tactical.used),honors:state.earnedHonors??[],newHonors:state.newHonors??[],honorCosmetics:state.honorCosmetics??[]} : {}),
       ...(state.links ? {links:copy(state.links.used)} : {}),
+      ...(state.reserve ? {reserves:copy(state.reserve.used)} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...details
@@ -3737,7 +3836,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -3766,7 +3865,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3881,7 +3980,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
-    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
+    unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
@@ -6678,7 +6777,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.44.0';
+const buildNumber = '0.45.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -6931,7 +7030,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) &&
+    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -7157,6 +7256,7 @@ function missionMetricRows(summary, mission) {
   ];
   if (summary.ordersUsed!==undefined) metrics.push(['Orders used',summary.ordersUsed]);
   if (summary.linksUsed!==undefined) metrics.push(['Squad links used',summary.linksUsed]);
+  if (summary.reservesUsed!==undefined) metrics.push(['Reserve Activations used',summary.reservesUsed]);
   if (mission.escort) metrics.push(['Crew extracted', summary.crewExtracted + '/' + mission.escort.count]);
   if (mission.departure) {
     metrics.push(['Crew boarded', summary.crewExtracted + '/' + mission.departure.crew.length],
@@ -7174,6 +7274,13 @@ function linkHistory(entries,names) {
   return entries?.length?'<section class="link-history"><h3>Squad link maneuvers</h3><ul class="order-history">'+entries.map(entry=>
     '<li>Round '+entry.round+' · '+E.linkManeuvers[entry.id].title+' · '+(names.get(entry.actor)??'Recruit')+' &amp; '+(names.get(entry.partner)??'Recruit')+
     ' · '+E.linkOutcomes[entry.outcome]+'</li>').join('')+'</ul></section>':'';
+}
+function reserveHistory(entries,names) {
+  return entries?.length?'<section class="reserve-history"><h3>Reserve Activations</h3><ul class="order-history">'+entries.map(entry=>
+    '<li>Round '+entry.round+' · '+(names.get(entry.actor)??'Recruit')+' holds until after '+(names.get(entry.after)??'Combatant')+'</li>').join('')+'</ul></section>':'';
+}
+function reserveArchiveNames(names,id,run) {
+  return new Map([...names,...Object.entries(E.reserveArchiveTargets(id,run.difficulty??'agent',run.directive))]);
 }
 function missionMetrics(summary, mission) {
   return '<dl class="mission-metrics">' + missionMetricRows(summary, mission).map(([label, value]) =>
@@ -7300,7 +7407,7 @@ function archiveMenu() {
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
-      linkHistory(run.links,names)+'<p>' + runRewards(run) + '</p></details>').join('') :
+      linkHistory(run.links,names)+reserveHistory(run.reserves,reserveArchiveNames(names,selectedId,run))+'<p>' + runRewards(run) + '</p></details>').join('') :
     '<p>No recent runs recorded. Finish an attempt to add it to the archive.</p>') + '</section>';
 }
 
@@ -8039,7 +8146,7 @@ function operationMenu() {
     '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
-    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post orders per deployment: '+E.orderCapacity(profile,'field-supply-standard'):'Build a Command Post to enable tactical orders.')+'</p></section>' + directiveSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
+    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post per deployment: '+E.orderCapacity(profile,'field-supply-standard')+' orders · '+E.reserveCapacity(profile,'field-supply-standard')+' Reserve Activations.':'Build a Command Post to enable tactical orders and Reserve Activations.')+'</p></section>' + directiveSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
     groups.map(base => {
       const unlocked = E.operationUnlocked(profile, base.id);
       const progress = E.operationProgress(profile, base.id);
@@ -8342,7 +8449,7 @@ function campaignReadiness(mission, assigned, ready) {
     clearCredits ? '+' + clearCredits + ' Credits on clear' : ''].filter(Boolean);
   return '<section class="panel readiness"><h3>Campaign readiness</h3><p>' + objectivePrep(mission) + '</p>' +
     (campBenefits.length ? '<p>Base Camp · ' + campBenefits.join(' · ') + '</p>' : '') +
-    '<p class="muted">'+(E.orderCapacity(profile,episode)?'Tactical orders · '+E.orderCapacity(profile,episode)+' available per deployment, at most one per round.':'Tactical orders unlock after the opening rescue with a built Command Post.')+'</p>' +
+    '<p class="muted">'+(E.orderCapacity(profile,episode)?'Tactical orders · '+E.orderCapacity(profile,episode)+' available per deployment, at most one per round. Reserve Activations · '+E.reserveCapacity(profile,episode)+' per deployment, at most one per round.':'Tactical orders and Reserve Activations unlock after the opening rescue with a built Command Post.')+'</p>' +
     (assigned.some(unit=>E.bondBonus(profile,unit.id,assigned.map(u=>u.id))) ?
       '<p class="gain">Bond HP at deployment · '+assigned.map(unit=>unit.name+' +'+E.bondBonus(profile,unit.id,assigned.map(u=>u.id))).join(' · ')+'</p>' : '') +
     (E.operationsUnlocked(profile) ? button('readiness-operations', 'Train in Field Operations') :
@@ -8530,6 +8637,7 @@ function initiativeLabel(actor) {
   if (index === state.index) return 'Now';
   if (index < state.index) return index < 0 ? 'Next round' : 'Acted';
   if (actor.status.stun) return 'Stunned';
+  if (state.reserve?.used.some(entry=>entry.round===state.round&&entry.actor===actor.id)) return 'Reserved';
   const next = state.order.slice(state.index + 1).find(id =>
     E.live(state).some(unit => unit.id === id && !unit.status.stun));
   return next === actor.id ? 'Next' : 'Upcoming';
@@ -8876,7 +8984,7 @@ function battle() {
     return button('inspect', '<span>' + actor.name + '</span><small>' + timing +
       ' · SPD ' + state.initiative[id] + (actor.status.pendingSlow ? ' ↓' : '') + '</small>', id,
     'aria-pressed="' + (id === inspected) + '" class="' +
-      (timing === 'Now' ? 'chosen' : timing === 'Next' ? 'initiative-next' :
+      (timing === 'Now' ? 'chosen' : timing === 'Next' ? 'initiative-next' : timing === 'Reserved' ? 'initiative-reserved' :
         ['Acted', 'Extracted', 'Down'].includes(timing) ? 'spent' : '') + '"');
   }).join('');
   const watched = state.units.find(other => other.id === inspected);
@@ -8958,6 +9066,23 @@ function squadLinkPanel(unit) {
       button('mode',maneuver.title,'link-'+id,(mode==='link-'+id?'class="chosen" ':'')+(!(id==='assault'?assault:exchange)?'disabled':''))+
       '<small>'+maneuver.detail+'</small></div>').join('')+'</div></section>';
 }
+function reservePanel(unit) {
+  if(!state.reserve?.capacity)return '';
+  const remaining=E.reservesRemaining(state);
+  const usedRound=state.reserve.used.some(entry=>entry.round===state.round);
+  const targets=E.reserveTargets(state);
+  const reason=!remaining?'All Reserve Activations spent.':usedRound?'Reserve Activation used this round.':
+    state.turn.moved||state.turn.acted?'Reserve before moving or acting.':!targets.length?'No eligible later combatant.':'Choose when this recruit will act in this round.';
+  return '<section class="tactical-orders reserve-panel" aria-label="Reserve Activation"><div class="row spread"><h3>Reserve Activation</h3><span class="order-balance">'+remaining+' / '+state.reserve.capacity+'</span></div>'+
+    '<p class="muted">'+reason+'</p>'+
+    (targets.length?'<details data-key="reserve-'+unit.id+'"><summary>Choose a later activation</summary><p class="muted">Spend one reserve charge; retain your move and action. The other turns keep their order. Guard and Overwatch have already expired; counters do not refresh.</p>'+
+      '<div class="order-options">'+targets.map(after=>{
+        const between=state.order.slice(state.index+1,state.order.indexOf(after.id)+1)
+          .map(id=>state.units.find(a=>a.id===id)).filter(a=>a.hp>0&&!a.extracted&&!a.status.stun);
+        return '<div>'+button('reserve-activation','Hold until after '+after.name,after.id,'aria-label="Reserve '+unit.name+' until after '+after.name+'"')+
+          '<small>Before '+unit.name+': '+between.map(a=>a.name+(a.side==='enemy'?' (hostile)':'')).join(' → ')+'</small></div>';
+      }).join('')+'</div></details>':'')+'</section>';
+}
 function commands(unit) {
   const { acted, moved, reposition } = state.turn;
   const cmd = (value, label, disabled) => button('mode', label, value,
@@ -8981,7 +9106,7 @@ function commands(unit) {
   }
   if (unit.branch === 'Gun') html += cmd('overwatch', 'Preview Overwatch', acted);
   if (unit.technician) html += cmd('assist', 'Assist reposition', acted);
-  return '<div class="action-preview">' + preview(unit) + '</div><div class="action-options">' + html + '</div>' + squadLinkPanel(unit) + tacticalOrderPanel(unit) + (endConfirmation ?
+  return '<div class="action-preview">' + preview(unit) + '</div><div class="action-options">' + html + '</div>' + squadLinkPanel(unit) + tacticalOrderPanel(unit) + reservePanel(unit) + (endConfirmation ?
     '<div class="end-confirm" role="group" aria-label="Confirm end activation"><p role="status">An action is still available.</p><div class="row">' +
       button('end-confirm', 'End anyway', '', 'class="primary"') + button('end-cancel', 'Keep playing') + '</div></div>' :
     button('end', 'End activation', '', 'class="primary"'));
@@ -9230,6 +9355,7 @@ function results() {
     (won && state.earnedHonors?.length ? '<section class="record mission-honors"><h3>Mission Honors</h3><div class="honor-list">'+state.earnedHonors.map(id=>'<div class="honor-earned"><strong>'+E.missionHonors[id].title+'</strong><small>'+(state.newHonors.includes(id)?'New commendation earned':'Previously earned')+'</small></div>').join('')+'</div>'+
       (state.honorCosmetics?.length?'<p class="gain">Armory unlocked · '+state.honorCosmetics.map(id=>E.cosmetics[id].name).join(' · ')+'</p>':'')+'</section>':'') +
     linkHistory(state.links?.used,new Map(state.units.map(u=>[u.id,u.name])))+
+    reserveHistory(state.reserve?.used,new Map(state.units.map(u=>[u.id,u.name])))+
     (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
@@ -9361,6 +9487,8 @@ function render(enemyPlayback = false) {
     }
     revealLoadout = '';
     revealSupplies = '';
+  } else if (key==='reserve-activation'&&state?.phase==='battle') {
+    game.querySelector('[data-action="inspect"][data-value="'+E.active(state).id+'"]')?.focus({preventScroll:true});
   } else if (endConfirmation && key === 'end') {
     game.querySelector('[data-action="end-cancel"]')?.focus({ preventScroll: true });
   } else if (!endConfirmation && key === 'end-cancel') {
@@ -10143,6 +10271,14 @@ function handleBattle(action, value) {
     if (target) inspected = target.id;
   }
   if (unit.side === 'enemy') return;
+  if(action==='reserve-activation'){
+    const after=state.units.find(target=>target.id===value);
+    if(E.reserveActivation(state,after)){
+      resetControls();
+      message=unit.name+' reserved until after '+after.name+'.';
+    } else message='That Reserve Activation is unavailable.';
+    return;
+  }
   if (action === 'mode') {
     mode = value;
     selected = null;
