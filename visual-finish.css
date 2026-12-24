@@ -216,3 +216,29 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .timeline button.initiative-reserved{border-color:#c4a9ff;background:#39304e;color:#f0e6ff}
 .reserve-history{margin:.8rem 0;padding:.7rem;border:1px solid #806da8;border-radius:8px;background:#272339}
 .reserve-history h3{margin:0;color:#e9d8ff;font-size:1rem}
+
+/* Tactical Position Planner — informational previews, no board hit-region changes. */
+.position-planner{display:grid;gap:.7rem;margin-top:1rem;padding:.9rem;border:1px solid #8e79b4;border-radius:10px;background:linear-gradient(145deg,#2d2840,#1d2434 85%);min-width:0}
+.position-planner h3,.position-planner h4,.position-planner p{margin:0}
+.position-planner h3{font-size:1.04rem;color:#f0e0ff}
+.position-readonly{font-size:.76rem;color:#d4c5e7;border:1px solid #74638e;border-radius:5px;padding:.24rem .45rem}
+.position-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.6rem}
+.position-card{min-width:0;border:1px solid #6c6088;background:#222335;border-radius:7px;padding:.7rem}
+.position-card.position-selected{border-color:#c4aaf3;background:#352a4b}
+.position-card h4,.position-shots h4{font-size:.9rem;color:#ebdfff}
+.position-card dl{display:grid;gap:.3rem;margin:.6rem 0 0;font-size:.82rem}
+.position-card dl>div{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline}
+.position-card dt{color:#d0c6df;min-width:0}
+.position-card dd{margin:0;color:#fbf3ff;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.position-alerts:empty{display:none}
+.position-alerts{display:grid;gap:.25rem;border-inline-start:3px solid #f2bd77;background:#392c2b;padding:.55rem .75rem;color:#ffe6bd;font-size:.85rem;border-radius:4px}
+.position-planner details{min-width:0;border:1px solid #74638c;border-radius:7px;padding:.55rem;background:#252538}
+.position-planner summary{cursor:pointer;color:#e8d5ff;font-weight:600}
+.position-planner details[open]>p{margin-top:.55rem;font-size:.8rem;line-height:1.45}
+.position-threats,.position-shots ul{list-style:none;display:grid;gap:.45rem;padding:0;margin:.5rem 0}
+.position-threats li,.position-shots li{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .55rem;border-bottom:1px solid #534b68;padding:.45rem 0;min-width:0}
+.position-threats small,.position-shots small{flex-basis:100%;color:#d5cee6;font-size:.8rem;line-height:1.35;overflow-wrap:anywhere}
+.position-timing{margin-left:auto;color:#ffcdbb;font-size:.75rem}
+.position-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.6rem;margin-top:.55rem}
+.position-shots section{min-width:0;background:#1d1e2d;border:1px solid #504761;border-radius:7px;padding:.55rem}
+@media(max-width:520px){.position-planner{padding:.65rem}.position-comparison,.position-shots{grid-template-columns:1fr}.position-timing{margin-left:0}}

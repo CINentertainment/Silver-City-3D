@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.46.0 · Tactical Position Planner
+
+- Added optional, side-by-side current and proposed legal movement intelligence for living allied combatants and crew, including current-round threat timing and available attack counts.
+- Reused exact movement paths, terrain, hit and retaliation forecasts, skill cooldowns, status and impending activation calculations; deterministic local hazard HP estimates, fire arrival, marked boss pulse and dispatch lockdown warnings.
+- Expand incoming possible attacks and outgoing legal offensive attacks before commitment. Styled responsive controls and panels in Grid/3D; session-only toggle, no gameplay/save-format changes and no AI, RNG, state mutation or actions executed by previews.
+- Both editions rebuilt. Automated engine and packaged interface checks cover normal campaign, directives, gauntlets, challenges, civilians and legacy checkpoints. Manual Windows visual/keyboard and human gameplay acceptance pending.
+
 # Silver City 3D · Build 0.45.0 · Initiative Reserve
 
 - Added a Command Post progression benefit: 1/2 separate Reserve Activation charges per deployment at levels 1/2, after the opening rescue, limited to one per round.

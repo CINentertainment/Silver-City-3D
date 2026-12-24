@@ -1,3 +1,12 @@
+# Build 0.46.0 acceptance checklist
+
+1. Back up the prior save and use the same game address/file. Open a battle (including an old suspended battle), toggle Position planner, and select Move. Compare current and proposed tiles without confirmation; verify movement/action/HP/counters and supply/order/link/reserve balances stay unchanged. Cancel and select another tile, then confirm a legal route.
+2. Open both estimate disclosures. Compare legal basic and ready offensive skill/technique forecasts with the ordinary attack preview after movement. Check closed gates, directional cover, high ground, root, spent movement/action, shielded commanders, cooldowns, and crew (unarmed).
+3. Compare threats before the next ally and across the remaining round; try a Reserve Activation, stun, root and spent enemies. These are possibilities on the saved board, not AI choices. Compare with the broader enemy-threat overlay, remembering objective priorities, changing positions, extraction and next-round threats are excluded.
+4. Verify fire arrival, Burn/Poison and current Grid surge tick amounts against actual end-of-activation HP with no further actions. Guard can change the grid and pulse estimate; marked commander pulse remains separate. Preview a route into dispatch without starting the timer, then confirm and check the deadline.
+5. Check campaign, Field Directives, gauntlet legs and Challenge Operations; planner is absent in Training. Toggle off; suspend/reload and confirm no speculative movement, button resets off, and previously confirmed state remains. Test old saved checkpoints.
+6. Use Windows pointer and keyboard at desktop/narrow widths, both graphics settings and Grid. Check readable comparison, expandable details, focus retention and no masking of tile hit areas. Confirm performance and tactical usefulness over representative missions. Automated simulated DOM checks do not establish live browser rendering or human balance acceptance.
+
 # Build 0.45.0 acceptance checklist
 
 1. Export a backup at the existing save origin. Inspect a fresh campaign, an older suspended session, and a new deployment after rescue. Build Command Post, then upgrade to level 2; verify one/two reserves separately from orders and links. No reserves in practice or Challenge Operations.

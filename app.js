@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.45.0';
+const buildNumber = '0.46.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -61,6 +61,7 @@ let endConfirmation = false;
 let selected = null;
 let inspected = null;
 let threatOverlay = false;
+let positionPlannerOpen = false;
 let itemIndex = 0;
 let message = '';
 let enemyTimer = null;
@@ -1959,6 +1960,8 @@ function board(unit) {
     button('view', flatView ? '3D view' : 'Grid view') +
     (!state.practice ? button('threat-overlay', 'Enemy threat', '', 'aria-pressed="' + threatOverlay + '"' +
       (threatOverlay ? ' class="chosen"' : '')) : '') +
+    (!state.practice ? button('position-planner', 'Position planner', '', 'aria-pressed="' + positionPlannerOpen + '"' +
+      (positionPlannerOpen ? ' class="chosen"' : '')) : '') +
     '<details class="field-settings" data-key="field-settings"><summary>Battle settings</summary><div class="row">' +
     button('camera-center', 'Center on active unit', '', flatView ? 'disabled' : '') +
     button('camera-reset', 'Reset camera', '', flatView ? 'disabled' : '') + '</div>' +
@@ -2225,7 +2228,7 @@ function battle() {
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
-    (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + '</section>' +
+    (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + positionPlanner(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
     state.log.slice(0, 12).map(line => '<li>' + line + '</li>').join('') + '</ol></section></div>' +
     '<aside class="battle-sidebar" aria-label="Battle commands"><section class="panel command"><div><span class="tag">' + (enemy ? 'Enemy activation' : unit.civilian ? 'Crew activation' : 'Squad activation') +
@@ -2334,6 +2337,42 @@ function commands(unit) {
     '<div class="end-confirm" role="group" aria-label="Confirm end activation"><p role="status">An action is still available.</p><div class="row">' +
       button('end-confirm', 'End anyway', '', 'class="primary"') + button('end-cancel', 'Keep playing') + '</div></div>' :
     button('end', 'End activation', '', 'class="primary"'));
+}
+
+function positionPlanner(unit) {
+  if (!positionPlannerOpen || state.practice) return '';
+  const current=E.positionIntel(state);
+  if (!current) return '<section class="position-planner" aria-label="Tactical Position Planner"><h3>Position planner</h3><p>Available during a living ally’s activation.</p></section>';
+  const route=movePreview();
+  const projected=route?.length>1?E.positionIntel(state,route.at(-1)):null;
+  const report=projected??current;
+  const immediate=data=>data.incoming.filter(enemy=>enemy.beforeNextAlly).length;
+  const card=(data,title)=>'<div class="position-card'+(data===projected?' position-selected':'')+'"><h4>'+title+
+    ' · '+coordinate(data.x,data.y)+'</h4><dl><div><dt>HP after local hazards</dt><dd>'+data.endHP+' / '+data.hp+'</dd></div>'+
+    '<div><dt>Threats before next ally</dt><dd>'+immediate(data)+'</dd></div>'+
+    '<div><dt>Threats remaining this round</dt><dd>'+data.incoming.length+'</dd></div>'+
+    '<div><dt>Attackable hostiles</dt><dd>'+(data.armed?data.outgoing.length:'—')+'</dd></div></dl></div>';
+  const shotText=shot=>shot.hit+'% hit · '+shot.damage+' damage · '+shot.crit+'% crit ('+shot.critDamage+' damage)';
+  const incoming=report.incoming.length?'<ol class="position-threats">'+report.incoming.map(enemy=>
+    '<li><strong>'+enemy.name+'</strong><span class="position-timing">'+(enemy.beforeNextAlly?'Before next ally':'Later this round')+'</span>'+
+    '<small>'+enemy.action+' from '+coordinate(enemy.from.x,enemy.from.y)+' · '+shotText(enemy.shot)+'</small></li>').join('')+'</ol>':
+    '<p>'+(report.endHP?'No ordinary hostile attack with a nonzero hit chance found for the remaining round.':'Local hazards would incapacitate this ally if nothing changes.')+'</p>';
+  const outgoing=report.armed?(report.outgoing.length?'<div class="position-shots">'+report.outgoing.map(target=>
+    '<section><h4>'+target.name+' · '+target.hp+' HP</h4><ul>'+target.actions.map(action=>
+    '<li><strong>'+action.name+'</strong><small>'+shotText(action)+'</small><small>'+
+    (action.counter?'Possible counter · '+action.counterHit+'% hit · '+action.counterDamage+' damage':action.counterReason)+'</small></li>').join('')+'</ul></section>').join('')+'</div>':'<p>No legal offensive action from this tile.</p>'):
+    '<p>'+(unit.civilian?'Unarmed crew member.':'Action already spent.')+'</p>';
+  return '<section class="position-planner" aria-label="Tactical Position Planner"><div class="row spread"><h3>Position planner · '+unit.name+'</h3>'+
+    '<span class="position-readonly">Preview only</span></div><p class="muted">Select a legal Move destination to compare without spending movement or an action.</p>'+
+    '<div class="position-comparison">'+card(current,'Current')+(projected?card(projected,'Proposed · '+projected.steps+(projected.steps===1?' step':' steps')):'')+'</div>'+
+    '<div class="position-alerts" role="status">'+(report.fire?'<p>Fire on arrival · Burn +2.</p>':'')+
+    (report.hazards.length?'<p>End-of-activation hazards: '+report.hazards.map(h=>h.name+' '+h.damage+' HP').join(' · ')+'.</p>':'')+
+    (report.pulse?'<p>'+report.pulse.name+' pulse marked · '+report.pulse.damage+' HP if still marked at its next resolving activation'+(report.pulse.thisRound?' this round':' (timing can change)')+'.</p>':'')+
+    (report.dispatchDeadline!==null?'<p>Route enters dispatch · lockdown due at end of round '+report.dispatchDeadline+'.</p>':'')+'</div>'+
+    '<details data-key="position-incoming"><summary>Incoming estimates · '+report.incoming.length+'</summary>'+incoming+
+    '<p class="muted">One highest expected-damage possibility per ordinary hostile, not an AI prediction. No simulated actions, objective priorities, reinforcements or future rounds. Assumes the ally ends here without further actions; attacks, extraction and other turns can change exposure.</p></details>'+
+    '<details data-key="position-outgoing"><summary>Available attacks · '+report.outgoing.reduce((n,target)=>n+target.actions.length,0)+'</summary>'+outgoing+
+    '<p class="muted">Basic attacks and equipped ready offensive skills/techniques only. Hit and counter forecasts use the arrival snapshot. Aid, squad links, orders and interactions use their own previews.</p></details></section>';
 }
 
 function destinationThreat(unit, destination) {
@@ -3453,6 +3492,7 @@ function handleBattle(action, value) {
   }
   if (action === 'view') flatView = !flatView;
   if (action === 'threat-overlay' && !state.practice) threatOverlay = !threatOverlay;
+  if (action === 'position-planner' && !state.practice) positionPlannerOpen = !positionPlannerOpen;
   if (action === 'camera-reset') {
     cameraAngle = 1;
     cameraView = normalizeBattleView();

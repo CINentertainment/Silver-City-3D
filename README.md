@@ -1,6 +1,17 @@
-> **Current build 0.45.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.46.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.46.0 · Tactical Position Planner**
+
+During any living ally's activation outside Training, toggle **Position planner** in the battlefield toolbar. Select Move and a legal destination: the planner compares the current tile with the proposed tile, before spending any movement or action. The display is derived from the live board and works in Grid and both 3D graphics settings. It also works for escorted crew (no offensive actions), Challenge Operations, Field Directives, and gauntlet legs, including older suspended battles. The toggle is session-only; reloading returns it to off.
+
+- **Position comparison:** exact legal route length, projected HP after local Burn/Poison/Grid surge ticks if the ally ends there without further actions, number of ordinary hostiles with a nonzero hit opportunity before the next ally and across the remaining round, and count of legal offensive targets. Fire arrival, telegraphed commander pulse and dispatch-entry deadline are separate warnings, not added to the local hazard total.
+- **Incoming estimates:** one highest hit-and-crit-weighted damage possibility per currently living, unstunned ordinary enemy still due this round, showing a plausible attack tile, basic/ready offensive skill, hit, damage and critical odds. It uses movement constraints, walls/closed gates and the current initiative order, including Reserve Activations, anticipates the enemy's next cooldown tick and Guard expiry, and estimates after the active ally's local HP ticks and Smoke expiry.
+- **Available attacks:** expand the proposed or current position's legal basic attacks, equipped ready offensive Skills and Techniques. Show exact arrival-snapshot hit, base and critical damage and conditional retaliation estimates; shielded commanders and unavailable actions are excluded. Support, items, interactions, tactical orders and squad links retain their dedicated previews.
+- This is **advisory**, not a full AI simulation or guarantee of safety. Static estimates do not simulate other allies' or hostiles' actions, objective-focused enemy behavior, reinforcements, extraction, future rounds, or actions taken after moving. A marked pulse resolves independently. The existing enemy threat overlay still offers broader current-board movement-and-attack reach. Use normal confirmation to actually move or act.
+
+No added stats, currency, damage, rewards, rules, dependencies, save fields or story canon. Existing deployment and save compatibility remain unchanged. Export a backup before switching builds; use the same game origin. Both standalone and integrated editions include the planner. Automated tests exercise all available campaign difficulties, operation/directive combinations, a gauntlet leg, crew, legacy checkpoints and both packaged interfaces. Manual Windows visual/keyboard and representative human gameplay acceptance remain pending.
 
 **Build 0.45.0 · Initiative Reserve**
 

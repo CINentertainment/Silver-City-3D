@@ -762,3 +762,37 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     }
   });
 }
+
+for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) {
+  test(file+' position planner compares legal moves without spending movement or action and resets preview on reload',()=>{
+    let game=openGame(file);
+    game.click('continue-campaign');game.click('deploy');
+    const initial=game.checkpoint().suspended.battle;
+    assert.doesNotMatch(game.panel.innerHTML,/aria-label="Tactical Position Planner"/);
+    game.click('position-planner');
+    assert.match(game.panel.innerHTML,/aria-label="Tactical Position Planner"/);
+    assert.match(game.panel.innerHTML,/Preview only/);
+    const dest=game.run('E.reachable(state,E.active(state))[0]');
+    const key=dest.x+','+dest.y;
+    game.click('tile',key);
+    assert.match(game.panel.innerHTML,/Proposed · 1 step/);
+    assert.match(game.panel.innerHTML,/Incoming estimates/);
+    assert.match(game.panel.innerHTML,/Available attacks/);
+    assert.deepEqual(game.checkpoint().suspended.battle,initial);
+    game.click('view');
+    assert.match(game.panel.innerHTML,/Proposed · 1 step/);
+    game.click('cancel-move');
+    assert.doesNotMatch(game.panel.innerHTML,/Proposed ·/);
+    game.click('tile',key);game.click('confirm-move');
+    assert.equal(game.checkpoint().suspended.battle.turn.moved,true);
+    assert.equal(game.run('E.active(state).x+","+E.active(state).y'),key);
+    assert.doesNotMatch(game.panel.innerHTML,/Proposed ·/);
+    game.click('position-planner');
+    assert.doesNotMatch(game.panel.innerHTML,/aria-label="Tactical Position Planner"/);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.doesNotMatch(game.panel.innerHTML,/aria-label="Tactical Position Planner"/);
+    game.click('position-planner');
+    assert.match(game.panel.innerHTML,/Position planner/);
+    assert.equal(game.run('E.active(state).x+","+E.active(state).y'),key);
+  });
+}

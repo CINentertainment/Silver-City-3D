@@ -3193,6 +3193,78 @@
     return unit.aiSkill && !ready(unit, unit.aiSkill) ? [unit.aiSkill, ''] : [''];
   }
 
+  // Read-only positional analysis. Never run move(), enemyTurn(), callbacks or RNG.
+  // Forecast only currently living hostiles still due this round, on a static board.
+  function positionIntel(state, destination) {
+    if (!state || state.phase !== 'battle' || state.practice) return null;
+    const actor = active(state);
+    if (!actor || actor.side !== 'ally' || actor.hp <= 0 || actor.extracted || actor.status.stun) return null;
+    const x = destination === undefined ? actor.x : destination?.x;
+    const y = destination === undefined ? actor.y : destination?.y;
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
+    const moved = x !== actor.x || y !== actor.y;
+    const path = moved ? movementPath(state,x,y) : [{x,y}];
+    if (!path) return null;
+    const unit = {...actor,x,y,status:{...actor.status}};
+    const fire = moved && tile(x,y,state.episode)==='~';
+    if (fire) applyStatus(unit,'burn',2);
+    const projection = {...state,units:state.units.map(u=>u===actor?unit:u)};
+    const armed = !unit.civilian && !state.turn.acted;
+    const outgoing = [];
+    if (armed) {
+      for (const target of live(projection).filter(u=>u.side==='enemy')) {
+        const actions = ['',...unit.skills.filter(name=>!isAid(skills[name]))]
+          .filter(name=>!attackBlock(projection,target,name))
+          .map(name=>({name:name||'Basic Attack', ...forecast(unit,target,skills[name],projection)}));
+        if (actions.length) outgoing.push({id:target.id,name:target.name,hp:target.hp,actions});
+      }
+    }
+    // Replicate local end-of-activation HP and smoke expiry, without evaluating
+    // objectives, extraction, callbacks, round changes or other units' turns.
+    const after = {...unit,status:{...unit.status}};
+    const hazards = [];
+    for (const [name,damage] of [['Burn',3],['Poison',Math.ceil(after.maxHP*.15)],['Grid surge',gridDamage(projection,after)]]) {
+      if (name==='Grid surge' ? after.hp>0 && damage>0 : after.status[name.toLowerCase()]) {
+        hazards.push({name,damage});
+        after.hp=Math.max(0,after.hp-damage);
+      }
+    }
+    if (after.status.smoke?.expires<=after.activations) delete after.status.smoke;
+    const future = {...projection,units:projection.units.map(u=>u===unit?after:u)};
+    const upcoming = state.order.slice(state.index+1).map(id=>live(future).find(u=>u.id===id&&!u.status.stun)).filter(Boolean);
+    const nextAlly=upcoming.findIndex(u=>u.side==='ally');
+    const incoming = [];
+    const estimate = shot => shot.hit*(shot.damage+(shot.critDamage-shot.damage)*shot.crit/100);
+    if (after.hp>0) for (const [index,enemy] of upcoming.entries()) {
+      if (enemy.side!=='enemy'||commanderTarget(state,enemy)) continue;
+      // The enemy's Guard/Overwatch expire on activation; cooldowns tick once.
+      const next = {...enemy,guard:false,overwatch:false,activations:(enemy.activations??0)+1};
+      const options = [next,...reachable(future,next)];
+      let best=null;
+      for (const position of options) for (const name of enemyAttackNames(next)) {
+        const source={...next,x:position.x,y:position.y};
+        const skill=skills[name];
+        if (isAid(skill)||!inRange(source,after,skill?.range??stats(source).range,future)) continue;
+        const shot=forecast(source,after,skill,future);
+        const score=estimate(shot);
+        if (!shot.hit || (best && score<=best.score)) continue;
+        best={name:name||'Basic Attack',x:source.x,y:source.y,shot,score};
+      }
+      if (best) incoming.push({id:enemy.id,name:enemy.name,beforeNextAlly:nextAlly<0||index<nextAlly,
+        action:best.name,from:{x:best.x,y:best.y},shot:best.shot});
+    }
+    const mission=missionFor(state.episode);
+    const commander=state.commander&&live(state).find(u=>commanderTarget(state,u));
+    const pulse=commander&&state.commander.marked.includes(point(x,y))?{
+      name:commander.name,damage:unit.guard?Math.ceil((mission.commander.pulse[battleDifficulty(state)]+(state.commander.surge?2:0))/2):
+        mission.commander.pulse[battleDifficulty(state)]+(state.commander.surge?2:0),
+      thisRound:upcoming.some(u=>u.id===commander.id)
+    }:null;
+    const dispatchDeadline=mission.lockdown&&state.lockdownDeadline===undefined&&moved&&!unit.civilian&&
+      path.some(p=>['O','D'].includes(tile(p.x,p.y,state.episode)))?state.round+mission.lockdown[battleDifficulty(state)]:null;
+    return {x,y,steps:path.length-1,fire,hazards,hp:actor.hp,endHP:after.hp,armed,outgoing,incoming,pulse,dispatchDeadline};
+  }
+
   function commanderTurn(state, unit, allies) {
     const phase = state.commander;
     const config = missionFor(state.episode).commander;
@@ -3491,7 +3563,7 @@
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
-    finishTurn, enemyTurn, enemyThreats, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+    finishTurn, enemyTurn, enemyThreats, positionIntel, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);
