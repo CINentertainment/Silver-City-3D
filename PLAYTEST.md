@@ -1,3 +1,14 @@
+# Build 0.57.0 acceptance checklist — Loadout Lab
+
+- Open from the main menu, Squad and Campaign readiness. Test narrow desktop/mobile widths, keyboard focus and labels, per-recruit current vs proposed stat columns, table horizontal scrolling and confirmation controls.
+- Change Rook to Gun, change support, choose unlocked traits and owned gear, and compare the active and draft cards. Verify the current campaign still uses its original loadout before application; confirm actual neutral stats and deployment HP after apply.
+- Save draft to a plan slot, reset, load, replace, delete, import/export a version-1 backup and reload browser; compare prior squad presets and supplies. Try forged tier 3, unowned equipment, excess traits, and invalid IDs. They must not become applied loadouts.
+- Preview different available campaign missions/difficulties, select a squad below the mission minimum, move an eligible recruit away on an expedition, or exceed carrying capacity. Confirm blockers disable review/apply. Test a registered Gauntlet and a suspended battle. Check advisory text is not treated as a victory prediction.
+- Review, edit, cancel, navigate away and try stale confirmation. Confirm only the reviewed current draft can apply; simulate browser storage failure and confirm no change persists. Supplies, stock, gear ownership/refinement, currency, XP, records, mission briefing, unlocks and previous save key stay unchanged.
+- Confirm both standalone and integrated browser editions function. Actual Windows/browser keyboard, responsive visuals, representative human play and hosted validation are separate acceptance steps.
+
+---
+
 # Build 0.56.0 acceptance checklist
 
 **Advanced Tactical Academy**

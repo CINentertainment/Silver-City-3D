@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.56.0';
+const buildNumber = '0.57.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -38,6 +38,7 @@ let workshopPending = null;
 let expeditionTeam = [];
 let pendingBackup = null;
 let presetPreview = '';
+let labDraft = null, labPending = null;
 let reconEnemy = '';
 const formations = {};
 let swapRecruit = '';
@@ -185,6 +186,7 @@ function load() {
           Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign) && sameJournalCheckpoint(battle,campaign)) {
         suspendedBattle = suspended;
       }
+      if (!E.validLab(campaign)) delete campaign.loadoutLab;
       return E.updateRoster(campaign);
     }
   } catch {
@@ -834,7 +836,7 @@ function openJournalArchive(value){
   menu='archive';return true;
 }
 
-const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive' };
 
 function audioControls() {
@@ -975,7 +977,7 @@ function workshopResults() {
     tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name])))+
     (message?'<p class="notice" role="status">'+message+'</p>':'')+workshopControls()+'</section>';
 }
-function commitWorkshop(candidate) {
+function commitProfileCandidate(candidate) {
   if(!candidate)return false;
   const original=profile;profile=candidate;
   if(save())return true;
@@ -1227,6 +1229,7 @@ function hub() {
   if (menu === 'rooms') return top + decorateRooms();
   if (menu === 'yard') return top + aftermathYard();
   if (menu === 'campaign' || menu === 'squad') return top + prepare(menu === 'squad');
+  if (menu === 'lab') return top + labMenu();
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
   if (menu === 'gauntlets') return top + gauntletMenu();
@@ -1958,6 +1961,130 @@ function supplyMenu() {
       '</section>').join('') + '</div>';
 }
 
+function ensureLabDraft() {
+  if (!labDraft || !E.validLabPlan(profile,labDraft,true)) {
+    labDraft=E.captureLab(profile,episode,missionDifficulty);
+    labPending=null;
+  }
+  return labDraft;
+}
+
+function labMenu() {
+  const plan=ensureLabDraft(),report=E.labAssessment(profile,plan),roster=E.roster(profile);
+  if(!report)return '<section class="panel"><h2>Loadout Lab</h2><p class="notice">Current loadout cannot be previewed. Review your squad first.</p>'+button('menu','Review squad','squad')+'</section>';
+  const {before,proposed,ready}=report,slots=profile.loadoutLab?.plans??{};
+  const choose=(field,label,options,id='')=>'<label>'+label+' '+select('lab-'+field,options,label,id?'data-id="'+id+'"':'')+'</label>';
+  const controls='<div class="lab-controls">'+choose('episode','Mission',Object.entries(E.episodes).filter(([id])=>E.episodeUnlocked(profile,id)||id===plan.episode)
+      .map(([id,m])=>option(id,m.title+(E.episodeUnlocked(profile,id)?'':' · Locked'),plan.episode)).join(''))+
+    choose('difficulty','Difficulty',Object.entries(E.difficulties).map(([id,d])=>option(id,d.name??d.label??id,plan.difficulty)).join(''))+
+    choose('support','Support',Object.entries(E.supports).map(([id,s])=>option(id,s.name,plan.support)).join(''))+
+    (plan.support==='vale'?choose('extra','Extra carry slot',roster.map(u=>option(u.id,u.name,plan.extra)).join('')):'')+'</div>';
+  const slotsHtml=E.labSlots.map(slot=>'<div class="lab-slot"><strong>Plan '+slot+'</strong><span class="muted">'+(slots[slot]?E.episodes[slots[slot].episode].title+' · '+Object.keys(slots[slot].units).length+' recruits':'Empty')+'</span><div class="row">'+
+    button('lab-store',slots[slot]?'Replace plan '+slot:'Save plan '+slot,slot,Object.keys(plan.units).length?'':'disabled')+
+    button('lab-load','Load plan '+slot,slot,slots[slot]?'':'disabled')+button('lab-delete','Delete plan '+slot,slot,slots[slot]?'':'disabled')+'</div></div>').join('');
+  const delta=(a,b)=>b===a?'0':b>a?'+'+(b-a):String(b-a);
+  const metric=(label,a,b)=>'<tr><th scope="row">'+label+'</th><td>'+a+'</td><td>'+b+'</td><td>'+delta(a,b)+'</td></tr>';
+  const summary=[['Deployed recruits',before.rows.length,proposed.rows.length],['Total starting HP',before.totals.hp,proposed.totals.hp],
+    ['Total attack',before.totals.attack,proposed.totals.attack],['Total defense',before.totals.defense,proposed.totals.defense],['Total movement',before.totals.move,proposed.totals.move],
+    ['Ranged basic attackers',before.totals.ranged,proposed.totals.ranged],['Recruits with aid abilities',before.totals.aid,proposed.totals.aid],
+    ['Medical supplies',before.totals.medical,proposed.totals.medical],['Status-clearing supplies',before.totals.cleanse,proposed.totals.cleanse],
+    ['Relay Patches',before.totals.relay,proposed.totals.relay],['Carried items',before.totals.carried,proposed.totals.carried],
+    ['Carry capacity',before.totals.capacity,proposed.totals.capacity],['Tactical orders',before.orders,proposed.orders],['Reserve activations',before.reserves,proposed.reserves],
+    ['Squad links',before.links,proposed.links]].map(([label,a,b])=>metric(label,a,b)).join('');
+  const sheet=(title,row)=>'<div class="lab-stat"><strong>'+title+'</strong>'+(row?
+      '<p>'+row.branch+' · Tier '+row.tier+' · '+(E.specializations[row.specialization]?.name??'Generalist')+'</p>'+
+      '<p>HP '+row.hp+' · ATK '+row.attack+' · DEF '+row.defense+' · SPD '+row.speed+' · DEX '+row.dex+' · MOV '+row.move+'</p>'+
+      '<p>HIT '+row.hit+' · AVO '+row.avo+' · CRIT '+row.crit+' · RNG '+row.range.join('–')+'</p>'+
+      '<p>HP bonuses: support +'+row.supportHP+' · clinic +'+row.clinicHP+' · bonds +'+row.bondHP+'</p>'+
+      '<p>Skills: '+(row.skills.join(', ')||'None')+' · Technique: '+(row.technique||'Locked')+'</p><p>Traits: '+(row.traits.join(', ')||'None')+'</p>'+
+      '<p>Equipment: '+E.gearSlots.map(slot=>E.gearCatalog[row.gear[slot]]?.name??'Empty').join(' / ')+'</p>'+
+      '<p>Carried '+row.carried.length+'/'+row.capacity+': '+listItems(row.carried)+'</p>':'<p>Reserve · not deployed</p>')+'</div>';
+  const cards=roster.map(u=>{
+    const id=u.id,live=profile.units[id],entry=plan.units[id],away=E.expeditionAway(profile,id);
+    const a=before.rows.find(r=>r.id===id),b=proposed.rows.find(r=>r.id===id);
+    let editor='';
+    if(entry){
+      const branchOptions=u.branches.map(branch=>option(branch,branch,entry.branch)).join('');
+      const tiers=[1,2,3].filter(tier=>E.tierUnlocked(live,entry.branch,tier)).map(t=>option(String(t),'Tier '+t,String(entry.tier))).join('');
+      const roles=option('','Generalist',entry.specialization)+(E.specializationUnlocked(live)?Object.entries(E.specializations).map(([key,role])=>option(key,role.name,entry.specialization)).join(''):'');
+      const gear=E.gearSlots.map(slot=>choose('gear-'+slot,'Equipment · '+slot,option('','Empty',entry.gear[slot]??'')+
+        (live.gearOwned??[]).filter(key=>E.gearCatalog[key].slot===slot).map(key=>option(key,E.gearCatalog[key].name+(live.gearRefined?.includes(key)?' + refined':''),entry.gear[slot])).join(''),id)).join('');
+      const toggles=(kind,items,values,limit)=>items.map(name=>'<label class="lab-check"><input type="checkbox" data-change="lab-'+kind+'" data-id="'+id+'" value="'+name+'"'+(values.includes(name)?' checked':values.length>=limit?' disabled':'')+'> '+name+'</label>').join('');
+      editor='<div class="lab-controls">'+choose('branch','Weapon branch',branchOptions,id)+choose('tier','Weapon tier',tiers,id)+choose('role','Specialization',roles,id)+gear+'</div>'+
+        '<fieldset><legend>Skills · '+entry.skills.length+'/3</legend>'+toggles('skill',u.learning,entry.skills,3)+'</fieldset>'+
+        '<fieldset><legend>Traits · '+entry.traits.length+'/2</legend>'+toggles('trait',live.unlocked,entry.traits,2)+'</fieldset>';
+    }
+    return '<article class="panel lab-recruit"><div class="row spread"><h3>'+u.name+' · Level '+live.level+'</h3>'+button('lab-toggle',entry?'Move to draft reserve':'Add to draft squad',id,
+      !entry&&(away||Object.keys(plan.units).length>=E.deploymentLimit)?'disabled':'')+'</div>'+(away?'<p class="notice">On expedition · cannot apply while away.</p>':'')+
+      '<div class="lab-compare">'+sheet('Active squad',a)+sheet('Experimental squad',b)+'</div>'+
+      (a&&b?'<p class="lab-delta">Change · HP '+delta(a.hp,b.hp)+' · ATK '+delta(a.attack,b.attack)+' · DEF '+delta(a.defense,b.defense)+' · MOV '+delta(a.move,b.move)+' · HIT '+delta(a.hit,b.hit)+' · AVO '+delta(a.avo,b.avo)+'</p>':'')+editor+'</article>';
+  }).join('');
+  return '<section class="panel lab-head"><div class="row spread"><h2>Tactical Loadout &amp; Squad Readiness Lab</h2>'+button('menu','Back to squad','squad')+'</div>'+
+    '<p>Compare a proposed squad with your current loadout using actual neutral-tile combat stats and deployment HP. Only already owned equipment, unlocked tiers, skills and traits are available. Supplies stay with their current holders; manage them in Squad.</p>'+
+    controls+'<p class="muted">Mission selection is for readiness only. Applying does not launch a mission or change the current campaign briefing.</p><div class="row">'+
+    button('lab-reset','Reset draft from active squad')+button('lab-review','Review application','',ready?'class="primary"':'disabled')+'</div></section>'+
+    '<section class="panel"><h3>Mission readiness · '+E.episodes[plan.episode].title+'</h3><p class="'+(ready?'gain':'notice')+'">'+(ready?'Ready to apply · deployment requirements met':'Application blocked')+' · '+proposed.rows.length+' / '+E.deploymentLimit+' recruits · minimum '+proposed.minSquad+'</p>'+
+    '<p>'+proposed.objective+'</p><p class="muted">Initial opposition · '+proposed.enemyCount+' hostiles · '+proposed.enemyHP+' base encounter HP at selected difficulty (before dynamic reinforcements).</p>'+
+    (proposed.blockers.length?'<ul class="notice">'+proposed.blockers.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
+    (proposed.advisories.length?'<ul class="muted">'+proposed.advisories.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
+    (labPending?'<section class="record"><h3>Confirm exact experimental loadout</h3><p>Apply the displayed deployment, support, equipment, skills and traits. No purchases or supply movements.</p><div class="row">'+
+      button('lab-confirm','Confirm and apply','',ready?'class="primary"':'disabled')+button('lab-cancel','Cancel application')+'</div></section>':'')+
+    '<div class="table-scroll"><table><thead><tr><th scope="col">Squad measure</th><th scope="col">Active</th><th scope="col">Draft</th><th scope="col">Change</th></tr></thead><tbody>'+summary+'</tbody></table></div>'+
+    '<p class="muted">Totals are comparisons, not victory predictions. Terrain, status, cover, enemy actions and battle conditions can change actual outcomes.</p></section>'+
+    '<section class="panel"><h3>Saved experimental plans</h3><p class="muted">Save a draft without applying it. Loading a plan replaces only the experimental draft.</p><div class="lab-plans">'+slotsHtml+'</div></section>'+
+    '<div class="lab-roster">'+cards+'</div>';
+}
+
+function editLab(operation,value,id,checked) {
+  const plan=E.copy(ensureLabDraft()),entry=plan.units[id],live=profile.units[id];
+  if(operation==='lab-episode'&&E.episodeUnlocked(profile,value))plan.episode=value;
+  else if(operation==='lab-difficulty'&&Object.hasOwn(E.difficulties,value))plan.difficulty=value;
+  else if(operation==='lab-support'&&Object.hasOwn(E.supports,value))plan.support=value;
+  else if(operation==='lab-extra'&&Object.hasOwn(profile.units,value))plan.extra=value;
+  else if(entry&&live){
+    if(operation==='lab-branch'){entry.branch=value;entry.tier=1;}
+    else if(operation==='lab-tier')entry.tier=Number(value);
+    else if(operation==='lab-role')entry.specialization=value;
+    else if(operation.startsWith('lab-gear-')){
+      const slot=operation.slice(9);
+      if(!E.gearSlots.includes(slot))return;
+      if(value)entry.gear[slot]=value;else delete entry.gear[slot];
+    }else if(operation==='lab-skill'||operation==='lab-trait'){
+      const key=operation==='lab-skill'?'skills':'traits';
+      entry[key]=checked?[...new Set([...entry[key],value])]:entry[key].filter(v=>v!==value);
+    }else return;
+  }else return;
+  if(E.validLabPlan(profile,plan,true)){labDraft=plan;labPending=null;hubNotice='';}
+  else hubNotice='That experimental choice is not unlocked or exceeds a loadout limit.';
+}
+
+function labAction(action,value) {
+  const plan=ensureLabDraft();
+  if(action==='lab-reset'){labDraft=E.captureLab(profile,plan.episode,plan.difficulty);labPending=null;hubNotice='Draft reset to active squad.';}
+  else if(action==='lab-toggle'&&Object.hasOwn(profile.units,value)){
+    const next=E.copy(plan);
+    if(Object.hasOwn(next.units,value))delete next.units[value];
+    else if(!E.expeditionAway(profile,value))next.units[value]=E.labEntry(profile.units[value]);
+    if(E.validLabPlan(profile,next,true)){labDraft=next;labPending=null;hubNotice='';}
+  }else if(action==='lab-load'&&E.labSlots.includes(value)&&E.validLabPlan(profile,profile.loadoutLab?.plans?.[value])){
+    labDraft=E.copy(profile.loadoutLab.plans[value]);labPending=null;hubNotice='Saved plan '+value+' loaded into draft only.';
+  }else if(action==='lab-store'||action==='lab-delete'){
+    labPending=null;
+    const next=action==='lab-store'?E.saveLabPlan(profile,value,plan):E.deleteLabPlan(profile,value);
+    if(commitProfileCandidate(next)){hubNotice=action==='lab-store'?'Experimental plan '+value+' saved without applying.':'Experimental plan '+value+' deleted.';}
+    else hubNotice='Plan was not saved or deleted. Check the draft and browser storage.';
+  }else if(action==='lab-review'){
+    labPending=E.labAssessment(profile,plan)?.ready?JSON.stringify(plan):null;
+    hubNotice=labPending?'Review the exact draft and confirm application.':'Resolve readiness blockers before applying.';
+  }else if(action==='lab-cancel'){labPending=null;hubNotice='Application cancelled.';}
+  else if(action==='lab-confirm'){
+    const next=labPending===JSON.stringify(plan)?E.applyLabPlan(profile,plan):null;
+    labPending=null;
+    if(commitProfileCandidate(next)){hubNotice='Experimental loadout applied. Supplies and progression unchanged.';}
+    else hubNotice='Loadout not applied. Review readiness and browser storage.';
+  }
+}
+
 function squadPresets() {
   const current = E.captureSquad(profile);
   const stored = profile.squadPresets ?? {};
@@ -2096,7 +2223,7 @@ function campaignReadiness(mission, assigned, ready) {
     (E.operationsUnlocked(profile) ? button('readiness-operations', 'Train in Field Operations') :
       '<p class="muted">Field Operations unlocks after Episode 1.</p>') + '</section>' +
     squadSupplyOverview(assigned, mission.title + ' · ' + E.difficulties[missionDifficulty].label) +
-    '<div class="row readiness-deploy">' + button('menu', 'Open Armory', 'cosmetics') + button('deploy', 'Deploy squad', '', 'class="primary"' +
+    '<div class="row readiness-deploy">' + button('menu', 'Open Loadout Lab', 'lab') + button('menu', 'Open Armory', 'cosmetics') + button('deploy', 'Deploy squad', '', 'class="primary"' +
       (ready ? '' : ' disabled')) + '</div>';
 }
 
@@ -2141,7 +2268,7 @@ function prepare(squadOnly = false) {
   if (!squadOnly&&mission.escalation) html+=escalationBrief(mission);
   if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
-    button('menu', squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + squadSupplyOverview(assigned) + squadPresets();
+    button('menu', squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + button('menu', 'Open Loadout Lab', 'lab') + squadSupplyOverview(assigned) + squadPresets();
   html += '<section class="panel"><div class="row spread"><h2>Support &amp; supplies</h2>' +
     select('support', Object.entries(E.supports).map(([id, entry]) =>
       option(id, entry.name + ' · ' + entry.role + ' · Lv ' + profile.supports[id].level, support)).join(''), 'Support') +
@@ -3301,6 +3428,10 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if (operation.startsWith('lab-')) {
+    if (!state && !suspendedBattle && menu==='lab') {editLab(operation,value,dataset.id,checked);render();}
+    return;
+  }
   if (operation === 'scene-detail' && state?.phase === 'battle') {
     sceneDetail = value === 'performance' ? 'performance' : 'enhanced';
     saveCamera();
@@ -3488,6 +3619,10 @@ game.addEventListener('click', event => {
     render();
     return;
   }
+  if(action.startsWith('lab-')){
+    if(!state&&!suspendedBattle&&menu==='lab'){labAction(action,value);render();}
+    return;
+  }
   if(!state&&menu==='academy'&&action==='academy-start'){
     state=E.startAcademy(profile,value);
     if(state){wireAnimations(state);resetControls();hubNotice='';}
@@ -3518,13 +3653,13 @@ game.addEventListener('click', event => {
       workshopDraft=E.copy(w.presets[value]);workshopPending=null;hubNotice='Scenario '+value+' loaded.';
     }else if(action==='workshop-store'&&E.workshopSlots.includes(value)){
       if(w.presets[value])workshopPending={action,slot:value,config:E.copy(workshopDraft)};
-      else hubNotice=commitWorkshop(E.saveWorkshopPreset(profile,value,workshopDraft))?'Scenario '+value+' saved.':'Could not save scenario.';
+      else hubNotice=commitProfileCandidate(E.saveWorkshopPreset(profile,value,workshopDraft))?'Scenario '+value+' saved.':'Could not save scenario.';
     }else if(action==='workshop-delete'&&E.workshopSlots.includes(value)&&w.presets[value])workshopPending={action,slot:value};
     else if(action==='workshop-cancel')workshopPending=null;
     else if(action==='workshop-confirm'&&workshopPending){
       const {action:pending,slot,config}=workshopPending;
       const next=pending==='workshop-store'?E.saveWorkshopPreset(profile,slot,config):E.deleteWorkshopPreset(profile,slot);
-      hubNotice=commitWorkshop(next)?'Scenario '+slot+(pending==='workshop-store'?' saved.':' deleted.'):'Could not save scenario change.';
+      hubNotice=commitProfileCandidate(next)?'Scenario '+slot+(pending==='workshop-store'?' saved.':' deleted.'):'Could not save scenario change.';
       workshopPending=null;
     }
     render();return;
@@ -3788,7 +3923,7 @@ game.addEventListener('click', event => {
       hubNotice = '';
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
-      workshopPending=null;
+      workshopPending=null;labPending=null;
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
@@ -3839,6 +3974,7 @@ game.addEventListener('click', event => {
         if (save(pendingBackup, null)) {
           campaignReturn = null;
           profile = pendingBackup;
+          labDraft=null;labPending=null;
           briefing = null;
           missionDifficulty = 'agent';
           pendingBackup = null;

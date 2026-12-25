@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.57.0 · Tactical Loadout & Squad Readiness Lab
+
+- Independent draft of squad, support, unlocked weapon tiers, skills, traits, specializations and owned gear with live stat comparisons, aggregate totals and per-recruit deltas.
+- Mission/difficulty readiness context, blockers for locked missions, squad minimum/maximum, active expedition, carry capacity and registered Gauntlet; actual starting HP, reserve/command/link capacity and supply coverage. No promise of victory.
+- Three optional persistent plan slots, preview/load/reset/delete, explicit review/confirm and transactional save failure protection. Existing supply inventory, ownership, progression, campaign briefing and save key remain unchanged.
+- 290 game, 204 Studio backend and 88 Studio DOM tests passed (582 combined); 432 legacy configurations, 32,554 identical transitions, 165 identical settlements and 1,728 exact recruit projections. Both deterministic packages and local HTTP/CSP verified. Actual Windows visuals, human play and hosting pending.
+
+---
+
 # Silver City 3D · Build 0.56.0 · Advanced Tactical Academy
 
 - Preserves all six foundational lessons and expands the Academy to twelve progressive exercises: Coordinated Advance, Squad Support, Reserve Activation, Cover Exchange, Linked Assault and a four-stage Advanced Command Qualification.

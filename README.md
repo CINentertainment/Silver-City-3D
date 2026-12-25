@@ -1,6 +1,20 @@
-> **Current build 0.56.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.57.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.57.0 · Tactical Loadout & Squad Readiness Lab (Enhancement 042)**
+
+Open **Loadout Lab** from the main navigation, Squad or Campaign readiness. The lab is a separate experimental draft; choosing a recruit, branch, tier, equipment, specialization, learned skill, unlocked trait or support does not change the campaign until you explicitly apply the reviewed draft.
+
+- Compare current and proposed squad composition, neutral-tile combat attributes, actual starting HP including support/clinic/bond bonuses, attack ranges, unlocked techniques and carried supplies. Per-recruit current/proposed cards and deltas complement aggregate squad totals.
+- Choose an unlocked campaign mission and difficulty for objective, initial opposition, minimum deployed count and readiness context. Lock, expedition, carry-capacity and registered Gauntlet conflicts block application. Advisory warnings do not predict victory. Field Operations/Workshop simulations and live formations are separate.
+- Store up to three independent experimental plans in the existing version-1 save. Load a plan into the draft, replace/delete it explicitly or reset from the active squad. Saving a plan is not equipping it; the active and experimental values remain separate.
+- Review and confirm a ready draft to apply it atomically. Cancel, edit or navigate away to invalidate confirmation. Browser storage failure rolls back the change. Only existing owned gear and unlocked progression choices are accepted. Supplies and refinements stay with their holders; no purchases, transfers, XP, currency, unlocks, injuries, or mission progress are granted. The selected lab mission does not modify the current campaign briefing.
+- Existing save key, standard backups and both game editions are retained. Older saves need no new fields. Drafts exist only in the running session unless saved in a plan slot; real carried supplies remain editable in the existing Squad screen.
+
+**Qualification:** 290/290 game tests, 204/204 paired CIN Studios 1.19.0 backend and 88/88 interface tests (582/582 combined). Against the authenticated 0.56.0 engine, 432 legacy deployments, 32,554 identical transitions, 165 identical settlements, and 1,728 exact recruit neutral-stat/starting-HP projections. Deterministic HTML builds, isolated launch, live HTTP/CSP and video-hub regression verified. Windows visual/keyboard, human play and hosted verification remain pending (Chromium binary unavailable in test environment).
+
+---
 
 **Build 0.56.0 · Advanced Tactical Academy**
 
