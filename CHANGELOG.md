@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.55.0 · Tactical Academy
+
+- Six progressive guided lessons with fixed Recruit-difficulty scenarios, standard four-recruit training squad, real classic enemy AI, round limits, live objective checklists, contextual hints and measured terminal feedback.
+- Movement plus cover Guard, movement plus offensive action, actual item healing, counterattack resolution, multi-recruit damage and an eight-round three-opponent capstone. Unlock each lesson by passing the preceding one; replay without losing prior completion or best round.
+- Optional bounded validated Academy record per lesson; no campaign XP, currency, stock, injuries, unlocks, archive, journal or Workshop records. No incomplete exercise settlement or campaign suspension. Existing save key and version-1 backup retained.
+- Capstone-to-Workshop transfer sets a free-form draft only, never modifies saved scenario slots. Existing Training Grounds and ordinary Workshop remain independent. Both packaged editions rebuilt. 273 game, 192 Studio backend and 80 Studio DOM tests passed (545 total); 72/72 seeded legal-action lessons, 11,296 exact legacy transitions and 159 exact settlements. See README and PLAYTEST for qualification and manual acceptance.
+
 # Silver City 3D · Build 0.54.0 · Reinforcement & Escalation Operations
 
 - Three optional original, sequential Field Command missions after the opening rescue: Gate Under Pressure, Signal Vault and Last Signal. Four difficulties, minimum two recruits, 12 difficulty clearances.

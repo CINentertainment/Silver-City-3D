@@ -1224,3 +1224,61 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
    assert.match(game.panel.innerHTML,/Reinforcement history/);assert.match(game.panel.innerHTML,/Waves arrived/);
  });
 }
+
+for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) {
+  test(file+' Academy lesson routes, live checklist, private settlement and portable progression',()=>{
+    const baseline=E.newProfile();const storage=new Map([[saveKey,JSON.stringify(baseline)]]);
+    let game=openGame(file,storage);
+    game.click('menu','workshop');game.click('menu','academy');
+    assert.match(game.panel.innerHTML,/0 \/ 6/);assert.match(game.panel.innerHTML,/Pass the preceding lesson/);
+    const locked=[...game.panel.innerHTML.matchAll(/<button[^>]*>/g)].find(([tag])=>tag.includes('data-action="academy-start"')&&tag.includes('data-value="capstone"'));
+    assert.ok(locked&&locked[0].includes('disabled'));
+    game.run('Math.random=()=>0.5');game.click('academy-start','cover');
+    game.drainEnemyTurns();
+    assert.match(game.panel.innerHTML,/Live lesson objectives/);
+    assert.match(game.panel.innerHTML,/Pending · Moved to cover and guarded/);
+    assert.doesNotMatch(game.panel.innerHTML,/data-action="suspend-battle"/);
+    assert.equal(game.checkpoint().suspended,undefined);
+    const cover=game.run('E.reachable(state,E.active(state)).find(z=>E.tile(z.x,z.y,state.episode)==="C")');
+    assert.ok(cover,'cover tile reachable by opening ally');
+    game.click('tile',cover.x+','+cover.y);game.click('confirm-move');game.click('guard');
+    assert.match(game.panel.innerHTML,/Lesson complete/);
+    assert.match(game.panel.innerHTML,/Met · Moved to cover and guarded/);
+    assert.equal(game.checkpoint().academy.lessons.cover.passes,1);
+    const saved=game.checkpoint(),{academy,...campaign}=saved;
+    assert.deepEqual(campaign,baseline);
+    game.run('render()');assert.equal(game.checkpoint().academy.lessons.cover.attempts,1);
+    game.click('academy-next','actions');assert.equal(game.run('state.academy.lesson'),'actions');
+    game.click('academy-retry');assert.equal(game.run('state.academy.lesson'),'actions');
+    game.click('academy-exit');assert.equal(game.run('state'),null);
+    assert.deepEqual(game.checkpoint(),saved);
+    game=openGame(file,storage);game.click('menu','academy');
+    assert.match(game.panel.innerHTML,/1 \/ 6/);assert.match(game.panel.innerHTML,/Replay lesson/);
+    const roundTrip=game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile}))');
+    assert.deepEqual(JSON.parse(JSON.stringify(roundTrip.academy)),academy);
+    assert.throws(()=>game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile:{...profile,academy:{version:1,lessons:{capstone:{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:"complete",met:[true,true]}}}}}}))'),/Invalid save data/);
+  });
+
+  test(file+' Academy capstone offers equivalent free-form Workshop settings without overwriting scenario presets',()=>{
+    const baseline=E.newProfile();
+    baseline.academy={version:1,lessons:Object.fromEntries(E.academyOrder.slice(0,-1).map(id=>[id,{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:'complete',met:E.academyLessons[id].checks.map(()=>true)}}]))};
+    const p=E.saveWorkshopPreset(baseline,'A',E.workshopDefault);
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','academy');game.click('academy-start','capstone');
+    // Controlled final-strike fixture; real attack and objective resolution, not direct victory assignment.
+    game.run(`const finalFoe=state.units.filter(u=>u.side==='enemy').at(-1);
+      for(const u of state.units.filter(u=>u.side==='enemy'&&u!==finalFoe))u.hp=0;
+      Object.assign(finalFoe,{x:8,y:2,hp:1});
+      const trainee=state.units.find(u=>u.id==='rook');Object.assign(trainee,{x:7,y:2});
+      state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};
+      E.attack(state,finalFoe,'',()=>0);render();`);
+    assert.match(game.panel.innerHTML,/Lesson complete/);
+    assert.equal(game.checkpoint().academy.lessons.capstone.passes,1);
+    assert.deepEqual(game.checkpoint().workshop,p.workshop);
+    game.click('academy-workshop');
+    assert.match(game.panel.innerHTML,/Tactical Challenge Workshop/);
+    assert.deepEqual(JSON.parse(game.run('JSON.stringify(workshopDraft)')),E.academyConfig('capstone'));
+    assert.deepEqual(game.checkpoint().workshop,p.workshop);
+    assert.equal(game.checkpoint().academy.lessons.capstone.attempts,1);
+  });
+}

@@ -1,6 +1,25 @@
-> **Current build 0.54.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.55.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.55.0 · Tactical Academy**
+
+Open **Tactical Academy** from the main menu, Training Grounds or Challenge Workshop, including on a new campaign. Six guided, progressive lessons share the original simulation arena and real combat rules. A standardized four-recruit squad at starter level is created for each lesson independently of the player's deployed roster, campaign loadouts, expeditions and funds. The training difficulty is Recruit.
+
+| Lesson | Pass condition |
+|---|---|
+| Cover & Guard | Move onto a cover tile and Guard on that activation. |
+| Move & Act | Move and perform a legal offensive attack on the same activation (a miss still counts). |
+| Field Recovery | Restore positive HP with a practice medical item. |
+| Reactive Defense | Resolve an allied counterattack (a hit is not required). |
+| Squad Coordination | At least two distinct recruits deal actual HP damage; at least two recruits remain standing. |
+| Academy Field Exercise | Defeat all three simulated opponents within eight rounds with at least two recruits standing. |
+
+Each lesson shows an objective, contextual hints, a round limit and live objective checks. Pass a lesson to unlock the next; already passed lessons can be replayed. Failing a lesson retains the prior unlocks and best successful round count. Clearing the enemies before meeting a non-clear objective does not confer a pass; squad defeat takes precedence. In-progress or aborted training is not persisted, and Restart lesson or Exit to Academy never settles unfinished exercises. The end-of-lesson screen shows the exact objective evidence, rounds, standing squad and existing combat measurements. After passing the capstone, **Practice capstone in Workshop** transfers its scenario settings into the free-form Workshop editor (the Workshop uses your current deployed squad); saved scenario slots are not overwritten.
+
+Academy records track completed attempts, successful attempts, best passing rounds and the last measured objective outcome per lesson. They use the existing local/portable save format as an optional validated extension; older profiles have no inferred completion. Back up before upgrading. No campaign rewards, story progression, XP, items, credits, injuries, mission archive, Workshop records or competitive rankings are changed by an Academy attempt. Academy and free-form Workshop battles cannot use campaign suspend/resume, Tactical Orders, Reserve Activations or Squad Links. The lesson curriculum teaches normal movement, attack, defensive reactions, healing and squad-level coordination, not those separate campaign-only commands.
+
+Qualification: **273/273 game tests**, **192/192 Studio backend**, **80/80 Studio interface** on published Studio 1.17.0, **545/545 combined**. Twelve seeded curricula completed all six lessons (72/72 objectives, 333 activations), with legal player actions and real enemy AI. Against 0.54.0, 319 ordinary deployment configurations, 11,296 exact battle transitions and 159 exact settlements matched. Representative archive including full Academy records and suspended escalation battle: 854,350 UTF-8 bytes below 1 MiB (not a maximum-size proof). Both editions and isolated Studio launcher/live HTTP integration passed; actual Windows visual/keyboard, representative human play and hosted acceptance remain pending.
 
 **Build 0.54.0 · Reinforcement & Escalation Operations**
 

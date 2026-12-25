@@ -1,3 +1,15 @@
+# Build 0.55.0 acceptance checklist
+
+**Tactical Academy**
+
+- Back up an existing profile; open Academy from the main menu and from the Workshop or Training Grounds. Confirm only Cover & Guard is initially available, the standardized squad is separate from the campaign roster, and locked lesson start controls are disabled.
+- Move onto a cover tile, Guard in that same activation, and confirm the live check and result. Guard without moving or on open ground must not qualify. Verify the next lesson unlocks and that replay keeps the original completion and best rounds.
+- Move & Act: use a legal move followed by a normal attack or offensive skill. Forecast and cooldown rules remain in effect; the action counts even when the strike misses. A stationary strike does not pass this exercise.
+- Field Recovery: apply a simulated Medkit to a living wounded recruit and restore positive HP. Verify copied supplies and campaign stock are separate. Reactive Defense: inspect forecast counter eligibility, receive an enemy strike within return range and resolve a counterattack. Squad Coordination: deal damage with two separate recruits and retain at least two standing.
+- Academy Field Exercise: defeat all three opponents within eight full rounds and retain two standing. Confirm the capstone offers **Practice capstone in Workshop**, with equivalent setup but no preset overwrite, using the player's normal deployed squad.
+- Allow a round-limit failure; verify no unlock or campaign reward. Restart/exit unfinished training and refresh: no attempt, suspended battle or campaign record is created. Complete a lesson and refresh: the record persists. Export/reimport portable progress; reject invalid/skipped lesson records. Older saves start with empty training progress.
+- Test both standalone and Studio-delivered editions in actual Windows browser with mouse and keyboard, 3D and grid views, narrow layout, readable checklists and controls. Human playability/balance and hosted acceptance remain pending.
+
 # Build 0.54.0 acceptance checklist
 
 **Reinforcement & Escalation Operations**

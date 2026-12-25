@@ -387,3 +387,19 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .escalation-wave-grid .zone-wait{border-color:#a787cf;color:#e6ceff}
 .escalation-entry{outline:1px dashed #c8a5ff;outline-offset:-3px;color:#f0d8ff;background:#392b53!important}
 .escalation-battle p{margin:.35rem 0}
+
+/* Tactical Academy — same in-game controls, a compact guided curriculum and live objective status. */
+.academy-panel{display:grid;gap:12px}
+.academy-panel h2,.academy-panel p,.academy-lesson h3,.academy-lesson p,.academy-guide p{margin:0}
+.academy-panel progress{width:100%;height:12px;accent-color:#c7a6f7;border:1px solid #4c405e;border-radius:8px;overflow:hidden}
+.academy-progress{display:grid;gap:4px;color:#d8c6f2;font-size:.85rem}
+.academy-progress strong{font-size:1.5rem}
+.academy-lessons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px}
+.academy-lesson{display:grid;align-content:start;gap:10px;padding:16px;border:1px solid #454052;border-radius:10px;background:linear-gradient(145deg,#23212e,#171821)}
+.academy-next{border-color:#a58ac9;box-shadow:inset 0 0 0 1px #a58ac94a}
+.academy-lesson button{justify-self:start}
+.academy-record{color:#d1b9f1;font-size:.85rem}
+.academy-guide{display:grid;gap:8px;padding:12px;margin:10px 0;border:1px solid #655278;border-radius:8px;background:#211d2c}
+.academy-guide ul{display:grid;gap:4px;margin:0;padding-left:1.3rem}
+.academy-met{color:#bceacf;font-weight:600}
+.academy-pending{color:#f1dac0}
