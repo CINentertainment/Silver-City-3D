@@ -694,6 +694,32 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 @media(max-width:580px){.lab-compare{grid-template-columns:1fr}.lab-recruit .row{align-items:flex-start}}
 .lab-delta{border-left:3px solid #a78ad9;background:#242030;padding:.55rem .75rem;border-radius:0 .4rem .4rem 0;font-size:.92rem}
 
+/* Read-only, compact tactical replay; all controls inherit CIN focus styling. */
+.replay-panel .replay-nav{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0}
+.replay-nav label{flex:1 1 260px;min-width:0}
+.replay-nav select{width:100%;max-width:100%}
+.replay-position{font-variant-numeric:tabular-nums;color:#d4bfef}
+.replay-heading{border-inline-start:3px solid #a189d3;padding:4px 14px;margin-block:16px}
+.replay-heading h3,.replay-heading p{margin-block:4px}
+.replay-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;margin:16px 0}
+.replay-grid{display:grid;grid-template-columns:repeat(var(--replay-cols),minmax(0,1fr));gap:3px;background:#11131d;border:1px solid #424052;padding:6px;border-radius:8px}
+.replay-cell{aspect-ratio:1;display:grid;place-items:center;min-width:0;border-radius:3px;background:#242735;color:#bcbaca;font-weight:700;font-size:clamp(.57rem,1.4vw,.9rem);overflow:hidden}
+.replay-cell.wall{background:#10131b;border:1px solid #303143}
+.replay-cell.fixture{background:#39364b;color:#eedafc}
+.replay-cell.ally,.replay-legend .ally{background:#554887;color:#fff}
+.replay-cell.enemy,.replay-legend .enemy{background:#853e51;color:#fff}
+.replay-cell.crew,.replay-legend .crew{background:#64522c;color:#fff3c9}
+.replay-cell.hazard,.replay-legend .hazard{background:#713f2e;color:#ffe0b4}
+.replay-cell.closed,.replay-legend .closed{background:#503b65;color:#f6e2ff;outline:1px solid #b581cf}
+.replay-legend{display:flex;flex-wrap:wrap;gap:5px;font-size:.75rem}
+.replay-legend span{padding:3px 7px;border-radius:4px}
+.replay-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.replay-metrics div{border:1px solid #414052;border-radius:6px;padding:9px}
+.replay-metrics dt{font-size:.78rem;color:#b5b4c8}
+.replay-metrics dd{margin:3px 0 0;font-size:1.1rem;font-weight:bold;font-variant-numeric:tabular-nums}
+.replay-panel .record{margin-bottom:12px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){.replay-split{grid-template-columns:minmax(0,1fr)}.replay-nav .row{flex-wrap:wrap}}
+
 </style>
 </head>
 <body>
@@ -2577,6 +2603,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   const unitAt = (state, x, y) => live(state).find(unit => unit.x === x && unit.y === y);
   function addLog(state, line) {
     state.log.unshift(line);
+    const capture=replayCapture.get(state);
+    if(capture){if(capture.logs.length<replayLogLimit)capture.logs.push(line);else capture.lost++;}
     if (state.log.length > 120) state.log.length = 120;
   }
   const capacity = (profile, id) => 5 + Number(profile.support === 'vale' && profile.extra === id);
@@ -3840,6 +3868,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       applyStatus(state.units[2], 'poison', 2);
     }
     nextRound(state);
+    if(!practice&&!workshop&&!academy)beginReplay(state);
     return state;
   }
 
@@ -5413,6 +5442,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     };
     recordJournal(profile,state.episode,run);
     history[state.episode] = [run, ...previous].slice(0, archiveLimit);
+    archiveReplay(profile,state,run);
     return profile;
   }
 
@@ -5559,11 +5589,166 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     }));
   }
 
-  const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  // Read-only recording at accepted public action boundaries. No replay data is
+  // consulted by AI, combat, settlement, or reward calculations.
+  const replayLimit=80, replayBudget=96000, replayLogLimit=10;
+  const replayCapture=new WeakMap();
+  const replayKinds={deployment:'Deployment',move:'Movement',attack:'Attack / skill',guard:'Guard',overwatch:'Overwatch',
+    interaction:'Interaction',item:'Field item / handoff',patch:'Relay patch',assist:'Assist',order:'Tactical order',
+    link:'Linked assault',exchange:'Cover exchange',reserve:'Reserve activation',end:'End activation',enemy:'Enemy activation',outcome:'Mission outcome'};
+  const replayFields=['strikes','hits','damageDealt','damageTaken','healing','tilesMoved'];
+  const replayMetrics=['rounds','standing','deployed','suppliesUsed','ordersUsed','linksUsed','reservesUsed','gridControlsUsed',
+    'keysCollected','controlHeld','wardenDown','wavesArrived','reinforcementsArrived','terminalsSecured','relayIntegrity','squadBoarded','crewExtracted'];
+  const replayText=(v,n=160)=>String(v??'').slice(0,n);
+  const replayInteger=(n,max=1000000000)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
+  const replayString=(v,max=160)=>typeof v==='string'&&v.length<=max;
+  function replayFrame(state,n,kind,actor='',detail='',atRound=state.round,logs=[],lost=0) {
+    const summary=missionSummary(state);
+    return {n,kind,actor,detail,atRound,phase:state.phase,next:state.phase==='battle'?(active(state)?.id??''):'',
+      units:state.units.map(u=>[u.id,u.name,u.side,u.x,u.y,u.hp,u.maxHP,Number(Boolean(u.civilian))+2*Number(Boolean(u.extracted))+
+        4*Number(Boolean(u.guard))+8*Number(Boolean(u.overwatch))]),
+      metrics:Object.fromEntries(replayMetrics.filter(k=>summary[k]!==undefined).map(k=>[k,summary[k]])),
+      objective:{powered:Boolean(state.powered),gates:Object.entries(state.gates??{}),searched:state.searched?.length??0,
+        trace:state.traceActivated?.length??0,carrier:state.stationLog?.carrier??'',stage:state.departureStage??'',
+        deadline:state.lockdownDeadline??state.rescueDeadline??evacuationDeadlineSafe(state)},
+      performance:Object.entries(state.combatTelemetry?.recruits??{}).map(([id,r])=>[id,...replayFields.map(k=>r[k])]),
+      logs:logs.map(s=>replayText(s,200)),lost};
+  }
+  function evacuationDeadlineSafe(state){return state.evacStart===undefined?null:evacuationDeadline(state)??null;}
+  function beginReplay(state) {
+    state.replay={version:1,mission:state.episode,frames:[replayFrame(state,0,'deployment','','',state.round,
+      state.log.slice(0,replayLogLimit).reverse(),Math.max(0,state.log.length-replayLogLimit))]};
+  }
+  function appendReplay(state,kind,actor,detail,round,logs,lost){
+    const r=state.replay;
+    if(!r||!Array.isArray(r.frames)||!r.frames.length)return;
+    const frame=replayFrame(state,r.frames.at(-1).n+1,kind,actor,detail,round,logs,lost);
+    r.frames.push(frame);
+    // Always retain deployment and the latest consecutive tail. Bound both
+    // event count and serialized size; an omitted interval is explicit.
+    while(r.frames.length>2&&(r.frames.length>replayLimit||JSON.stringify(r).length>replayBudget))r.frames.splice(1,1);
+    if(JSON.stringify(r).length>replayBudget)delete state.replay;
+  }
+  function recordReplay(kind,fn,describe=()=>'',side=''){
+    return function(state,...args){
+      const unit=state?.phase==='battle'&&state.order&&state.units?active(state):null;
+      if(!state?.replay||!unit||(side&&unit.side!==side)||replayCapture.has(state))return fn(state,...args);
+      const actor=unit.id,round=state.round,detail=replayText(describe(state,unit,...args)),capture={logs:[],lost:0};
+      replayCapture.set(state,capture);
+      let result;
+      try{result=fn(state,...args);}finally{replayCapture.delete(state);}
+      if(result===true||((kind==='end'||kind==='enemy')&&result!==false))
+        appendReplay(state,kind,actor,detail,round,capture.logs,capture.lost);
+      return result;
+    };
+  }
+  function validReplay(data) {
+    if(!layoutObject(data)||data.version!==1||!replayString(data.mission,64)||!(Object.hasOwn(episodes,data.mission)||Object.hasOwn(operations,data.mission)||data.mission===relayChallenge.id)||!Array.isArray(data.frames)||data.frames.length<1||data.frames.length>replayLimit||
+      data.frames[0]?.n!==0||data.frames[0]?.kind!=='deployment')return false;
+    const terrain=missionFor(data.mission).map??map;
+    // Validate before rendering, including imported text, coordinates, counts,
+    // event ordering and bounded nested collections. Unknown fields are rejected.
+    const validFrame=(f,i)=>{
+      if(!layoutObject(f)||Object.keys(f).length!==13||!replayInteger(f.n)||!replayInteger(f.atRound)||f.atRound<1||
+        (i>0&&(f.n<=data.frames[i-1].n||(i>1&&f.n!==data.frames[i-1].n+1)||f.atRound<data.frames[i-1].atRound||f.kind==='deployment'))||
+        !Object.hasOwn(replayKinds,f.kind)||!['battle','victory','failure'].includes(f.phase)||
+        !replayString(f.actor,80)||!replayString(f.next,80)||!replayString(f.detail)||
+        !Array.isArray(f.units)||f.units.length<1||f.units.length>48||
+        !layoutObject(f.metrics)||Object.keys(f.metrics).length>replayMetrics.length||
+        !Object.entries(f.metrics).every(([k,v])=>replayMetrics.includes(k)&&replayInteger(v))||
+        !['rounds','standing','deployed','suppliesUsed','squadBoarded','crewExtracted'].every(k=>Object.hasOwn(f.metrics,k))||
+        f.metrics.rounds<f.atRound||f.metrics.standing>f.metrics.deployed||
+        !Array.isArray(f.logs)||f.logs.length>replayLogLimit||!f.logs.every(s=>replayString(s,200))||
+        !replayInteger(f.lost)||!layoutObject(f.objective)||Object.keys(f.objective).length!==7||
+        typeof f.objective.powered!=='boolean'||!Array.isArray(f.objective.gates)||f.objective.gates.length>20||
+        !f.objective.gates.every(g=>Array.isArray(g)&&g.length===2&&replayString(g[0],40)&&replayString(g[1],40))||
+        !replayInteger(f.objective.searched)||!replayInteger(f.objective.trace)||!replayString(f.objective.carrier,80)||
+        !replayString(f.objective.stage,40)||!(f.objective.deadline===null||replayInteger(f.objective.deadline))||
+        !Array.isArray(f.performance)||f.performance.length>4)return false;
+      if(!f.units.every(u=>Array.isArray(u)&&u.length===8&&replayString(u[0],80)&&u[0]&&replayString(u[1],100)&&
+        ['ally','enemy'].includes(u[2])&&replayInteger(u[3],terrain[0].length-1)&&replayInteger(u[4],terrain.length-1)&&
+        replayInteger(u[5])&&replayInteger(u[6])&&u[6]>0&&u[5]<=u[6]&&replayInteger(u[7],15)))return false;
+      const ids=f.units.map(u=>u[0]),squad=f.units.filter(u=>u[2]==='ally'&&!(u[7]&1));
+      if(new Set(ids).size!==ids.length||f.actor&&!ids.includes(f.actor)||f.next&&!ids.includes(f.next)||
+        squad.length!==f.metrics.deployed||squad.filter(u=>u[5]>0).length!==f.metrics.standing)return false;
+      const recruits=f.performance.map(p=>p?.[0]);
+      return new Set(recruits).size===recruits.length&&f.performance.every(p=>Array.isArray(p)&&p.length===7&&
+        squad.some(u=>u[0]===p[0])&&p.slice(1).every(v=>replayInteger(v))&&p[2]<=p[1]);
+    };
+    return data.frames.every(validFrame)&&JSON.stringify(data).length<=replayBudget+512;
+  }
+  function validReplayState(state) {
+    if(!state)return false;
+    if(state.replay===undefined)return true;
+    const r=state.replay;
+    return !state.practice&&!state.workshop&&!state.academy&&Object.keys(r??{}).length===3&&r.mission===state.episode&&
+      validReplay(r)&&r.frames.at(-1).metrics.rounds<=state.round;
+  }
+  function validBattleReplay(profile) {
+    if(!profile)return false;
+    const replay=profile.battleReplay;
+    if(replay===undefined)return true;
+    if(!layoutObject(replay)||Object.keys(replay).length!==7||!validReplay(replay)||!replayInteger(replay.attempt)||
+      replay.attempt<1||typeof replay.won!=='boolean'||!Object.hasOwn(difficulties,replay.difficulty)||!replayString(replay.context,200))return false;
+    const runs=profile.runHistory?.[replay.mission];
+    if(!Array.isArray(runs))return false;
+    const run=runs.find(r=>r?.journalSequence===replay.attempt);
+    const last=replay.frames.at(-1);
+    return Boolean(run&&layoutObject(run.summary)&&
+      (!run.directive||Object.hasOwn(fieldDirectives,run.directive)&&Object.hasOwn(operations,replay.mission))&&
+      (!run.patrol||Object.hasOwn(patrolFormations,run.patrol)&&Object.hasOwn(operations,replay.mission))&&
+      (!run.gauntlet||Object.hasOwn(gauntlets,run.gauntlet.id)&&replayInteger(run.gauntlet.leg,20))&&run.won===replay.won&&run.difficulty===replay.difficulty&&combatContext(run,replay.mission)===replay.context&&
+      last.kind==='outcome'&&last.phase===(run.won?'victory':'failure')&&Object.entries(last.metrics).every(([k,v])=>run.summary[k]===v));
+  }
+  function archiveReplay(profile,state,run){
+    if(state.replay&&run.journalSequence&&validReplayState(state)){
+      // Terminal snapshot also handles older callers that finish a battle
+      // explicitly; no inferred intermediate actions or invented rolls.
+      appendReplay(state,'outcome','','',state.round,[],0);
+      if(state.replay){
+        const record={...copy(state.replay),attempt:run.journalSequence,won:run.won,difficulty:run.difficulty,context:combatContext(run,state.episode)};
+        if(validBattleReplay({...profile,battleReplay:record}))profile.battleReplay=record;
+      }
+    }
+    if(!validBattleReplay(profile))delete profile.battleReplay;
+  }
+  function replayReview(frame,previous){
+    // Deltas are only meaningful across adjacent retained frames.
+    if(!previous||frame.n!==previous.n+1)return null;
+    const old=new Map(previous.units.map(u=>[u[0],u]));
+    const changes=frame.units.flatMap(u=>{
+      const before=old.get(u[0]);
+      if(!before)return [{id:u[0],name:u[1],kind:'arrived'}];
+      if(u[3]===before[3]&&u[4]===before[4]&&u[5]===before[5]&&u[7]===before[7])return [];
+      return [{id:u[0],name:u[1],kind:'changed',hp:u[5]-before[5],from:[before[3],before[4]],to:[u[3],u[4]],
+        down:before[5]>0&&u[5]===0,extracted:!(before[7]&2)&&Boolean(u[7]&2)}];
+    });
+    const prior=new Map(previous.performance.map(p=>[p[0],p]));
+    const performance=frame.performance.filter(p=>prior.has(p[0])).map(p=>({id:p[0],values:p.slice(1).map((v,i)=>v-prior.get(p[0])[i+1])})).filter(p=>p.values.some(Boolean));
+    const metrics=Object.entries(frame.metrics).filter(([k,v])=>previous.metrics[k]!==undefined&&previous.metrics[k]!==v).map(([k,v])=>({key:k,before:previous.metrics[k],after:v}));
+    const objective=Object.entries(frame.objective).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(previous.objective[k])).map(([key,after])=>({key,before:previous.objective[key],after}));
+    return {changes,performance,metrics,objective};
+  }
+
+  const api = { replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+  Object.assign(api,{
+    move:recordReplay('move',move,(_s,_u,x,y)=>'Destination '+x+','+y),
+    attack:recordReplay('attack',attack,(_s,_u,target,name)=>(name||'Basic attack')+' · '+(target?.name??'')),
+    guard:recordReplay('guard',guard),overwatch:recordReplay('overwatch',overwatch),
+    interact:recordReplay('interaction',interact,(_s,_u,x,y)=>'Tile '+x+','+y),
+    itemAction:recordReplay('item',itemAction,(_s,u,target,index,handoff)=>(handoff?'Handoff: ':'Use: ')+(u.items[index]??'')+' · '+(target?.name??'')),
+    useRelayPatch:recordReplay('patch',useRelayPatch,(_s,_u,x,y)=>'Relay '+x+','+y),
+    assist:recordReplay('assist',assist,(_s,_u,target,x,y)=>(target?.name??'')+' · '+x+','+y),
+    issueOrder:recordReplay('order',issueOrder,(_s,_u,id,target)=>(tacticalOrders[id]?.title??'')+' · '+(target?.name??'')),
+    linkAssault:recordReplay('link',linkAssault,(_s,_u,target,partner)=>(partner?.name??'')+' · '+(target?.name??'')),
+    linkExchange:recordReplay('exchange',linkExchange,(_s,_u,partner)=>partner?.name??''),
+    reserveActivation:recordReplay('reserve',reserveActivation,(_s,_u,after)=>'After '+(after?.name??'')),
+    finishTurn:recordReplay('end',finishTurn),enemyTurn:recordReplay('enemy',enemyTurn,()=>'', 'enemy')
+  });
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);
@@ -8372,7 +8557,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.57.0';
+const buildNumber = '0.58.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -8392,6 +8577,7 @@ let roomSelection = 'quarters';
 let decorSelection = 'bed';
 let archiveMission = 'rescue';
 let archiveContextIndex = 0;
+let replayIndex = 0;
 let archiveReveal = '';
 let journalSection = 'timeline';
 let journalCategoryFilter = 'all';
@@ -8555,9 +8741,12 @@ function load() {
           (Object.hasOwn(E.episodes, battle.episode) || battle.episode === E.relayChallenge.id || Object.hasOwn(E.operations, battle.episode)) &&
           battle.snapshot?.units && Array.isArray(battle.units) && battle.turn &&
           Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign) && sameJournalCheckpoint(battle,campaign)) {
+        if (!E.validReplayState(battle)) delete battle.replay;
+        if (!E.validBattleReplay(battle.snapshot)) delete battle.snapshot.battleReplay;
         suspendedBattle = suspended;
       }
       if (!E.validLab(campaign)) delete campaign.loadoutLab;
+      if (!E.validBattleReplay(campaign)) delete campaign.battleReplay;
       return E.updateRoster(campaign);
     }
   } catch {
@@ -8664,7 +8853,7 @@ function readBackup(text) {
       !list(data.stock, E.items) || !optional(data.wins, count) ||
       !optional(data.credits, count) || !optional(data.styleTokens, count) ||
       !optional(data.clears, numbers) || !optional(data.contracts, value => entries(value, entry => typeof entry === 'boolean')) ||
-      !E.validCampaignProgression(data) ||
+      !E.validCampaignProgression(data) || !E.validBattleReplay(data) ||
       !optional(data.camp, E.validCamp) || !optional(data.rooms, E.validRooms) ||
       !optional(data.annexAftermath, value => typeof value === 'string' &&
         Object.hasOwn(E.aftermathRoutes, value) && E.episodeClears(data, 'annexcommander') > 0) ||
@@ -9055,6 +9244,69 @@ function archiveAnalytics(runs,id,names) {
       recruitPerformance(summary.recruits,names,true):'<p class="muted">No detailed combat measurements in this comparison group yet.</p>')+'</section>';
 }
 
+function replayMenu(){
+  const r=profile.battleReplay;
+  if(!r||!E.validBattleReplay(profile))return '<section class="panel"><h2>Battle Replay &amp; Tactical Review</h2><p class="muted">No recorded battle yet. Complete a campaign, field operation, challenge or Gauntlet leg in this build to record its review. Earlier attempts remain in the After-Action Archive.</p>'+button('menu','Open mission archive','archive')+'</section>';
+  const index=Math.max(0,Math.min(r.frames.length-1,replayIndex)),f=r.frames[index],previous=r.frames[index-1];
+  const run=profile.runHistory[r.mission].find(x=>x.journalSequence===r.attempt);
+  const mission=E.battleMission({episode:r.mission,difficulty:r.difficulty,directive:run.directive,patrol:run.patrol});
+  const terrain=mission.map??E.map;
+  const names=new Map(f.units.map(u=>[u[0],u[1]]));
+  const displayName=id=>journalEscape(names.get(id)??id);
+  const omitted=r.frames.at(-1).n+1-r.frames.length;
+  const review=E.replayReview(f,previous);
+  const signed=n=>(n>0?'+':'')+n;
+  const metricLabels={rounds:'Round',standing:'Squad standing',deployed:'Squad deployed',suppliesUsed:'Supplies used',ordersUsed:'Orders used',linksUsed:'Links used',reservesUsed:'Reserves used',gridControlsUsed:'Grid controls used',keysCollected:'Keys collected',controlHeld:'Consecutive hold rounds',wardenDown:'Warden defeated',wavesArrived:'Waves arrived',reinforcementsArrived:'Reinforcements arrived',terminalsSecured:'Terminals secured',relayIntegrity:'Relay integrity',squadBoarded:'Squad extracted / boarded',crewExtracted:'Crew extracted'};
+  const positions=new Map(f.units.filter(u=>u[5]>0&&!(u[7]&2)).map(u=>[u[3]+','+u[4],u]));
+  const gates=new Map(f.objective.gates);
+  const grid=terrain.flatMap((row,y)=>[...row].map((tile,x)=>{
+    const u=positions.get(x+','+y),gate=gates.get(tile);
+    const kind=u?(u[7]&1?'crew':u[2]):tile==='#'||tile==='W'?'wall':tile==='~'?'hazard':gate&&gate!=='open'?'closed':tile!=='.'?'fixture':'floor';
+    const content=u?journalEscape(u[1].slice(0,2).toUpperCase()):tile==='#'||tile==='.'?'':journalEscape(tile);
+    const title=u?u[1]+' · '+u[5]+'/'+u[6]+' HP':gate?tile+' · '+gate:tile;
+    return '<span class="replay-cell '+kind+'" title="'+journalEscape(title)+'" aria-label="'+journalEscape(x+','+y+' '+title)+'">'+content+'</span>';
+  })).join('');
+  const roster=f.units.map(u=>[journalEscape(u[1]),u[7]&1?'Crew':u[2]==='ally'?'Squad':'Opponent',
+    u[5]+'/'+u[6],u[7]&2?'Extracted':u[5]===0?'Down':u[3]+','+u[4],
+    [u[7]&4?'Guard':null,u[7]&8?'Overwatch':null].filter(Boolean).join(' / ')||'—']);
+  const changes=review?.changes.map(c=>'<li><strong>'+journalEscape(c.name)+'</strong> · '+(c.kind==='arrived'?'Entered the field':
+    [c.hp?'HP '+signed(c.hp):'',c.from.join()!==c.to.join()?c.from.join()+' → '+c.to.join():'',c.down?'Downed':'',c.extracted?'Extracted':''].filter(Boolean).join(' · ')||'Stance changed')+'</li>').join('')??'';
+  const objectiveLabels={powered:'Power restored',gates:'Gate state',searched:'Searched locations',trace:'Trace panels',carrier:'Cargo carrier',stage:'Departure stage',deadline:'Deadline round'};
+  const objectiveValue=value=>Array.isArray(value)?value.map(pair=>pair.join(': ')).join(', ')||'—':typeof value==='boolean'?(value?'Yes':'No'):value===null||value===''?'—':String(value);
+  const objectives=(review?.metrics.filter(x=>x.key!=='rounds').map(x=>'<li>'+metricLabels[x.key]+': '+x.before+' → '+x.after+'</li>').join('')??'')+
+    (review?.objective.map(x=>'<li>'+objectiveLabels[x.key]+': '+journalEscape(objectiveValue(x.before))+' → '+journalEscape(objectiveValue(x.after))+'</li>').join('')??'');
+  const performance=review?.performance.map(p=>[displayName(p.id),...p.values.map(signed)])??[];
+  const opportunities=review?.performance.flatMap(p=>{
+    const [strikes,hits,dealt,taken,healed,moved]=p.values,lines=[];
+    if(strikes>hits)lines.push(displayName(p.id)+': '+(strikes-hits)+' recorded missed strike(s). Review the attack selection and positioning.');
+    if(taken>0)lines.push(displayName(p.id)+': '+taken+' HP lost in this event. Review exposure, counterattacks and support.');
+    return lines;
+  })??[];
+  const otherObjectives=[f.objective.powered?'Power restored':null,f.objective.searched?'Searches: '+f.objective.searched:null,
+    f.objective.trace?'Trace panels: '+f.objective.trace:null,f.objective.carrier?'Cargo carrier: '+displayName(f.objective.carrier):null,
+    f.objective.stage?'Departure: '+journalEscape(f.objective.stage):null,f.objective.deadline!==null?'Deadline round '+f.objective.deadline:null,
+    ...f.objective.gates.map(([key,value])=>journalEscape(key+': '+value))].filter(Boolean);
+  const choices=r.frames.map((frame,i)=>option(String(i),'#'+frame.n+' · R'+frame.atRound+' · '+E.replayKinds[frame.kind]+(frame.actor?' · '+journalEscape(frame.units.find(u=>u[0]===frame.actor)?.[1]??frame.actor):''),String(index))).join('');
+  const replayButton=(label,i,disabled)=>button('replay-step',label,String(i),disabled?'disabled':'');
+  return '<section class="panel replay-panel"><header class="row spread"><div><h2>Battle Replay &amp; Tactical Review</h2><p>'+journalEscape(mission.title)+' · '+journalEscape(contextLabel(run,r.mission))+' · Attempt '+r.attempt+'</p></div><span class="journal-status '+(r.won?'cleared':'failed')+'">'+(r.won?'Cleared':'Failed')+'</span></header>'+
+    '<p class="muted">Read-only recording of the latest captured completed attempt. Enemy turns are grouped by activation; logged reactions and objective events are included, not re-simulated. No tactical inputs, RNG, rewards or save changes are made by review.</p>'+
+    (omitted?'<p class="notice">Retention limit: '+omitted+' intermediate events omitted. Deployment and recent consecutive events are retained; comparison across the gap is unavailable.</p>':'')+
+    '<div class="replay-nav"><label>Recorded event '+select('replay-event',choices,'Recorded event')+'</label><div class="row">'+replayButton('First',0,index===0)+replayButton('Previous',index-1,index===0)+replayButton('Next',index+1,index===r.frames.length-1)+replayButton('Last',r.frames.length-1,index===r.frames.length-1)+'</div></div>'+
+    '<p class="replay-position" role="status">Event '+(index+1)+' of '+r.frames.length+' retained · #'+f.n+' · Round '+f.atRound+(f.metrics.rounds!==f.atRound?' → '+f.metrics.rounds:'')+'</p>'+
+    '<div class="replay-heading"><h3>'+E.replayKinds[f.kind]+(f.actor?' · '+displayName(f.actor):'')+'</h3>'+(f.detail?'<p>'+journalEscape(f.detail)+'</p>':'')+
+    '<p>'+ (f.next?'Next active: '+displayName(f.next):'Outcome: '+journalEscape(f.phase))+'</p></div>'+
+    '<div class="replay-split"><section class="record"><h3>Battlefield snapshot</h3><div class="replay-grid" role="img" aria-label="Battlefield, coordinate and HP details in roster below" style="--replay-cols:'+terrain[0].length+'">'+grid+'</div><p class="replay-legend"><span class="ally">Squad</span><span class="enemy">Opponent</span><span class="crew">Crew</span><span class="hazard">Hazard</span><span class="closed">Closed gate</span></p></section>'+
+    '<section class="record"><h3>Objective progress</h3><dl class="replay-metrics">'+Object.entries(f.metrics).filter(([k])=>k!=='rounds').map(([k,v])=>'<div><dt>'+metricLabels[k]+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'+
+    (otherObjectives.length?'<p>'+otherObjectives.join(' · ')+'</p>':'')+'</section></div>'+
+    '<section class="record"><h3>Recorded event log</h3>'+(f.logs.length?'<ol>'+f.logs.map(line=>'<li>'+journalEscape(line)+'</li>').join('')+'</ol>':'<p class="muted">No additional engine log lines at this action boundary.</p>')+(f.lost?'<p class="muted">'+f.lost+' additional log lines omitted.</p>':'')+'</section>'+
+    '<section class="record"><h3>Changes from previous event</h3>'+(review?(changes||objectives?'<ul>'+changes+objectives+'</ul>':'<p>No recorded positional, HP, stance or objective count changes.</p>'):'<p class="muted">'+(index===0?'Opening deployment; no preceding event.':'Preceding event is not retained; no change estimates shown.')+'</p>')+
+    (performance.length?tacticalTable('Recruit contribution during this event',['Recruit','Strikes','Hits','HP dealt','HP lost','HP restored','Tiles moved'],performance):'')+
+    (opportunities.length?'<h4>Review opportunities</h4><ul>'+opportunities.map(x=>'<li>'+x+'</li>').join('')+'</ul><p class="muted">Observed outcomes, not proof that a decision was wrong or that another action would have succeeded.</p>':'')+'</section>'+
+    tacticalTable('All recorded combatants',['Combatant','Side','HP','Position / outcome','Stance'],roster)+
+    tacticalPerformance(E.validCombatArchive(run)?run.combat:undefined,new Map(r.frames.at(-1).units.map(u=>[u[0],journalEscape(u[1])])))+
+    '<div class="row">'+button('replay-archive','View matching mission archive')+button('menu','Return to Field Command','home')+'</div></section>';
+}
+
 function archiveMenu() {
   const ids = [...Object.keys(E.episodes).filter(id => E.episodeUnlocked(profile, id)),
     ...(E.challengeUnlocked(profile) ? [E.relayChallenge.id] : []),
@@ -9077,7 +9329,7 @@ function archiveMenu() {
   const names = new Map(E.roster(profile).map(unit => [unit.id, unit.name]));
   return '<section class="panel"><h2>After-Action Archive</h2><label>Operation ' +
     select('archive-mission', ids.map(id => option(id, E.missionFor(id).title, selectedId)).join(''), 'Operation') +
-    '</label>' + (selectedId === 'lastlight' && savedEpilogue() ?
+    '</label>' + (profile.battleReplay?.mission===selectedId&&E.validBattleReplay(profile)?button('menu','Review latest recorded battle','replay'):'') + (selectedId === 'lastlight' && savedEpilogue() ?
       (epiloguePage === null ? button('epilogue-replay', 'Replay epilogue') : epilogueScene(savedEpilogue(), true)) : '') +
     '<p>Cleared on: ' + (clearedLabels.join(', ') || 'No clears yet') + '</p>' +
     missionHonorsPanel(selectedId) + (Object.hasOwn(E.operations,selectedId)?directiveStatus(profile,selectedId):'') + comparison + archiveAnalytics(runs,selectedId,names) + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
@@ -9208,7 +9460,7 @@ function openJournalArchive(value){
 }
 
 const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
-  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive' };
+  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
   return '<div class="row" role="group" aria-label="Audio settings">' +
@@ -9609,6 +9861,7 @@ function hub() {
   if (menu === 'cosmetics') return top + (squadReturn === 'campaign' ?
     button('menu', 'Return to mission briefing', 'campaign') : '') + cosmeticMenu();
   if (menu === 'archive') return top + archiveMenu();
+  if (menu === 'replay') return top + replayMenu();
   if (menu === 'journal') return top + journalMenu();
   if (menu === 'challenges') return top + challengeMenu();
   if (menu === 'training') return top + trainingMenu();
@@ -11566,7 +11819,7 @@ function results() {
     (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery || mission.escalation) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
-    button('results-journal','View campaign journal') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
+    (state.replay&&profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)?button('results-replay','Review recorded battle','','class="primary"'):'') + button('results-journal','View campaign journal') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
 }
 
 function nextEpisode(id) {
@@ -11872,6 +12125,9 @@ game.addEventListener('change', event => {
     if(operation==='journal-difficulty'&&(value==='all'||Object.hasOwn(E.difficulties,value)))journalDifficulty=value;
     journalPage=0;render();return;
   }
+  if (operation === 'replay-event' && !state && menu === 'replay') {
+    const i=Number(value);if(Number.isSafeInteger(i)&&i>=0&&i<(profile.battleReplay?.frames.length??0))replayIndex=i;render();return;
+  }
   if (operation === 'archive-mission' && !state && menu === 'archive') {
     archiveMission = value;
     archiveContextIndex = 0;
@@ -12059,6 +12315,16 @@ game.addEventListener('click', event => {
       episode=value;menu='campaign';rememberBriefing();reconEnemy='';swapRecruit='';
     }
     render();return;
+  }
+  if (!state && menu==='replay' && action==='replay-step') {
+    const i=Number(value);if(Number.isSafeInteger(i)&&i>=0&&i<(profile.battleReplay?.frames.length??0))replayIndex=i;render();return;
+  }
+  if (!state && menu==='replay' && action==='replay-archive' && profile.battleReplay && E.validBattleReplay(profile)) {
+    openJournalArchive(profile.battleReplay.mission+':'+profile.battleReplay.attempt);render();return;
+  }
+  if(action==='results-replay'&&state&&!state.practice&&!state.workshop&&state.settled&&state.phase!=='battle'&&state.replay&&
+    profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)){
+    state=null;menu='replay';replayIndex=0;resetControls();render();return;
   }
   if(action==='results-journal'&&state&&!state.practice&&state.settled&&state.phase!=='battle'){
     state=null;menu='journal';journalSection='timeline';journalQuery='';journalCategoryFilter='all';
@@ -12298,6 +12564,7 @@ game.addEventListener('click', event => {
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
+      if(menu==='replay')replayIndex=0;
       epiloguePage = null;
       swapRecruit = '';
       squadReturn = returnToBriefing ? 'campaign' : '';

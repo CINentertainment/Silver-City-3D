@@ -1,3 +1,14 @@
+# Build 0.58.0 acceptance checklist — Battle Replay & Tactical Review
+
+- Start a real mission with an existing or clean campaign. Move, strike, use a field item, Guard, end activation and let an opposing activation resolve. Interact with the mission objective. Finish successfully or fail; open the new result action and compare the exact observed positions, HP, counters, event logs and objective changes against the live battle. Confirm invalid actions and previews create no events.
+- Open Battle Replay from Field Command and the matching Archive. Navigate first/previous/next/last, select an event, compare per-unit and objective changes and inspect the complete after-action report. Test keyboard focus, narrow layout, grid legibility, table scroll and escaped event text.
+- Suspend and resume a new recorded battle; verify the recording continues rather than restarting. Legacy suspended battles and older saves remain playable and do not acquire invented data. Complete drills, Workshop and Academy without overwriting the last real replay.
+- Verify long battle retention keeps the opening deployment and recent tail, identifies the missing interval and suppresses noncontiguous delta estimates. Test failed, completed, field operation and challenge results, and one Gauntlet leg.
+- Export and import the normal version-1 save; reject malformed optional replay data in a portable backup, and recover the rest of the campaign from malformed optional local replay data. Scrub the timeline and verify no save/economy/XP/mission changes or RNG calls.
+- Validate on Windows in standalone and hosted/integrated browser editions. Automated DOM tests do not qualify pixel rendering or real keyboard interaction.
+
+---
+
 # Build 0.57.0 acceptance checklist — Loadout Lab
 
 - Open from the main menu, Squad and Campaign readiness. Test narrow desktop/mobile widths, keyboard focus and labels, per-recruit current vs proposed stat columns, table horizontal scrolling and confirmation controls.

@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.58.0 · Battle Replay & Tactical Review
+
+- New read-only replay timeline with deployment, accepted squad actions, grouped enemy activations, and terminal outcome. Recorded battlefield positions, HP, stances, objective state, actual log lines, per-event changes and squad performance. Navigation from the result and After-Action Archive.
+- Retains latest captured completed real attempt; bounded current checkpoint with explicit retention gaps. No invented historical data or practice results. Optional replay validation, portable backup compatibility, current save key and campaign/reward behavior preserved.
+- 300 game, 210 Studio backend and 91 Studio DOM tests passed (601 combined). Against 0.57.0: 16,434 identical transitions and 113 accepted settlements with valid replay records. Both deterministic builds, live loopback and CSP passed. Paired Studio 1.20.0 source unchanged. Interactive Windows visuals, keyboard, actual local human play and hosted acceptance remain pending.
+
+---
+
 # Silver City 3D · Build 0.57.0 · Tactical Loadout & Squad Readiness Lab
 
 - Independent draft of squad, support, unlocked weapon tiers, skills, traits, specializations and owned gear with live stat comparisons, aggregate totals and per-recruit deltas.

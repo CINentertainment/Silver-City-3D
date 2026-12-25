@@ -1,6 +1,19 @@
-> **Current build 0.57.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.58.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.58.0 · Battle Replay & Tactical Review (Enhancement 044)**
+
+Open **Battle Replay** from Field Command, the matching After-Action Archive, or a completed recorded battle result. The game records actual accepted action boundaries, positions and HP, stance, objective progress, initiative changes, recruit performance counters and engine log messages. Enemy activations are grouped rather than presented as an invented frame-by-frame reenactment.
+
+- Step to first, previous, next or last retained event, or choose an event by round/actor. Inspect a read-only tactical grid, combatant roster, objective counts/state, event log, contiguous event deltas, squad contribution and observed opportunities to review missed strikes or HP loss. These are observations, not proof of a tactical mistake or a better hypothetical outcome.
+- One latest captured completed real attempt is retained per campaign, linked to its exact journal/after-action record. The current running recording is part of the existing suspend/resume checkpoint; legacy battles without a recorder continue unchanged. Training drills, Workshop and Academy simulations do not overwrite a real result.
+- Bounded to 80 snapshots / 96,000 serialized characters for the in-progress recording, with deployment and the latest consecutive tail retained. Explicit omissions appear in the review. No comparison across a retention gap; at most ten engine log lines per event. The older replay is replaced only by a new recorded result; earlier outcomes and analytics remain in the regular archive.
+- Read-only review uses the existing save key and version-1 backup format. The optional replay is validated before rendering; corrupted local replay data is discarded separately from campaign data, while invalid portable backups are rejected. Actual combat and rewards never consult replay data. No additional services, analytics collection or external data.
+
+**Qualification:** 300/300 game tests, 210/210 paired Studio backend and 91/91 Studio interface tests (601/601 combined). The published 0.57.0 engine comparison covered 240 configurations plus 24 corrected Glassline fixture rechecks, 16,434 identical transitions, and 113 exact successful settlement comparisons with valid recorded replays. Both engines rejected the same 19 initially inconsistent Glassline fixture terminals; the corrected fixture qualified all 19. Deterministic HTML, paired local launch, live served script/CSP parity and existing video/press routes verified. CIN Studios 1.20.0 (Enhancement 043) remains byte-identical. Windows interactive visual, keyboard, representative human play and hosted acceptance remain pending.
+
+---
 
 **Build 0.57.0 · Tactical Loadout & Squad Readiness Lab (Enhancement 042)**
 

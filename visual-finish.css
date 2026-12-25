@@ -427,3 +427,29 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .lab-head h2{margin:.25rem 0}
 @media(max-width:580px){.lab-compare{grid-template-columns:1fr}.lab-recruit .row{align-items:flex-start}}
 .lab-delta{border-left:3px solid #a78ad9;background:#242030;padding:.55rem .75rem;border-radius:0 .4rem .4rem 0;font-size:.92rem}
+
+/* Read-only, compact tactical replay; all controls inherit CIN focus styling. */
+.replay-panel .replay-nav{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:16px 0}
+.replay-nav label{flex:1 1 260px;min-width:0}
+.replay-nav select{width:100%;max-width:100%}
+.replay-position{font-variant-numeric:tabular-nums;color:#d4bfef}
+.replay-heading{border-inline-start:3px solid #a189d3;padding:4px 14px;margin-block:16px}
+.replay-heading h3,.replay-heading p{margin-block:4px}
+.replay-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;margin:16px 0}
+.replay-grid{display:grid;grid-template-columns:repeat(var(--replay-cols),minmax(0,1fr));gap:3px;background:#11131d;border:1px solid #424052;padding:6px;border-radius:8px}
+.replay-cell{aspect-ratio:1;display:grid;place-items:center;min-width:0;border-radius:3px;background:#242735;color:#bcbaca;font-weight:700;font-size:clamp(.57rem,1.4vw,.9rem);overflow:hidden}
+.replay-cell.wall{background:#10131b;border:1px solid #303143}
+.replay-cell.fixture{background:#39364b;color:#eedafc}
+.replay-cell.ally,.replay-legend .ally{background:#554887;color:#fff}
+.replay-cell.enemy,.replay-legend .enemy{background:#853e51;color:#fff}
+.replay-cell.crew,.replay-legend .crew{background:#64522c;color:#fff3c9}
+.replay-cell.hazard,.replay-legend .hazard{background:#713f2e;color:#ffe0b4}
+.replay-cell.closed,.replay-legend .closed{background:#503b65;color:#f6e2ff;outline:1px solid #b581cf}
+.replay-legend{display:flex;flex-wrap:wrap;gap:5px;font-size:.75rem}
+.replay-legend span{padding:3px 7px;border-radius:4px}
+.replay-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.replay-metrics div{border:1px solid #414052;border-radius:6px;padding:9px}
+.replay-metrics dt{font-size:.78rem;color:#b5b4c8}
+.replay-metrics dd{margin:3px 0 0;font-size:1.1rem;font-weight:bold;font-variant-numeric:tabular-nums}
+.replay-panel .record{margin-bottom:12px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){.replay-split{grid-template-columns:minmax(0,1fr)}.replay-nav .row{flex-wrap:wrap}}
