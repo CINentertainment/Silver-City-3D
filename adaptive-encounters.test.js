@@ -58,7 +58,7 @@ test('All 40 authored formation variants have unique legal starts and unchanged 
   const original=JSON.stringify(E.operations);
   for(const [id,normal] of Object.entries(E.operations)){
     const layouts=new Set([JSON.stringify(normal.enemies.map(pos))]);
-    for(const patrol of Object.keys(E.patrolFormations)){
+    for(const patrol of ['crossed','staggered']){
       const mission=E.patrolMission(id,patrol);
       assert.deepEqual(mission.map,normal.map);
       assert.deepEqual(mission.rewards,normal.rewards);

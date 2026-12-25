@@ -486,8 +486,9 @@ test('Seeded Commander Sweep uses both Reserve Activations with actual legal act
 
 test('Seeded legal-action alternate patrol replays across all difficulty settings earn only ordinary replay rewards',()=>{
   let seed=22200;
-  for(const operation of Object.values(E.operations)){
-    for(const patrol of Object.keys(E.patrolFormations)){
+  for(const family of [['crossed','staggered'],['specialists','support']])for(const operation of Object.values(E.operations)){
+    for(const patrol of family){
+      if(E.specialistEncounter(patrol)&&operation.difficulty==='recruit')continue;
       const p=trialProfile();
       p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
       p.records={[operation.id]:{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};

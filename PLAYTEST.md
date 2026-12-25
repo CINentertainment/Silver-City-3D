@@ -1,3 +1,11 @@
+# Build 0.48.0 acceptance checklist
+
+1. Back up your existing save. Open Field Operations and select Specialist Patrol or Support Detail. Recruit and uncleared variants must remain locked; after a standard clear of Agent/Veteran/Commander, the exact variant is eligible. Switch to a Field Directive and verify the formation is cleared, and vice versa.
+2. Inspect the numbered start map and Threat roster. Specialist Patrol uses original starting positions; Support Detail uses staggered starts with the final roster member designated Field Medic. Compare each hostile's branch, role, HP, ability range, description and cooldown. No new enemies or stat modifiers apart from normal terrain/Guard/status effects.
+3. Observe Breach Strike damage, Trip Cut root/retaliation avoidance, Suppressor Bolt slow, Bulwark Bash displacement and Field Stabilizer healing/cleansing. Check misses, cooldowns, a blocked shove, dead/healthy patients, self-heal prohibition, enemy Guard, Root/Stun, Overwatch interruption and priority relay actions. An aid action must not be shown as an offensive threat in Position Planner; ordinary basic attacks still apply. Enemy actions remain limited to the regular activation.
+4. Select hostiles in Grid and both 3D settings; compare readiness, range and status with field log. Suspend after using an ability, reload to the same cooldown/positions, fail and retry (reset ability cooldown), win, inspect Archive, and export/import. Verify ordinary replay rewards and no new mastery bonus.
+5. Compare ordinary, Crossed Patrol and Staggered Watch behavior against 0.47.0; fixed gauntlets, opening campaign and drills remain unchanged. Try all five operation families on eligible difficulties with normally progressed recruits. Synthetic victories and DOM simulations do not replace Windows rendering, keyboard accessibility or representative human balance acceptance.
+
 # Build 0.47.0 acceptance checklist
 
 1. Export a backup from your current save and retain the same browser origin. Resume a 0.46.0 suspended battle; its classic behavior remains unchanged. Create fresh missions on Recruit and Agent, then Veteran/Commander. Verify classic opening rescue, practice, challenge and gauntlets; eligible new post-opening missions show role descriptions in recon and when inspecting hostiles.

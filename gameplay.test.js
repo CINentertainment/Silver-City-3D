@@ -848,3 +848,46 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     ])assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' shows specialist abilities, Recruit lock, exact cooldown, medic role and preserved backup',()=>{
+    const p=E.newProfile(),id='field-supply-standard';
+    p.clears={rescue:1};
+    const record={rounds:10,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0};
+    p.records={[id]:record,'field-supply-recruit':record};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','operations');game.change('field-patrol','specialists');
+    assert.match(game.panel.innerHTML,/Specialist Patrol/);
+    assert.match(game.panel.innerHTML,/Breach Strike/);assert.match(game.panel.innerHTML,/Suppressor Bolt/);
+    assert.match(game.panel.innerHTML,/Unavailable · Agent, Veteran or Commander only/);
+    assert.throws(()=>game.click('operation-deploy','field-supply-recruit'));
+    game.change('field-directive','sealed');assert.equal(game.run('fieldPatrol'),'');
+    game.change('field-patrol','support');assert.equal(game.run('fieldDirective'),'');
+    assert.match(game.panel.innerHTML,/Support Detail/);
+    assert.match(game.panel.innerHTML,/Field Stabilizer/);
+    assert.match(game.panel.innerHTML,/Range 1–2 · Cooldown · 3 subsequent activations/);
+    game.click('operation-deploy',id);
+    assert.equal(game.checkpoint().suspended.battle.patrol,'support');
+    game.run("inspected='depot-lookout';render();");
+    assert.match(game.panel.innerHTML,/Field Medic/);assert.match(game.panel.innerHTML,/Field Stabilizer/);
+    assert.match(game.panel.innerHTML,/Ready \(if in reach\)/);
+    game.run("(()=>{const unit=state.units.find(u=>u.id==='depot-lookout');unit.activations=1;unit.cooldowns['Field Stabilizer']=4;render()})()");
+    assert.match(game.panel.innerHTML,/Ready in 3 activations/);
+    // A confirmed checkpoint retains the specialist identity and its exact cooldown.
+    game.click('suspend-battle');
+    assert.equal(game.checkpoint().suspended.battle.units.find(u=>u.id==='depot-lookout').cooldowns['Field Stabilizer'],4);
+    game=openGame(file,game.storage);
+    assert.match(game.panel.innerHTML,/Patrol formation · Support Detail/);
+    game.click('resume-battle');game.run("inspected='depot-lookout';render()");
+    assert.match(game.panel.innerHTML,/Ready in 3 activations/);
+    game.run("state.phase='failure';render();");
+    game.click('retry');assert.equal(game.run('state.patrol'),'support');
+    assert.equal(game.run("E.ready(state.units.find(u=>u.id==='depot-lookout'),'Field Stabilizer')"),0);
+    game.run("state.phase='victory';render()");
+    assert.equal(game.checkpoint().runHistory[id][0].patrol,'support');
+    assert.equal(game.checkpoint().runHistory[id][0].firstClear,false);
+    game.click('prep');game.click('menu','archive');game.change('archive-mission',id);
+    assert.match(game.panel.innerHTML,/Patrol formation · Support Detail/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory['field-supply-standard'][0].patrol"),'support');
+  });
+}

@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.48.0 · Specialist Patrols and Support Encounters
+
+- Two optional variants across five Field Operations and Agent/Veteran/Commander (30 additional encounters). Specialist Patrol uses original starts and role abilities; Support Detail uses Staggered Watch positions with the final enemy as a Field Medic. Both require an existing exact-difficulty clear; no Recruit variant and no stacking with Field Directives or gauntlets.
+- Four hostile-only attack abilities and one support ability use existing cooldown, hit, status, push, retaliation, healing and action mechanics. The medic can trade its ordinary action for meaningful support to another living hostile; objective actions still take precedence. No additional HP, weapons, rewards, action economy or narrative changes.
+- Threat roster and battle hostile inspection display role, ability, range, effect and cooldown/readiness. Offensive estimates exclude support actions. Checkpoint validation binds each new ability to its intended encounter/enemy and validates cooldowns; retry, defeat, victory and portable archive preserve the formation.
+- Legacy exact-parity comparison with verified 0.47.0 baseline: 120 standard/directive/original formation cases, 2,568 exact state transitions. All 70 alternate configurations cleared in seeded legal-action exercises with prepared squads. Rebuilt both editions; manual Windows visuals, input and human balance acceptance remain pending.
+
 # Silver City 3D · Build 0.47.0 · Adaptive Enemy Intelligence and Patrol Formations
 
 - Role-aware deterministic enemy behavior in new eligible Agent, Veteran and Commander battles: forecast expected exchange damage, account for spent counters, cover, spacing and nearby peers, avoid hazardous/Overwatch exposure when possible, find walkable approach routes. Existing relay, gate and boss behavior takes precedence. No additional actions, stats, abilities or rewards.

@@ -1,6 +1,24 @@
-> **Current build 0.47.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.48.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.48.0 · Specialist Patrols and Support Encounters**
+
+After clearing an exact **Agent, Veteran or Commander** Field Operation difficulty, select **Specialist Patrol** or **Support Detail** in Patrol formations. This adds 30 optional encounters across the five operation families and three eligible difficulties, for 70 total alternate encounters including the original 40. Specialist Patrol retains the original starts and equips a role-based hostile ability; Support Detail uses the existing Staggered Watch start arrangement with the final roster member designated as a Field Medic. Its existing weapon, identity and base statistics remain unchanged.
+
+| Role | Hostile ability | Range (tiles) | Effect | Cooldown (subsequent activations) |
+| --- | --- | --- | --- | --- |
+| Vanguard | Breach Strike | 1 | +2 attack power | 2 |
+| Skirmisher | Trip Cut | 1 | Root through next activation; avoids counters; −1 attack power | 3 |
+| Ranged Watch | Suppressor Bolt | 2–4 | −4 Speed next round; −1 attack power | 2 |
+| Sentinel | Bulwark Bash | 1 | Push one clear tile; avoids counters; −1 attack power | 2 |
+| Field Medic | Field Stabilizer | 1–2 | Restore up to 5 HP and clear Burn/Poison on another living hostile | 3 |
+
+Attack effects require a hit; using an ability spends the normal action and cooldown even on a miss. Medic aid spends the same regular action and cooldown, cannot heal itself or revive fallen units, and is selected only when a meaningful heal or cleanse is legal. It weighs aid against regular attack opportunities. Existing relay/gate/boss and Overwatch behavior remains authoritative. No added activations, player skills, stat buffs, objectives or rewards. The threat overlay and Position Planner include legal offensive abilities and never treat aid as damage. Threat estimates are possibilities, not a prediction of AI choice.
+
+Open **Threat roster** before deployment to see identity, start coordinate, role, ability, range and cooldown; select a hostile during battle to see its current ability readiness and remaining activations. The combat log identifies ability use. Formation selection is mutually exclusive with Field Directives; Recruit, opening rescue, Training, Challenge Operations and Gauntlets retain their existing rules. Standard gameplay, Crossed Patrol and Staggered Watch remain unchanged. The checkpoint preserves formation, ability assignment and cooldown; retry resets cooldown; After-Action Archive and backup retain the formation marker without changing save key or backup format. Export a save first and do not downgrade after recording new progress.
+
+All 70 alternate encounters completed seeded legal-action qualification with prepared synthetic squads; the 120 standard/directive/original-patrol cases and 2,568 state transitions matched the published 0.47.0 engine. Manual Windows rendering, keyboard and gameplay balance with normally progressed squads remain pending.
 
 **Build 0.47.0 · Adaptive Enemy Intelligence and Patrol Formations**
 

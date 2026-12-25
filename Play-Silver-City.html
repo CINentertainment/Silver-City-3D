@@ -565,6 +565,22 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .patrol-cell.hostile { background: #794958; color: #fff5f5; }
 .patrol-legend { font-size: .82rem; }
 
+/* Enemy ability cards: text labels distinguish support/attack and readiness. */
+.enemy-ability-note {
+  display: grid; gap: .35rem; margin: .5rem 0 .8rem; padding: .65rem .8rem;
+  background: rgba(42,32,58,.58); border: 1px solid #8d77b5;
+  border-left: 3px solid #c7aaff; border-radius: .5rem; overflow-wrap: anywhere;
+}
+.enemy-ability-note.support-ability { border-left-color: #eac48d; }
+.enemy-ability-note strong { color: #f0e5ff; }
+.enemy-ability-note p { margin: 0; font-size: .86rem; line-height: 1.45; }
+.enemy-ability-note .ability-kind {
+  color: #f1deff; font-size: .74rem; border: 1px solid #8d77b5;
+  border-radius: 4px; padding: .14rem .4rem; background: #342846;
+}
+.enemy-ability-note.support-ability .ability-kind { color: #ffe1b2; border-color: #b79265; background: #3b2c27; }
+.enemy-ability-note .ability-meta { color: #e1d3f3; font-variant-numeric: tabular-nums; }
+
 </style>
 </head>
 <body>
@@ -653,6 +669,17 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     'Still Point': { range:[1,3], power:2, effect:['root',2], cd:4, description:'Heavy hit and Root for two activations' },
     'Ember Crown': { range:[1,2], power:2, effect:['burn',3], cd:4, description:'Heavy hit and Burn +3' }
   });
+  // Enemy-only encounter abilities; no new player learning, actions, or status types.
+  Object.assign(skills, {
+    'Breach Strike': {range:[1,1],power:2,cd:2,enemyOnly:true,description:'Heavy close-range hit (+2 attack power).'},
+    'Trip Cut': {range:[1,1],power:-1,safe:true,effect:['root',1],cd:3,enemyOnly:true,description:'Root through next activation; avoids counters.'},
+    'Suppressor Bolt': {range:[2,4],power:-1,effect:['slow',1],cd:2,enemyOnly:true,description:'−4 Speed next round on a hit.'},
+    'Bulwark Bash': {range:[1,1],power:-1,push:true,safe:true,cd:2,enemyOnly:true,description:'Push target one clear tile; avoids counters.'},
+    'Field Stabilizer': {range:[1,2],heal:5,clear:true,cd:3,enemyOnly:true,description:'Restore up to 5 HP and clear Burn and Poison on another living hostile.'}
+  });
+  const specialistAbilities={vanguard:'Breach Strike',skirmisher:'Trip Cut',watch:'Suppressor Bolt',sentinel:'Bulwark Bash',medic:'Field Stabilizer'};
+  const specialistPatrols=['specialists','support'];
+  const specialistEncounter=patrol=>specialistPatrols.includes(patrol);
   // Physical weapon mastery is independent of Spirit learning and follows the equipped branch.
   const branchTechniques = {
     Sword: 'Measured Cut', Daggers: 'Evasive Lunge', Gun: 'Pinning Volley',
@@ -1729,7 +1756,9 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   // mission map and rewards. No hidden roll or new progression gate.
   const patrolFormations = {
     crossed:{title:'Crossed Patrol',detail:'The patrol rotates its original starting positions. Check which enemy now occupies each position.'},
-    staggered:{title:'Staggered Watch',detail:'The same patrol begins on alternate marked start tiles. Review its new spacing before deploying.'}
+    staggered:{title:'Staggered Watch',detail:'The same patrol begins on alternate marked start tiles. Review its new spacing before deploying.'},
+    specialists:{title:'Specialist Patrol',detail:'Agent and above. Original starting positions; every hostile receives a role-specific combat ability.'},
+    support:{title:'Support Detail',detail:'Agent and above. Staggered positions; one hostile uses Field Stabilizer while the others use specialist combat abilities.'}
   };
   const staggeredSpawns = {
     supply:[[8,3],[9,5],[6,1]],
@@ -1740,15 +1769,22 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   };
   function patrolUnlocked(profile,id,patrol) {
     return typeof patrol==='string'&&Object.hasOwn(patrolFormations,patrol)&&
-      operationUnlocked(profile,id)&&Boolean(profile.records?.[id]);
+      operationUnlocked(profile,id)&&Boolean(profile.records?.[id])&&
+      (!specialistEncounter(patrol)||adaptiveEligible(id,operations[id].difficulty));
   }
   function patrolMission(id,patrol) {
     const mission=operations[id];
     if(!mission||!Object.hasOwn(patrolFormations,patrol))return mission;
+    if(specialistEncounter(patrol)&&!adaptiveEligible(id,mission.difficulty))return mission;
     const positions=patrol==='crossed'?mission.enemies.map((_,i)=> {
       const {x,y}=mission.enemies[(i+1)%mission.enemies.length];return [x,y];
-    }):staggeredSpawns[mission.group];
-    return {...mission,enemies:mission.enemies.map((enemy,i)=>({...enemy,x:positions[i][0],y:positions[i][1]}))};
+    }):patrol==='specialists'?mission.enemies.map(({x,y})=>[x,y]):staggeredSpawns[mission.group];
+    return {...mission,enemies:mission.enemies.map((enemy,i)=> {
+      const positioned={...enemy,x:positions[i][0],y:positions[i][1]};
+      if(!specialistEncounter(patrol))return positioned;
+      const role=patrol==='support'&&i===mission.enemies.length-1?'medic':enemyRole(enemy);
+      return {...positioned,aiSkill:specialistAbilities[role]};
+    })};
   }
   function adaptiveEligible(id,difficulty) {
     return id!=='rescue'&&['agent','veteran','commander'].includes(difficulty)&&honorEligible(id);
@@ -1756,6 +1792,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function validEncounterState(state) {
     if(state.enemyAI!==undefined&&(state.enemyAI!==1||state.practice||state.gauntlet!==undefined||!state.tactical||
         !adaptiveEligible(state.episode,battleDifficulty(state))))return false;
+    const specialist=specialistEncounter(state.patrol);
+    if(Array.isArray(state.units)&&state.units.some(u=> {
+      const equipped=Boolean(skills[u.aiSkill]?.enemyOnly);
+      const cooldowns=Object.keys(u.cooldowns??{}).filter(name=>skills[name]?.enemyOnly);
+      return (equipped&&(!specialist||u.side!=='enemy'))||cooldowns.some(name=>
+        !equipped||u.aiSkill!==name||!Number.isSafeInteger(u.cooldowns[name])||u.cooldowns[name]<0||
+        !Number.isSafeInteger(u.activations??0)||u.cooldowns[name]>(u.activations??0)+skills[name].cd+1)||
+        (Array.isArray(u.skills)&&u.skills.some(name=>skills[name]?.enemyOnly));
+    }))return false;
     if(state.patrol===undefined)return true;
     if(state.practice||state.directive!==undefined||state.gauntlet!==undefined||
         !state.snapshot||!state.tactical||!Array.isArray(state.units)||
@@ -1764,7 +1809,9 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const actual=state.units.filter(u=>u.side==='enemy');
     return actual.length===expected.length&&new Set(actual.map(u=>u.id)).size===actual.length&&
       expected.every(e=>actual.some(u=>u.id===e.id&&u.branch===e.branch&&
-        u.maxHP===combatant(e,{branch:e.branch},'enemy',0).maxHP))&&
+        u.maxHP===combatant(e,{branch:e.branch},'enemy',0).maxHP&&(!specialist||(u.aiSkill===e.aiSkill&&layoutObject(u.cooldowns)&&
+          Number.isSafeInteger(u.activations??0)&&(u.activations??0)>=0&&Array.isArray(u.skills)&&u.skills.length===0&&
+          Object.keys(u.cooldowns).every(name=>name===e.aiSkill)))))&&
       (adaptiveEligible(state.episode,battleDifficulty(state))?state.enemyAI===1:state.enemyAI===undefined);
   }
   function validEncounterArchive(profile,run,id) {
@@ -3380,6 +3427,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       return 'Shield active. Disable both relays to attack the commander.';
     }
     if (name && (!skill || (!a.skills?.includes(name) && a.aiSkill !== name))) return 'Skill is not equipped.';
+    if (skill?.enemyOnly&&a.side!=='enemy') return 'Hostile ability only.';
+    if (skill?.enemyOnly&&skill===skills['Field Stabilizer']&&target.id===a.id) return 'Choose another living hostile.';
     if (name && ready(a, name)) return 'Skill is on cooldown.';
     const range = skill?.range ?? stats(a).range;
     const distanceToTarget = distance(a, target);
@@ -3396,6 +3445,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     state.turn.acted = true;
     const link=linkedPartner?spendLink(state,'assault',a,linkedPartner,target):null;
     if (skill) a.cooldowns[name] = a.activations + skill.cd + 1;
+    if(skill?.enemyOnly)addLog(state,a.name+' uses '+name+' on '+target.name+'.');
     if (isAid(skill)) {
       let healing = 0;
       if (skill.clear) {
@@ -3802,7 +3852,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       const next = enemy === actor ? enemy : { ...enemy, activations: (enemy.activations ?? 0) + 1,
         status: upcoming ? enemy.status : { ...enemy.status, slow: enemy.status.pendingSlow } };
       const positions = [next, ...reachable(projected, next)];
-      const ranges = enemyAttackNames(next).map(name => skills[name]?.range ?? stats(next).range);
+      const ranges = enemyAttackNames(next).filter(name=>!isAid(skills[name])).map(name => skills[name]?.range ?? stats(next).range);
       missionFor(state.episode).map.forEach((row, y) => {
         for (let x = 0; x < row.length; x++) {
           if (blocked(x, y, state.episode, state)) continue;
@@ -3931,9 +3981,11 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     vanguard:{title:'Vanguard',detail:'Favors reliable damage and follow-up attacks against recruits whose counter is spent.'},
     skirmisher:{title:'Skirmisher',detail:'Favors unguarded targets and attacks with low retaliation risk.'},
     watch:{title:'Ranged Watch',detail:'Favors the outer part of its attack range and avoids crowding opponents.'},
-    sentinel:{title:'Sentinel',detail:'Favors cover, staying near other hostiles and defensible attack positions.'}
+    sentinel:{title:'Sentinel',detail:'Favors cover, staying near other hostiles and defensible attack positions.'},
+    medic:{title:'Field Medic',detail:'May trade its regular attack for a recovery action on a wounded or afflicted hostile within reach. Cannot heal itself.'}
   };
   function enemyRole(unit) {
+    if(unit.aiSkill===specialistAbilities.medic)return 'medic';
     return ['Gun','Carbine','Crossbow','Railgun','Staff'].includes(unit.branch)?'watch':
       unit.branch==='Daggers'?'skirmisher':['Shield','Lance'].includes(unit.branch)?'sentinel':'vanguard';
   }
@@ -3976,6 +4028,8 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       candidateTiles.filter(p=>allies.some(target=>names.some(name=>inRange(p,target,skills[name]?.range??stats(unit).range,state))));
     const approach=approachDistances(state,unit,stance);
     let bestAttack=null,bestApproach=null;
+    const aidName=role==='medic'&&specialistEncounter(state.patrol)&&!ready(unit,unit.aiSkill)?unit.aiSkill:null;
+    const aidSkill=skills[aidName];
     for(const position of positions){
       const source={...unit,...position};
       const cover=tile(source.x,source.y,state.episode)==='C';
@@ -3994,6 +4048,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       const approachScore=(steps===undefined?-100-fallback:-3*steps)+safety-displacement*.05;
       if(!bestApproach||approachScore>bestApproach.score)
         bestApproach={kind:'guard',position:{...position},score:approachScore,role};
+      if(aidSkill)for(const target of peers){
+        if(!inRange(source,target,aidSkill.range,state))continue;
+        const recover=Math.min(aidSkill.heal,target.maxHP-target.hp);
+        const cleanse=Number(Boolean(target.status.burn))*2+Number(Boolean(target.status.poison))*3;
+        if(recover<=0&&!cleanse)continue;
+        const urgency=target.hp<target.maxHP/2?2:0;
+        const score=recover+cleanse+urgency+1+safety-displacement*.05;
+        if(!bestAttack||score>bestAttack.score)
+          bestAttack={kind:'aid',position:{...position},target:target.id,name:aidName,score,role};
+      }
       for(const target of allies)for(const name of names){
         const skill=skills[name],range=skill?.range??stats(unit).range;
         if(!inRange(source,target,range,state))continue;
@@ -4006,7 +4070,10 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
         const spacing=role==='watch'?.45*(distance(source,target)-range[0])+.35*Math.min(4,proximity):0;
         const roleBonus=role==='vanguard'?follow:role==='skirmisher'?(!target.guard?1:0)+(!shot.counter?1.5:0):
           role==='sentinel'?(nearby ? .8 : 0):spacing;
-        const score=damage+finish+(skill?1.4:0)+roleBonus+safety-
+        const statusUseful=skill?.enemyOnly&&skill.effect&&
+          !(skill.effect[0]==='root'?target.status.root:target.status.slow||target.status.pendingSlow);
+        const specialBonus=(statusUseful?1.25*hit:0)+(skill?.enemyOnly&&skill.push&&pushTile(state,source,target)?1.0*hit:0);
+        const score=damage+finish+(skill?1.4:0)+roleBonus+safety+specialBonus-
           risk*(role==='skirmisher'?1.35:advanced?1:.65)-displacement*.05;
         if(!bestAttack||score>bestAttack.score)
           bestAttack={kind:'attack',position:{...position},target:target.id,name,score,role};
@@ -4060,7 +4127,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       if(!plan)return finishTurn(state);
       if(plan.position.x!==unit.x||plan.position.y!==unit.y)move(state,plan.position.x,plan.position.y,rng);
       if(unit.hp<=0)return finishTurn(state);
-      if(plan.kind==='attack'){
+      if(plan.kind==='attack'||plan.kind==='aid'){
         const target=live(state).find(u=>u.id===plan.target);
         if(!target||!attack(state,target,plan.name,rng))guard(state);
       }else guard(state);
@@ -4294,7 +4361,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
-    finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, adaptiveEligible, adaptiveEnemyPlan, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+    finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);
@@ -6833,7 +6900,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.47.0';
+const buildNumber = '0.48.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -7600,7 +7667,7 @@ function tacticalRecon(mission, source) {
       option(unit.id, (index + 1) + ' · ' + unit.name, enemy.id)).join(''), 'Inspect enemy') + '</label>' +
     '<p><strong>' + enemy.name + '</strong> · ' + enemy.branch + '</p>' +
     (E.adaptiveEligible(missionId,missionDifficulty)&&enemy.id!==mission.commander?.id?enemyRoleNote(enemy):'') +
-    (enemy.aiSkill ? '<p class="muted">Special action · ' + enemy.aiSkill + ' · ' + E.skills[enemy.aiSkill].description + '</p>' : '') + '<p>Movement ' + weapon.move +
+    enemyAbilityNote(enemy) + '<p>Movement ' + weapon.move +
     ' tiles · Basic attack range ' + weapon.range.join('–') + '</p>' +
     (mission.defense ? '<p class="muted">Can damage the relay from its tile or an adjacent tile.</p>' : '') +
     (enemy.sabotage ? '<p class="muted">Can disable open gates.</p>' : '') + '</div></div>' +
@@ -8162,12 +8229,21 @@ function enemyRoleNote(enemy) {
   const role=E.enemyRoles[E.enemyRole(enemy)];
   return '<div class="enemy-role-note"><strong>'+role.title+'</strong><p>'+role.detail+'</p></div>';
 }
+function enemyAbilityNote(enemy, liveStatus=false) {
+  if(!Object.hasOwn(E.skills,enemy.aiSkill??''))return '';
+  const skill=E.skills[enemy.aiSkill],aid=E.isAid(skill);
+  const remaining=liveStatus?E.ready(enemy,enemy.aiSkill):0;
+  const readiness=liveStatus?(enemy.hp<=0?'Down':enemy.status.stun?'Stunned · unavailable':remaining?'Ready in '+remaining+' activation'+(remaining===1?'':'s'):'Ready (if in reach)'):'Cooldown · '+skill.cd+' subsequent activation'+(skill.cd===1?'':'s');
+  return '<div class="enemy-ability-note'+(aid?' support-ability':'')+'"><div class="row spread"><strong>'+enemy.aiSkill+'</strong>'+
+    '<span class="ability-kind">'+(aid?'Support':'Attack')+'</span></div><p>'+skill.description+'</p>'+
+    '<p class="ability-meta">Range '+skill.range.join('–')+' · '+readiness+'</p></div>';
+}
 function patrolSelector() {
   return '<section class="panel patrol-selector"><h3>Patrol formations</h3>'+
     '<label>Encounter formation '+select('field-patrol',option('','Original formation',fieldPatrol)+
       Object.entries(E.patrolFormations).map(([id,entry])=>option(id,entry.title,fieldPatrol)).join(''),'Patrol formation')+'</label>'+
     '<p>'+(fieldPatrol?E.patrolFormations[fieldPatrol].detail:'Choose an alternate formation after clearing a difficulty variant.')+'</p>'+
-    '<p class="muted">Same enemies and standard replay rewards. Choose either a patrol formation or a Field Directive, not both. Open Threat roster to review start tiles.</p></section>';
+    '<p class="muted">Same enemy identities and base statistics. Specialist Patrol and Support Detail add hostile abilities on cleared Agent, Veteran and Commander variants. Standard replay rewards; no extra bonus. Formations and Field Directives cannot stack. Open Threat roster to review starts and abilities.</p></section>';
 }
 function patrolStartMap(mission) {
   const starts=E.deploymentPositions(profile,mission);
@@ -8256,15 +8332,16 @@ function operationMenu() {
           const patrolReady=!fieldPatrol||E.patrolUnlocked(profile,operation.id,fieldPatrol);
           const previewMission=fieldPatrol?E.patrolMission(operation.id,fieldPatrol):fieldDirective?E.directiveMission(operation.id,fieldDirective):operation;
           const adaptive=E.adaptiveEligible(operation.id,operation.difficulty);
+          const specialistRestricted=E.specialistEncounter(fieldPatrol)&&!adaptive;
           return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
             '</h4><p>' + operation.objective + '</p>' + missionHonorsPanel(operation.id,true) +
             directiveStatus(profile,operation.id) +
             (fieldDirective?'<p class="directive-inline">'+(!directiveReady?'Locked · Clear this difficulty first.':directiveDone?'Directive cleared · standard replay rewards.':'First directive clear · +'+E.directiveReward+' Style Tokens.')+'</p>':'') +
-            (fieldPatrol?'<p class="patrol-inline">'+(!patrolReady?'Locked · Clear this difficulty first.':E.patrolFormations[fieldPatrol].title+' · Standard replay rewards.')+'</p>':'')+
+            (fieldPatrol?'<p class="patrol-inline">'+(!patrolReady?(specialistRestricted?'Unavailable · Agent, Veteran or Commander only.':'Locked · Clear this difficulty first.'):E.patrolFormations[fieldPatrol].title+' · Standard replay rewards.')+'</p>':'')+
             '<p class="muted">'+(adaptive?'Adaptive enemies':'Classic enemies')+'</p>'+
             '<details><summary>Threat roster · ' + previewMission.enemies.length + ' enemies</summary>'+(fieldPatrol?patrolStartMap(previewMission):'')+'<ol>' +
             previewMission.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP · Start '+enemy.x+','+enemy.y+
-              (adaptive?' · '+E.enemyRoles[E.enemyRole(enemy)].title:'')+'</li>').join('') +
+              (adaptive?' · '+E.enemyRoles[E.enemyRole(enemy)].title:'')+enemyAbilityNote(enemy)+'</li>').join('') +
             '</ol></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
             ' Credits</p><p>' + supplies.join(', ') + '</p>' +
             (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
@@ -9095,7 +9172,7 @@ function battle() {
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
-    (state.patrol?'<section class="patrol-battle"><strong>'+E.patrolFormations[state.patrol].title+'</strong><p>Patrol replay · Standard rewards</p></section>':'')+
+    (state.patrol?'<section class="patrol-battle"><strong>'+E.patrolFormations[state.patrol].title+'</strong><p>Patrol replay · Standard rewards</p>'+(E.specialistEncounter(state.patrol)?'<p>Inspect hostiles to see their ability, range and live cooldown.</p>':'')+'</section>':'')+
     (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + positionPlanner(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
     state.log.slice(0, 12).map(line => '<li>' + line + '</li>').join('') + '</ol></section></div>' +
@@ -9108,7 +9185,7 @@ function battle() {
     ' · DEF ' + stats.defense + ' · SPD ' + stats.speed + ' · DEX ' + stats.dex + ' · MOV ' + stats.move +
     ' · HIT ' + stats.hit + ' · AVO ' + stats.avo + ' · CRIT ' + stats.crit + '% · RNG ' +
     stats.range.join('–') + '</p><p class="muted">' + (statusText(info) || 'No active statuses') +
-    '</p>'+(state.enemyAI===1&&info.side==='enemy'&&info.id!==mission.commander?.id?enemyRoleNote(info):'')+'</section></aside></div>';
+    '</p>'+(state.enemyAI===1&&info.side==='enemy'&&info.id!==mission.commander?.id?enemyRoleNote(info):'')+(info.side==='enemy'?enemyAbilityNote(info,true):'')+'</section></aside></div>';
 }
 
 function combatOutcome() {
