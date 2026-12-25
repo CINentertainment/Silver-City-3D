@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.52.0 · Campaign Journal and Mission Codex
+
+- Persistent newest-first cross-operation timeline: 60 compact terminal-attempt summaries, total recorded attempt count, outcomes/difficulty/variant, first clear, rounds, standing squad and supply use. Search, filters, pagination. Optional new save data; no inferred legacy ordering or dates.
+- Spoiler-gated unlocked mission dossiers, briefing/route/objective, first-clear debriefs and progressively discovered game-world references. Existing clear evidence drives milestone progress, chosen aftermath and optional circuits; no new story canon, game rewards or unlock mechanics.
+- Exact retained detailed report linkage and matching after-action comparison group; detailed archive still keeps five runs per mission, old records stay intact. Aborts, training and unfinished missions do not create journal entries. Browser/portable save and suspended snapshot validation; same save key and backup format.
+- 240/240 game, 170/170 paired Studio backend, 65/65 Studio UI tests. Compared to 0.51.0: 267 configurations, 10,017 identical battle transitions, 267 equivalent settlements apart from journal fields (116 naturally terminal). Representative filled save 777,774 bytes. Deterministic standalone and web builds and isolated local integration passed. Actual Windows visuals/keyboard, representative human play and hosted deployment pending.
+
 # Silver City 3D · Build 0.51.0 · Advanced After-Action Analysis
 
 - Versioned optional per-recruit measurement at actual resolved gameplay events; direct hit/miss/counter/Overwatch/link/critical statistics, clamped HP damage, direct finishes, actual recruit HP lost from strikes/status/grid/boss pulses, healing, movement, supplies and support contributions.

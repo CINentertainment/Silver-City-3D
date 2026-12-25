@@ -340,3 +340,29 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .tactical-table th,.tactical-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
 .performance-panel label{display:grid;gap:.35rem;max-width:100%}
 .performance-panel select{min-width:0;max-width:100%}
+
+/* Campaign journal: restrained archive palette, responsive cards and visible inputs. */
+.journal-heading{display:grid;gap:.7rem}
+.journal-heading h2{margin:0}
+.journal-content{display:grid;gap:1rem}
+.journal-progress h3,.journal-entry h4,.journal-dossier h3{margin:.2rem 0 .6rem}
+.journal-milestones,.journal-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem}
+.journal-milestones article,.journal-entry{border:1px solid #4c465f;border-radius:10px;padding:1rem;background:linear-gradient(155deg,#242334,#1b1c28);min-width:0;overflow-wrap:anywhere}
+.journal-milestones article progress{display:block;width:100%;height:.65rem;accent-color:#c1a8ff;margin:.65rem 0 .25rem}
+.journal-entry{display:flex;flex-direction:column;gap:.45rem}
+.journal-entry p,.journal-entry .tag{margin:0}
+.journal-entry .row{flex-wrap:wrap}
+.journal-entry h4{font-size:1.05rem;color:#f0ebff}
+.journal-status{display:inline-flex;border:1px solid #5f527b;border-radius:7px;padding:.3rem .55rem;font-weight:650;font-size:.82rem;color:#dfd5ff;background:#342b49}
+.journal-status.failed{color:#ffcccc;border-color:#83515d;background:#412a33}
+.journal-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:.5rem 0}
+.journal-metrics div{min-width:0;border-top:1px solid #554b67;padding-top:.5rem}
+.journal-metrics dt{font-size:.76rem;color:#bdb6cc}
+.journal-metrics dd{margin:.15rem 0;color:#f4f0ff;font-weight:700;font-variant-numeric:tabular-nums}
+.journal-filters{display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;padding:.75rem 0}
+.journal-filters label{display:grid;gap:.3rem;flex:1 1 10rem;min-width:0}
+.journal-filters input,.journal-filters select{width:100%;min-width:0;box-sizing:border-box;background:#171823;color:#eee9ff;border:1px solid #655b80;border-radius:7px;padding:.62rem;font:inherit}
+.journal-filters input:focus-visible,.journal-filters select:focus-visible{outline:2px solid #cdb6ff;outline-offset:2px}
+.journal-pager{justify-content:center;margin:1rem 0}
+.journal-dossier{border-color:#9580bc}
+@media(max-width:540px){.journal-entry,.journal-milestones article{padding:.75rem}.journal-filters label{flex-basis:100%}.journal-metrics{font-size:.88rem}}

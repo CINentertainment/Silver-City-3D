@@ -1477,7 +1477,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validGauntlets(profile) && validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -3914,10 +3914,150 @@
 
   const archiveLimit = 5;
 
+  // Compact cross-operation chronology. Existing per-mission archive stays at five
+  // detailed runs. No dates, past ordering, or performance are inferred for old saves.
+  const journalLimit = 60;
+  const journalMission = (profile,id) => typeof id === 'string' &&
+    (Object.hasOwn(episodes,id) ? episodeUnlocked(profile,id) :
+      id===relayChallenge.id ? challengeUnlocked(profile) : operationUnlocked(profile,id));
+  const journalCategory = id => Object.hasOwn(episodes,id) ? 'campaign' :
+    id===relayChallenge.id ? 'challenge' : 'operation';
+
+  function journalEntry(id,run,n) {
+    const {rounds,standing,deployed,suppliesUsed}=run.summary;
+    return {n,mission:id,won:run.won,difficulty:run.difficulty??operations[id]?.difficulty??'agent',
+      rounds,standing,deployed,suppliesUsed,firstClear:run.firstClear,
+      ...(run.directive?{directive:run.directive}:{}),
+      ...(run.patrol?{patrol:run.patrol}:{}),
+      ...(run.enemyAI!==undefined?{enemyAI:run.enemyAI}:{}),
+      ...(run.gauntlet?{gauntlet:{id:run.gauntlet.id,leg:run.gauntlet.leg,status:run.gauntlet.status}}:{})};
+  }
+
+  function validJournalEntry(profile,e) {
+    if(!layoutObject(e)||!Object.keys(e).every(k=>['n','mission','won','difficulty','rounds','standing','deployed','suppliesUsed','firstClear','directive','patrol','enemyAI','gauntlet'].includes(k))||
+      !Number.isSafeInteger(e.n)||e.n<1||!journalMission(profile,e.mission)||
+      typeof e.difficulty!=='string'||!Object.hasOwn(difficulties,e.difficulty)||typeof e.won!=='boolean'||typeof e.firstClear!=='boolean'||
+      (e.firstClear&&!e.won)||!positive(e.rounds)||!positive(e.deployed)||e.deployed>deploymentLimit||
+      !nonnegative(e.standing)||e.standing>e.deployed||!nonnegative(e.suppliesUsed)||
+      (e.won&&(!Array.isArray(clearedDifficulties(profile,e.mission))||!clearedDifficulties(profile,e.mission).includes(e.difficulty))))return false;
+    const op=Object.hasOwn(operations,e.mission)?operations[e.mission]:null;
+    if(op&&e.difficulty!==op.difficulty)return false;
+    if(e.directive!==undefined&&(!op||typeof e.directive!=='string'||!directiveUnlocked(profile,e.mission,e.directive)||
+      (e.directive==='sealed'&&e.suppliesUsed!==0)))return false;
+    if(e.patrol!==undefined&&(!op||typeof e.patrol!=='string'||e.directive!==undefined||e.gauntlet!==undefined||!patrolUnlocked(profile,e.mission,e.patrol)||e.firstClear))return false;
+    if(e.enemyAI!==undefined&&(!adaptiveAI(e)||e.gauntlet!==undefined||!adaptiveEligible(e.mission,e.difficulty)))return false;
+    if(e.gauntlet!==undefined){
+      const g=e.gauntlet;
+      if(!layoutObject(g)||Object.keys(g).length!==3||typeof g.id!=='string'||!Object.hasOwn(gauntlets,g.id)||!gauntletUnlocked(profile,g.id)||
+        !nonnegative(g.leg)||e.deployed!==deploymentLimit||e.suppliesUsed>gauntlets[g.id].budget)return false;
+      const legs=gauntlets[g.id].legs,leg=legs[g.leg],survived=e.won&&e.standing===deploymentLimit;
+      if(!leg||leg.operation!==e.mission||leg.directive!==(e.directive??'')||
+        !['advanced','completed','failed'].includes(g.status)||
+        (g.status==='advanced'&&(!survived||g.leg===legs.length-1))||
+        (g.status==='completed'&&(!survived||g.leg!==legs.length-1||!gauntletRecord(profile,g.id)))||
+        (g.status==='failed'&&survived))return false;
+    }
+    return true;
+  }
+
+  function validJournal(profile) {
+    const j=profile.journal,history=profile.runHistory??{};
+    if(!layoutObject(history))return false;
+    if(j!==undefined&&(!layoutObject(j)||Object.keys(j).length!==3||j.version!==1||
+      !nonnegative(j.total)||!Array.isArray(j.entries)||j.entries.length!==Math.min(j.total,journalLimit)||
+      !j.entries.every((e,i)=>validJournalEntry(profile,e)&&e.n===j.total-i)||
+      new Set(j.entries.filter(e=>e.firstClear).map(e=>e.mission)).size!==j.entries.filter(e=>e.firstClear).length))return false;
+    const linked=new Set();
+    const retained=new Map((j?.entries??[]).map(e=>[e.n,e]));
+    for(const [id,runs] of Object.entries(history)){
+      if(!Array.isArray(runs))return false;
+      let previous=Infinity;
+      for(const run of runs){
+        if(!layoutObject(run))return false;
+        const n=run.journalSequence;
+        if(n===undefined)continue;
+        if(!j||!positive(n)||n>j.total||n>=previous||linked.has(n)||!layoutObject(run.summary))return false;
+        previous=n;linked.add(n);
+        // A currently retained summary must match the detailed archive, not just
+        // point at a run with a colliding number. Property order is immaterial.
+        const e=retained.get(n);
+        if(e){
+          const expected=journalEntry(id,run,n);
+          if(!validJournalEntry(profile,expected)||
+             JSON.stringify(journalEntry(e.mission,{...e,summary:e},e.n))!==JSON.stringify(expected))return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function recordJournal(profile,id,run) {
+    // Malformed browser-local optional data must not destroy a campaign or
+    // prevent ordinary settlement. Import validates strictly; UI reports it.
+    if(!validJournal(profile))return;
+    const j=profile.journal??{version:1,total:0,entries:[]};
+    if(j.total===Number.MAX_SAFE_INTEGER)return;
+    const entry=journalEntry(id,run,j.total+1);
+    if(!validJournalEntry(profile,entry))return;
+    profile.journal={version:1,total:entry.n,entries:[entry,...j.entries].slice(0,journalLimit)};
+    run.journalSequence=entry.n;
+  }
+
+  function journalDossiers(profile) {
+    return [...Object.keys(episodes),relayChallenge.id,...Object.keys(operations)]
+      .filter(id=>journalMission(profile,id)).map(id=>{
+        const m=missionFor(id),clears=clearedDifficulties(profile,id);
+        const completed=clears.length>0;
+        return {id,category:journalCategory(id),title:m.title,briefing:m.briefing,objective:m.objective,
+          route:m.route,cleared:completed,clears,...(completed?{debrief:m.debrief}:{}),
+          attempts:(profile.runHistory?.[id]??[]).length};
+      });
+  }
+
+  // All entries summarize already visible in-game facts. No novel excerpts,
+  // new assertions of canon, undiscovered names or future mission synopses.
+  function fieldCodex(profile) {
+    const entries=[
+      {id:'lower-section',category:'Locations',title:'Lower Section',detail:'A damaged relay sealed a crew in a vault. The rescue begins here.',revealed:true},
+      {id:'relay',category:'Systems',title:'Field relays',detail:'Relay restoration and defense support crew evacuation. Protect an active relay while transmissions or evacuation are underway.',revealed:episodeClears(profile,'rescue')>0},
+      {id:'field-command',category:'Organizations',title:'Field Command',detail:'Field Command provides repeatable exercises for squad readiness, resupply and tactical experience.',revealed:operationsUnlocked(profile)},
+      {id:'freight-lift',category:'Locations',title:'Service line',detail:'The crew reached the freight lift after the vault rescue. Energize the junction to restore transport.',revealed:episodeClears(profile,'rescue')>0},
+      {id:'dispatch',category:'Organizations',title:'Dispatch',detail:'Dispatch receives distress calls and coordinates follow-up rescue assignments.',revealed:episodeClears(profile,'lastlight')>0},
+      {id:'transfer',category:'Systems',title:'Transfer station',detail:'The station retains gate-command records. A recovered copy identifies a remote hold; its originating terminal is absent from that copy.',revealed:episodeClears(profile,'transfer')>0},
+      {id:'authority',category:'Organizations',title:'Lower Section Transit Authority',detail:'The recovered dispatch record identifies the North Control Annex as the authorization site. The freight exchange relayed the order.',revealed:episodeClears(profile,'exchange')>0},
+      {id:'annex',category:'Locations',title:'North Control Annex',detail:'The original authorization log was recovered here.',revealed:episodeClears(profile,'northannex')>0},
+      {id:'recovery',category:'Exercises',title:'Recovery Circuit',detail:'Field Command simulations test extraction, evacuation and relay defense.',revealed:recoveryUnlocked(profile)},
+      {id:'deepworks',category:'Exercises',title:'Deepworks Trials',detail:'The simulation series tests salvage recovery, transfer circuits and threat readiness. Clears yield Field Alloy for equipment refinement.',revealed:deepworksUnlocked(profile)},
+      {id:'glassline',category:'Exercises',title:'Glassline Circuit',detail:'Field Command exercises assess recovery, coordinated control and withdrawal readiness.',revealed:glasslineUnlocked(profile)}
+    ];
+    return entries.filter(e=>e.revealed).map(({revealed,...entry})=>entry);
+  }
+
+  function journalMilestones(profile) {
+    const clear=id=>episodeClears(profile,id)>0;
+    const series=(title,ids)=>({title,done:ids.filter(clear).length,total:ids.length});
+    const result=[series('First rescue',['rescue'])];
+    if(clear('rescue')){
+      result.push(series('Evacuation arc',['rescue','service','siege','missing','blackout','lastlight']));
+      const ops=Object.keys(operations).filter(id=>operationUnlocked(profile,id));
+      result.push({title:'Available Field Operations',done:ops.filter(id=>!!profile.records?.[id]).length,total:ops.length});
+    }
+    if(clear('lastlight'))result.push(series('Distress signal investigation',['secondsignal','transfer','signalorigin','exchange','freightyard','northannex','annexcommander']));
+    if(clear('annexcommander')){
+      const route=Object.hasOwn(aftermathRoutes,profile.annexAftermath)?aftermathRoutes[profile.annexAftermath]:null;
+      result.push({title:route?'Annex aftermath · '+route.label:'Annex aftermath decision',done:route&&clear(route.episode)?1:0,total:1});
+    }
+    if(recoveryUnlocked(profile))result.push(series('Recovery Circuit',recoveryEpisodes));
+    if(deepworksUnlocked(profile))result.push(series('Deepworks Trials',deepworksEpisodes));
+    if(glasslineUnlocked(profile))result.push(series('Glassline Circuit',glasslineEpisodes));
+    return result;
+  }
+
+
   function archiveRun(profile, state, details = {}) {
     const history = profile.runHistory ??= {};
     const previous = history[state.episode] ?? [];
-    history[state.episode] = [{
+    const run = {
       won: state.phase === 'victory',
       difficulty: battleDifficulty(state),
       summary: missionSummary(state),
@@ -3939,7 +4079,9 @@
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
-    }, ...previous].slice(0, archiveLimit);
+    };
+    recordJournal(profile,state.episode,run);
+    history[state.episode] = [run, ...previous].slice(0, archiveLimit);
     return profile;
   }
 
@@ -4090,7 +4232,7 @@
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
-    combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+    combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);

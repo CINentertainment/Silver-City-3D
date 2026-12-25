@@ -1,6 +1,20 @@
-> **Current build 0.51.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.52.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.52.0 · Campaign Journal and Mission Codex**
+
+Open **Journal** in Field Command, or **View campaign journal** after a finished deployment. The journal has three sections:
+
+- **Operation timeline:** newest-first compact summaries of completed campaign, Field Operation, Challenge and Gauntlet attempts, including failures, difficulty, directive/patrol or tour context, first clears, rounds, standing recruits and supplies consumed. Search, filter by mission type/outcome/difficulty, and page through the latest 60 summaries. The count of recorded attempts persists beyond the retained window.
+- **Mission dossiers:** currently unlocked missions only, with the established briefing, objective and route guidance. Debriefs appear only after the first clear. Select a dossier to open its campaign briefing or the existing archive/operations interface.
+- **Field codex:** progressively revealed game-world references and exercise descriptions, derived from existing game text and campaign evidence rather than new novel canon. The chosen Annex aftermath determines which route becomes available. Campaign milestones reflect existing clears, the chosen aftermath, and unlocked optional circuits.
+
+The timeline begins with the first attempt settled in this build. Earlier saves retain their original records, progress and detailed per-mission archives. Their global sequence and dates are unavailable, so the journal does not invent them. Up to five full after-action reports remain available per mission; a retained matching report opens its exact attempt and comparison group. If details have rotated out, the compact summary remains and links to the mission archive instead. Training drills, unfinished deployments and aborts do not count. The journal is informational: no additional rewards, unlocks, combat changes or competitive ranking.
+
+The save key and version-1 backup envelope are unchanged. The new optional journal section includes a versioned, bounded sequence and strict record/reference validation. Older browser checkpoints/portable backups without it remain accepted; valid newer suspended snapshots must match the campaign journal. Invalid browser-local journal data is isolated from settlement; use a valid backup to recover it. Export a save before updating, and avoid downgrading after recording new progress. Standalone and integrated website editions are both rebuilt without new assets, audio or dependencies.
+
+Automated qualification: 240/240 game tests, 170/170 paired CIN Studios 1.14.0 backend tests, 65/65 paired Studio DOM tests. Exact 0.51.0 comparison: 267 configurations, 10,017 identical battle-state transitions (including telemetry), 267 equivalent settlements after removing only new journal fields; 116 naturally terminal. Representative filled archive plus 60 summaries and suspended battle: 777,774 UTF-8 bytes, under the existing 1 MiB limit (not a worst-case guarantee). Isolated launcher, live HTTP route/script/CSP and private Studio workflow parity passed. Manual Windows visual, keyboard/accessibility, real player and hosted acceptance remain pending.
 
 **Build 0.51.0 · Advanced After-Action Analysis**
 

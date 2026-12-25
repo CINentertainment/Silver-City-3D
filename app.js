@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.51.0';
+const buildNumber = '0.52.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -21,6 +21,14 @@ let roomSelection = 'quarters';
 let decorSelection = 'bed';
 let archiveMission = 'rescue';
 let archiveContextIndex = 0;
+let archiveReveal = '';
+let journalSection = 'timeline';
+let journalCategoryFilter = 'all';
+let journalOutcome = 'all';
+let journalDifficulty = 'all';
+let journalQuery = '';
+let journalPage = 0;
+let journalDossier = '';
 let missionDifficulty = briefing?.difficulty ?? 'agent';
 let epiloguePage = null;
 let trainingRecruit = 'rook';
@@ -152,6 +160,11 @@ function sameGauntletCheckpoint(battle,campaign) {
   return JSON.stringify(battle.snapshot?.gauntletRun??null)===JSON.stringify(campaign.gauntletRun??null);
 }
 
+function sameJournalCheckpoint(battle,campaign) {
+  return E.validJournal(campaign)&&E.validJournal(battle.snapshot)&&
+    JSON.stringify(battle.snapshot.journal??null)===JSON.stringify(campaign.journal??null);
+}
+
 function load() {
   try {
     const saved = JSON.parse(cloud ? cloud.read() : localStorage.getItem(saveKey));
@@ -167,7 +180,7 @@ function load() {
       if (suspended?.version === 1 && battle?.phase === 'battle' && !battle.practice &&
           (Object.hasOwn(E.episodes, battle.episode) || battle.episode === E.relayChallenge.id || Object.hasOwn(E.operations, battle.episode)) &&
           battle.snapshot?.units && Array.isArray(battle.units) && battle.turn &&
-          Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign)) {
+          Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign) && sameJournalCheckpoint(battle,campaign)) {
         suspendedBattle = suspended;
       }
       return E.updateRoster(campaign);
@@ -689,7 +702,7 @@ function archiveMenu() {
     '<p>Cleared on: ' + (clearedLabels.join(', ') || 'No clears yet') + '</p>' +
     missionHonorsPanel(selectedId) + (Object.hasOwn(E.operations,selectedId)?directiveStatus(profile,selectedId):'') + comparison + archiveAnalytics(runs,selectedId,names) + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
       '<details class="record" data-key="archive-' + selectedId + '-' + index + '"><summary>' +
-      (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + ' · ' + (run.won ? 'Cleared' : 'Failed') +
+      (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + (Number.isSafeInteger(run.journalSequence)?' · Journal attempt '+run.journalSequence:'') + ' · ' + (run.won ? 'Cleared' : 'Failed') +
       ' · ' + E.difficulties[run.difficulty ?? mission.difficulty ?? 'agent'].label + '</summary><p>' + run.squad.map(unit => (names.get(unit.id) ?? unit.id) + ' · ' + unit.branch).join(' | ') +
       '</p>' + missionMetrics(run.summary, mission) +
       (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
@@ -703,8 +716,119 @@ function archiveMenu() {
     '<p>No recent runs recorded. Finish an attempt to add it to the archive.</p>') + '</section>';
 }
 
+const journalSections={timeline:'Operation timeline',dossiers:'Mission dossiers',codex:'Field codex'};
+const journalCategories={all:'All operations',campaign:'Campaign',operation:'Field Operations',challenge:'Challenges'};
+const journalOutcomes={all:'All outcomes',cleared:'Cleared',failed:'Failed'};
+const journalPageSize=12;
+const journalEscape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const journalMatches=(...values)=>values.join(' ').toLowerCase().includes(journalQuery.trim().toLowerCase());
+
+function journalMilestonePanel(){
+  const milestones=E.journalMilestones(profile);
+  return '<section class="journal-progress panel"><h3>Campaign milestones</h3><div class="journal-milestones">'+milestones.map(m=>
+    '<article><div class="row spread"><strong>'+journalEscape(m.title)+'</strong><span>'+(m.done===m.total?'Complete':m.done+' / '+m.total)+'</span></div>'+
+    '<progress value="'+m.done+'" max="'+m.total+'" aria-label="'+journalEscape(m.title)+' progress"></progress></article>').join('')+
+    '</div><p class="muted">New milestones appear as the campaign advances. Existing clears are recognized.</p></section>';
+}
+function journalFilterPanel(){
+  const category=journalSection!=='codex'?'<label>Operation type '+select('journal-category',Object.entries(journalCategories)
+    .map(([key,label])=>option(key,label,journalCategoryFilter)).join(''),'Operation type')+'</label>':'';
+  const timeline=journalSection==='timeline'?'<label>Outcome '+select('journal-outcome',Object.entries(journalOutcomes)
+    .map(([key,label])=>option(key,label,journalOutcome)).join(''),'Outcome')+'</label><label>Difficulty '+select('journal-difficulty',
+    option('all','All difficulties',journalDifficulty)+Object.entries(E.difficulties).map(([key,d])=>option(key,d.label,journalDifficulty)).join(''),'Difficulty')+'</label>':'';
+  return '<div class="journal-filters" role="group" aria-label="Journal filters"><label>Search <input type="search" maxlength="100" data-change="journal-query" aria-label="Search journal" value="'+
+    journalEscape(journalQuery)+'" placeholder="Search revealed records"></label>'+category+timeline+
+    button('journal-reset','Clear filters')+'</div>';
+}
+function journalRecordCard(e){
+  const mission=E.missionFor(e.mission);
+  const runs=profile.runHistory?.[e.mission]??[];
+  const detail=runs.find(r=>r.journalSequence===e.n);
+  return '<article class="journal-entry"><header class="row spread"><div><p class="tag">Attempt '+e.n+' · '+journalCategories[E.journalCategory(e.mission)]+'</p><h4>'+journalEscape(mission.title)+'</h4></div>'+
+    '<span class="journal-status '+(e.won?'cleared':'failed')+'">'+(e.won?'Cleared':'Failed')+'</span></header><p>'+journalEscape(contextLabel(e,e.mission))+
+    (e.firstClear?' · First clear':'')+(e.gauntlet?' · '+journalEscape(e.gauntlet.status):'')+'</p>'+
+    '<dl class="journal-metrics"><div><dt>Rounds</dt><dd>'+e.rounds+'</dd></div><div><dt>Standing</dt><dd>'+e.standing+' / '+e.deployed+'</dd></div><div><dt>Supplies used</dt><dd>'+e.suppliesUsed+'</dd></div></dl>'+
+    '<div class="row">'+button('journal-archive',detail?'View retained after-action report':'View mission archive',e.mission+':'+e.n)+
+    button('journal-dossier','Mission dossier',e.mission)+'</div><small class="muted">'+(detail?(detail.combat&&E.validCombatArchive(detail)?'Combat telemetry retained':'Outcome only; no detailed telemetry'):'This attempt’s detailed report is no longer retained.')+'</small></article>';
+}
+function journalTimeline(){
+  if(!E.validJournal(profile))return '<p role="alert" class="notice">Journal data is invalid. The existing campaign and mission archive remain available. Restore a valid save backup to recover the timeline.</p>'+button('menu','Open mission archive','archive');
+  const journal=profile.journal??{total:0,entries:[]};
+  // This is chronology from the first recorded attempt, not inferred from old runs.
+  const results=journal.entries.filter(e=>(journalCategoryFilter==='all'||E.journalCategory(e.mission)===journalCategoryFilter)&&
+    (journalOutcome==='all'||(e.won?'cleared':'failed')===journalOutcome)&&
+    (journalDifficulty==='all'||e.difficulty===journalDifficulty)&&journalMatches(E.missionFor(e.mission).title,contextLabel(e,e.mission),
+      e.won?'cleared':'failed',String(e.n),e.firstClear?'first clear':''));
+  const count=results.length,pages=Math.max(1,Math.ceil(count/journalPageSize));
+  journalPage=Math.min(journalPage,pages-1);
+  const legacy=Object.entries(profile.runHistory??{}).filter(([id])=>E.journalMission(profile,id))
+    .reduce((total,[,runs])=>total+runs.filter(r=>r.journalSequence===undefined).length,0);
+  const metrics='<div class="performance-metrics"><div><small>Attempts logged since journal recording began</small><strong>'+journal.total+'</strong></div>'+
+    '<div><small>Retained timeline summaries</small><strong>'+journal.entries.length+' / '+E.journalLimit+'</strong></div>'+
+    '<div><small>Earlier detailed records (not ordered)</small><strong>'+legacy+'</strong></div></div>';
+  return journalMilestonePanel()+ '<section class="panel"><h3>Completed attempts</h3>'+metrics+
+    '<p class="muted">Clears and failures are added when a field attempt settles. Training, aborted and unfinished deployments are excluded. The latest '+E.journalLimit+' summaries are kept across operations; the separate archive retains up to '+E.archiveLimit+' detailed reports per mission. Previous saves have no inferred dates or ordering.</p>'+
+    journalFilterPanel()+'<p role="status">'+count+' matching '+(count===1?'attempt':'attempts')+'</p>'+
+    (count?'<div class="journal-list">'+results.slice(journalPage*journalPageSize,(journalPage+1)*journalPageSize).map(journalRecordCard).join('')+'</div>'+
+      '<div class="row journal-pager">'+button('journal-page','Previous','prev',journalPage>0?'':'disabled')+
+      '<span>Page '+(journalPage+1)+' of '+pages+'</span>'+button('journal-page','Next','next',journalPage+1<pages?'':'disabled')+'</div>':
+      '<p>'+(journal.entries.length?'No records match these filters.':'Finish a field attempt to start your journal. Older records remain in the mission archive.')+'</p>')+
+    '<div class="row">'+button('menu','Open mission archive','archive')+'</div></section>';
+}
+function journalDossierCard(d){
+  return '<article class="journal-entry"><p class="tag">'+journalCategories[d.category]+' · '+(d.cleared?'Cleared':'Unlocked')+'</p>'+
+    '<h4>'+journalEscape(d.title)+'</h4><p>'+journalEscape(d.objective)+'</p>'+
+    button('journal-dossier','Read dossier',d.id)+'</article>';
+}
+function journalDossiersPanel(){
+  const entries=E.journalDossiers(profile);
+  const selected=entries.find(d=>d.id===journalDossier);
+  const results=entries.filter(d=>(journalCategoryFilter==='all'||journalCategoryFilter===d.category)&&
+    journalMatches(d.title,d.briefing,d.objective,d.route,d.debrief,d.cleared?'cleared':'unlocked'));
+  const detail=selected?'<section class="panel journal-dossier" aria-label="Selected mission dossier">'+
+    '<div class="row spread"><h3>'+journalEscape(selected.title)+'</h3>'+button('journal-dossier-close','Close dossier')+'</div>'+
+    '<p class="tag">'+journalCategories[selected.category]+' · '+(selected.cleared?'Cleared':'Unlocked')+'</p>'+
+    '<h4>Briefing</h4><p>'+journalEscape(selected.briefing)+'</p><h4>Objective</h4><p>'+journalEscape(selected.objective)+'</p>'+
+    (selected.route?'<h4>Route guidance</h4><p>'+journalEscape(selected.route)+'</p>':'')+
+    (selected.cleared?'<h4>Debrief</h4><p>'+journalEscape(selected.debrief??'No narrative debrief recorded.')+'</p><p>Cleared on: '+selected.clears.map(k=>journalEscape(E.difficulties[k].label)).join(', ')+'</p>':
+      '<p class="muted">Debrief becomes available on the first clear.</p>')+
+    '<div class="row">'+button('journal-archive','Open mission archive',selected.id+':0')+
+    (Object.hasOwn(E.episodes,selected.id)?button('journal-briefing','Open campaign briefing',selected.id):button('menu',selected.category==='operation'?'Open Field Operations':'Open Challenges',selected.category==='operation'?'operations':'challenges'))+
+    '</div></section>':'';
+  return detail+'<section class="panel"><h3>Revealed missions</h3><p class="muted">Only missions unlocked by this profile appear. Briefings and route guidance come from the existing game; debriefs require a clear.</p>'+
+    journalFilterPanel()+'<p role="status">'+results.length+' matching '+(results.length===1?'mission':'missions')+'</p>'+
+    (results.length?'<div class="journal-list">'+results.map(journalDossierCard).join('')+'</div>':'<p>No missions match these filters.</p>')+'</section>';
+}
+function journalCodexPanel(){
+  const entries=E.fieldCodex(profile).filter(e=>journalMatches(e.title,e.category,e.detail));
+  return '<section class="panel"><h3>Discovered references</h3><p class="muted">A spoiler-gated companion to the game’s existing briefings and completed missions. No future story entries are shown.</p>'+
+    journalFilterPanel()+'<p role="status">'+entries.length+' matching '+(entries.length===1?'entry':'entries')+'</p>'+
+    (entries.length?'<div class="journal-list">'+entries.map(e=>'<article class="journal-entry"><p class="tag">'+journalEscape(e.category)+'</p><h4>'+journalEscape(e.title)+'</h4><p>'+journalEscape(e.detail)+'</p></article>').join('')+'</div>':'<p>No entries match these filters.</p>')+'</section>';
+}
+function journalMenu(){
+  return '<section class="panel journal-heading"><h2>Campaign Journal</h2><div class="row" role="group" aria-label="Journal sections">'+
+    Object.entries(journalSections).map(([id,label])=>button('journal-section',label,id,'aria-pressed="'+(journalSection===id)+'"')).join('')+'</div></section>'+
+    '<div class="journal-content">'+(journalSection==='dossiers'?journalDossiersPanel():journalSection==='codex'?journalCodexPanel():journalTimeline())+'</div>';
+}
+function journalSearch(value){
+  journalQuery=String(value).slice(0,100);
+  journalPage=0;
+}
+function openJournalArchive(value){
+  const [id,sequence,...extra]=value.split(':');
+  if(extra.length||!/^\d+$/.test(sequence??'')||!E.journalMission(profile,id))return false;
+  const n=Number(sequence);
+  if(!Number.isSafeInteger(n))return false;
+  const runs=profile.runHistory?.[id]??[],run=n>0&&E.validJournal(profile)?runs.find(r=>r.journalSequence===n):null;
+  archiveMission=id;epiloguePage=null;
+  const contexts=[...new Set(runs.map(r=>E.combatContext(r,id)))];
+  archiveContextIndex=run?Math.max(0,contexts.indexOf(E.combatContext(run,id))):0;
+  archiveReveal=run?'archive-'+id+'-'+runs.indexOf(run):'';
+  menu='archive';return true;
+}
+
 const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
-  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', challenges: 'Challenge Operations', archive: 'Archive' };
+  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive' };
 
 function audioControls() {
   return '<div class="row" role="group" aria-label="Audio settings">' +
@@ -1004,6 +1128,7 @@ function hub() {
   if (menu === 'cosmetics') return top + (squadReturn === 'campaign' ?
     button('menu', 'Return to mission briefing', 'campaign') : '') + cosmeticMenu();
   if (menu === 'archive') return top + archiveMenu();
+  if (menu === 'journal') return top + journalMenu();
   if (menu === 'challenges') return top + challengeMenu();
   if (menu === 'training') return top + trainingMenu();
   if (menu === 'saves') return top + saveMenu();
@@ -2789,7 +2914,7 @@ function results() {
     (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
-    button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
+    button('results-journal','View campaign journal') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
 }
 
 function nextEpisode(id) {
@@ -2898,7 +3023,11 @@ function render(enemyPlayback = false) {
   attackFrames = [];
   moveFrames = new Map();
   for (const details of game.querySelectorAll('details')) details.open = open.includes(details.dataset.key);
-  if (revealLoadout || revealSupplies) {
+  if (archiveReveal) {
+    const target=game.querySelector('[data-key="'+archiveReveal+'"]');
+    if(target){target.open=true;target.querySelector('summary')?.focus();}
+    archiveReveal='';
+  } else if (revealLoadout || revealSupplies) {
     const detailKey = revealSupplies ? revealSupplies + '-items' : revealLoadout + '-load';
     const details = game.querySelector('[data-key="' + detailKey + '"]');
     if (details) {
@@ -2997,6 +3126,16 @@ document.addEventListener?.('keydown', event => {
   }
 });
 
+game.addEventListener('input', event => {
+  if(!state&&!suspendedBattle&&menu==='journal'&&event.target.dataset.change==='journal-query'){
+    const position=event.target.selectionStart;
+    journalSearch(event.target.value);
+    render();
+    const input=game.querySelector('[data-change="journal-query"]');
+    if(input&&Number.isInteger(position))input.setSelectionRange?.(position,position);
+  }
+});
+
 game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
@@ -3054,6 +3193,13 @@ game.addEventListener('change', event => {
     if (recruit?.branches.includes(value)) trainingBranch = value;
     render();
     return;
+  }
+  if (!state && !suspendedBattle && menu === 'journal' && operation.startsWith('journal-')) {
+    if(operation==='journal-query')journalSearch(value);
+    if(operation==='journal-category'&&Object.hasOwn(journalCategories,value))journalCategoryFilter=value;
+    if(operation==='journal-outcome'&&Object.hasOwn(journalOutcomes,value))journalOutcome=value;
+    if(operation==='journal-difficulty'&&(value==='all'||Object.hasOwn(E.difficulties,value)))journalDifficulty=value;
+    journalPage=0;render();return;
   }
   if (operation === 'archive-mission' && !state && menu === 'archive') {
     archiveMission = value;
@@ -3172,6 +3318,26 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if (!state && menu === 'journal' && action.startsWith('journal-')) {
+    if(action==='journal-section'&&Object.hasOwn(journalSections,value)){
+      journalSection=value;journalPage=0;journalDossier='';
+    }
+    if(action==='journal-reset'){
+      journalQuery='';journalCategoryFilter='all';journalOutcome='all';journalDifficulty='all';journalPage=0;
+    }
+    if(action==='journal-page'&&['prev','next'].includes(value))journalPage=Math.max(0,journalPage+(value==='next'?1:-1));
+    if(action==='journal-dossier'&&E.journalMission(profile,value)){journalSection='dossiers';journalDossier=value;}
+    if(action==='journal-dossier-close')journalDossier='';
+    if(action==='journal-archive')openJournalArchive(value);
+    if(action==='journal-briefing'&&Object.hasOwn(E.episodes,value)&&E.episodeUnlocked(profile,value)){
+      episode=value;menu='campaign';rememberBriefing();reconEnemy='';swapRecruit='';
+    }
+    render();return;
+  }
+  if(action==='results-journal'&&state&&!state.practice&&state.settled&&state.phase!=='battle'){
+    state=null;menu='journal';journalSection='timeline';journalQuery='';journalCategoryFilter='all';
+    journalOutcome='all';journalDifficulty='all';journalPage=0;resetControls();render();return;
   }
   if (action === 'yard-open' && E.episodeClears(profile, 'annexcommander') &&
       (!state || state.phase === 'victory')) {
@@ -3825,7 +3991,7 @@ cloud?.start({
     const { suspended, readinessReturn, briefing, ...candidate } = JSON.parse(data);
     readBackup(JSON.stringify({ format: 'silver-city-3d-save', version: 1, profile: candidate }));
     if (suspended && (!suspended.battle?.snapshot || suspended.version !== 1 ||
-        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle) || !sameGauntletCheckpoint(suspended.battle,candidate))) {
+        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle) || !sameGauntletCheckpoint(suspended.battle,candidate) || !sameJournalCheckpoint(suspended.battle,candidate))) {
       throw new Error('The saved battle checkpoint is invalid.');
     }
   },

@@ -1010,7 +1010,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.match(game.panel.innerHTML,/Movement and support breakdown/);
     const measured=game.checkpoint().runHistory.rescue[0];assert.equal(measured.combat.recruits.rook.damageDealt,1);
     game.click('results-home');
-    game.run("const older=E.copy(profile.runHistory.rescue[0]);delete older.combat;older.difficulty='veteran';profile.runHistory.rescue.push(older);save();render()");
+    game.run("const older=E.copy(profile.runHistory.rescue[0]);delete older.combat;delete older.journalSequence;older.difficulty='veteran';profile.runHistory.rescue.push(older);save();render()");
     game.click('menu','archive');
     assert.match(game.panel.innerHTML,/After-action analysis/);assert.match(game.panel.innerHTML,/Comparable recent outcomes/);
     assert.match(game.panel.innerHTML,/Measured squad totals/);assert.match(game.panel.innerHTML,/Fastest retained clear/);
@@ -1019,5 +1019,87 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     game.change('archive-context','0');assert.match(game.panel.innerHTML,/Measured squad totals/);
     assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory.rescue[0].combat.recruits.rook.damageDealt"),1);
     assert.throws(()=>game.run("(()=>{const p=E.copy(profile);p.runHistory.rescue[0].combat.recruits.rook.hits=999;return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:p}));})()"),/Invalid save data/);
+  });
+}
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' journal navigation, spoiler-safe dossier, search and exact archive linkage',()=>{
+    let game=openGame(file);game.click('menu','journal');
+    assert.match(game.panel.innerHTML,/Campaign Journal/);
+    assert.match(game.panel.innerHTML,/Finish a field attempt to start your journal/);
+    game.click('journal-section','dossiers');
+    assert.match(game.panel.innerHTML,/Lower Section Rescue/);
+    assert.doesNotMatch(game.panel.innerHTML,/North Control Annex|Last Aperture|Freight Yard Ambush/);
+    game.click('journal-dossier','rescue');
+    assert.match(game.panel.innerHTML,/Debrief becomes available on the first clear/);
+    assert.doesNotMatch(game.panel.innerHTML,/The door moved/);
+    game.click('journal-section','codex');
+    assert.match(game.panel.innerHTML,/Lower Section/);assert.doesNotMatch(game.panel.innerHTML,/Transit Authority|Deepworks Trials/);
+    game.change('journal-query','<script>alert(1)</script>');
+    assert.match(game.panel.innerHTML,/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(game.panel.innerHTML,/<script>alert/);
+    assert.match(game.panel.innerHTML,/No entries match these filters/);
+    game.click('journal-reset');
+    game.click('journal-section','dossiers');game.click('journal-dossier','rescue');
+    game.click('journal-briefing','rescue');game.click('deploy');
+    // Resume a real confirmed checkpoint and settle it once.
+    const before=game.checkpoint();assert.equal(before.journal,undefined);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    game.run("state.phase='victory';render()");
+    assert.match(game.panel.innerHTML,/View campaign journal/);
+    game.click('results-journal');
+    assert.match(game.panel.innerHTML,/Attempt 1 · Campaign/);
+    assert.match(game.panel.innerHTML,/First clear/);
+    assert.equal(game.checkpoint().journal.total,1);
+    game.click('journal-dossier','rescue');assert.match(game.panel.innerHTML,/The door moved/);
+    game.click('journal-section','timeline');
+    game.change('journal-outcome','failed');assert.match(game.panel.innerHTML,/No records match these filters/);
+    game.click('journal-reset');
+    game.click('journal-archive','rescue:1');assert.match(game.panel.innerHTML,/After-Action Archive/);
+    assert.match(game.panel.innerHTML,/Journal attempt 1/);assert.equal(game.run('archiveMission'),'rescue');
+    assert.equal(game.run('archiveContextIndex'),0);
+    assert.equal(game.checkpoint().journal.total,1);
+    game.click('menu','journal');game.click('journal-section','dossiers');
+    game.click('journal-dossier','service');game.click('journal-briefing','service');game.click('deploy');
+    game.run("state.phase='failure';render()");
+    game.click('results-journal');
+    assert.match(game.panel.innerHTML,/Attempt 2 · Campaign/);assert.match(game.panel.innerHTML,/Failed/);
+    game=openGame(file,game.storage);game.click('menu','journal');
+    assert.match(game.panel.innerHTML,/Attempt 2 · Campaign/);assert.match(game.panel.innerHTML,/Attempt 1 · Campaign/);
+    game.change('journal-difficulty','commander');assert.match(game.panel.innerHTML,/No records match these filters/);
+    game.click('journal-reset');game.change('journal-query','Service Line');
+    assert.match(game.panel.innerHTML,/Attempt 2 · Campaign/);assert.doesNotMatch(game.panel.innerHTML,/Attempt 1 · Campaign/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).journal.total"),2);
+    assert.throws(()=>game.run("(()=>{const p=E.copy(profile);p.journal.entries[0].n=99;return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:p}));})()"),/Invalid save data/);
+  });
+
+  test(file+' journal pagination, old save migration, and suspended snapshot relationship',()=>{
+    let p=E.newProfile(),s=E.start(p);s.phase='victory';p=E.settle(s);
+    delete p.journal;delete p.runHistory.rescue[0].journalSequence;
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','journal');
+    assert.match(game.panel.innerHTML,/Earlier detailed records \(not ordered\)/);
+    assert.match(game.panel.innerHTML,/Older records remain in the mission archive/);
+    assert.equal(game.run('profile.journal'),undefined);
+    game.run("for(let i=0;i<14;i++){const s=E.start(profile,i%2?'rescue':'service');s.phase='failure';profile=E.archiveFailure(s)}save();render()");
+    assert.match(game.panel.innerHTML,/Page 1 of 2/);
+    assert.match(game.panel.innerHTML,/Attempt 14/);assert.doesNotMatch(game.panel.innerHTML,/Attempt 1 · Campaign/);
+    game.click('journal-page','next');assert.match(game.panel.innerHTML,/Page 2 of 2/);
+    assert.match(game.panel.innerHTML,/Attempt 1 · Campaign/);
+    assert.match(game.panel.innerHTML,/detailed report is no longer retained/);
+    game.click('journal-archive','service:1');assert.equal(game.run('archiveMission'),'service');
+    game.click('menu','journal');game.click('journal-section','dossiers');
+    game.click('journal-dossier','service');game.click('journal-briefing','service');game.click('deploy');
+    const checkpoint=game.checkpoint();
+    assert.equal(checkpoint.journal.total,14);
+    assert.equal(checkpoint.suspended.battle.snapshot.journal.total,14);
+    assert.equal(game.run("sameJournalCheckpoint(suspendedBattle.battle,profile)"),true);
+    game=openGame(file,game.storage);game.click('resume-battle');game.click('abort');
+    assert.equal(game.checkpoint().journal.total,14);
+    game.click('deploy');const modified=game.checkpoint();
+    modified.suspended.battle.snapshot.journal.entries[0].rounds+=1;
+    const tampered=openGame(file,new Map([[saveKey,JSON.stringify(modified)]]));
+    assert.equal(tampered.run('suspendedBattle'),null);
+    assert.equal(tampered.run('profile.journal.total'),14);
   });
 }

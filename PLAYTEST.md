@@ -1,3 +1,12 @@
+# Build 0.52.0 acceptance checklist
+
+1. Export a 0.51.0 save; open the updated game, then open **Journal**. Verify existing clears, older detailed records and revealed milestones but no invented past timeline entries. Resume a pre-journal suspended checkpoint, complete it and verify exactly one attempt appears.
+2. Play a new campaign clear and failure, an optional operation directive, patrol formation, challenge and a Gauntlet leg. Check correct outcome, difficulty, context, rounds, survivors and supplies. Verify each settles once. Training, aborts and unfinished checkpoints must not add journal attempts.
+3. Use both game editions: open **Journal** from Field Command and from results, search/filter the timeline (including difficulty), change pages, open a retained attempt's exact Archive report and comparison group, and open a dossier's campaign briefing. Confirm older compact entries don't claim to have details once the five-run archive rotates them out.
+4. Start a clean profile: only the opening mission and Lower Section reference should be visible in the journal. Clear missions to reveal their debriefs and next unlocked dossiers. Choose only one Annex aftermath, then verify Recovery, Deepworks and Glassline appear only through prior clear evidence. Check Codex never reveals unchosen route or future mission titles.
+5. Once the timeline exceeds 60 summaries, verify only the newest 60 remain, the recorded count persists, and each mission still retains at most five detailed reports. Export/import a backup; verify journal ordering and details. Resume a 0.52 suspended battle without losing journal history; abort and ensure unchanged count.
+6. Inspect responsive layout and keyboard focus at 390, 768 and 1440 px widths, especially search, pagination, report focus and dossier links. Verify with real Windows desktop and browser before accepting visual/keyboard behavior. Launch paired CIN Studios 1.14.0 with the new game route and confirm both applications and reader guide remain functional.
+
 # Build 0.51.0 acceptance checklist
 
 1. Export a save, then resume a suspended 0.50.0 battle. Confirm original behavior and outcome records; after settlement, detailed metrics must say unrecorded. Start a fresh battle and observe actual hit, miss, critical, counter and Overwatch, including overkill: HP removed clamps to remaining enemy HP.
