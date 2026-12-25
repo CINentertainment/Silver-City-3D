@@ -133,7 +133,7 @@ test('Malformed directive records and checkpoints are rejected; ordinary legacy 
   for(const invalid of [{[supply]:['surge','surge']},{[supply]:['bogus']},{[relay]:['surge']},{rescue:['surge']},{[supply]:[]},null]){
     assert.equal(E.validDirectives({...p,directiveClears:invalid}),false);
   }
-  const normal=E.startOperation(p,supply);delete normal.tactical;assert.ok(E.validTacticalState(normal));
+  const normal=E.startOperation(p,supply);delete normal.tactical;delete normal.enemyAI;assert.ok(E.validTacticalState(normal));
   const state=E.startOperation(p,supply,undefined,'reinforced');
   assert.ok(E.validTacticalState(state));
   const forged=E.copy(state);forged.units=forged.units.filter(u=>u.id!=='directive-sentry');

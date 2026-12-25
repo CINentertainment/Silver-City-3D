@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.46.0';
+const buildNumber = '0.47.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -40,6 +40,7 @@ let squadSpirit = '';
 let squadWeapon = '';
 let fieldDifficulty = 'all';
 let fieldDirective = '';
+let fieldPatrol = '';
 let bannerStar = 0;
 let bannerPick = '';
 let styleRecruit = 'rook';
@@ -255,7 +256,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
+    validGlasslineRun(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -630,6 +631,8 @@ function archiveMenu() {
       '</p>' + missionMetrics(run.summary, mission) +
       (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
+      (run.patrol?'<p class="patrol-inline">Patrol formation · '+E.patrolFormations[run.patrol].title+'</p>':'')+
+      (run.enemyAI===1?'<p class="patrol-inline">Adaptive enemies</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
       linkHistory(run.links,names)+reserveHistory(run.reserves,reserveArchiveNames(names,selectedId,run))+'<p>' + runRewards(run) + '</p></details>').join('') :
@@ -764,6 +767,7 @@ function tacticalRecon(mission, source) {
     '<div><label>Inspect enemy ' + select('recon-enemy', mission.enemies.map((unit, index) =>
       option(unit.id, (index + 1) + ' · ' + unit.name, enemy.id)).join(''), 'Inspect enemy') + '</label>' +
     '<p><strong>' + enemy.name + '</strong> · ' + enemy.branch + '</p>' +
+    (E.adaptiveEligible(missionId,missionDifficulty)&&enemy.id!==mission.commander?.id?enemyRoleNote(enemy):'') +
     (enemy.aiSkill ? '<p class="muted">Special action · ' + enemy.aiSkill + ' · ' + E.skills[enemy.aiSkill].description + '</p>' : '') + '<p>Movement ' + weapon.move +
     ' tiles · Basic attack range ' + weapon.range.join('–') + '</p>' +
     (mission.defense ? '<p class="muted">Can damage the relay from its tile or an adjacent tile.</p>' : '') +
@@ -779,7 +783,7 @@ function difficultyControl() {
   return '<label>Mission difficulty ' + select('mission-difficulty',
     Object.entries(E.difficulties).map(([id, difficulty]) =>
       option(id, difficulty.label, missionDifficulty)).join(''), 'Mission difficulty') +
-    '</label><p class="muted">Agent uses the original mission balance. Any difficulty advances the campaign.</p>';
+    '</label><p class="muted">Agent uses the original troop statistics. '+(menu==='campaign'&&episode!=='rescue'?'New Agent, Veteran and Commander deployments use adaptive enemies; Recruit retains classic AI. ':'This operation retains classic enemy behavior. ')+'Any difficulty advances the campaign.</p>';
 }
 
 function reconMission() {
@@ -829,6 +833,8 @@ function suspendedMenu() {
   const mission = E.battleMission(battle);
   return '<section class="panel"><h2>Suspended battle</h2><p>' + mission.title + (mission.difficulty ? '' : ' · ' + E.difficulties[E.battleDifficulty(battle)].label) +
     ' · Round ' + battle.round + ' · ' + E.active(battle).name + ' active</p>' +
+    (battle.patrol?'<p class="patrol-inline">Patrol formation · '+E.patrolFormations[battle.patrol].title+'</p>':'')+
+    (battle.enemyAI===1?'<p class="patrol-inline">Adaptive enemies</p>':'')+
     commandSaveStatus() +
     (hubNotice ? '<p role="status" class="notice">' + hubNotice + '</p>' : '') +
     '<div class="row">' + button('resume-battle', 'Resume battle', '', 'class="primary"') +
@@ -842,7 +848,7 @@ function handleSuspendedMenu(action) {
     state = E.copy(suspendedBattle.battle);
     if (Object.hasOwn(E.episodes, state.episode)) episode = state.episode;
     if (!Object.hasOwn(E.operations, state.episode)) missionDifficulty = E.battleDifficulty(state);
-    else fieldDirective=state.directive??'';
+    else {fieldDirective=state.directive??'';fieldPatrol=state.patrol??'';}
     resetControls();
     const view = suspendedBattle.view ?? {};
     if (Number.isInteger(view.cameraAngle) && view.cameraAngle >= 0 && view.cameraAngle < Scene.angles.length) {
@@ -1320,6 +1326,30 @@ function directiveSelector() {
     '<p>'+(fieldDirective?E.fieldDirectives[fieldDirective].detail:'Select an optional condition to replay a cleared difficulty variant.')+'</p>'+
     '<p class="muted">First clear per directive and difficulty variant · +'+E.directiveReward+' Style Tokens. No extra repeat bonus; normal operation rewards still apply.</p></section>';
 }
+function enemyRoleNote(enemy) {
+  const role=E.enemyRoles[E.enemyRole(enemy)];
+  return '<div class="enemy-role-note"><strong>'+role.title+'</strong><p>'+role.detail+'</p></div>';
+}
+function patrolSelector() {
+  return '<section class="panel patrol-selector"><h3>Patrol formations</h3>'+
+    '<label>Encounter formation '+select('field-patrol',option('','Original formation',fieldPatrol)+
+      Object.entries(E.patrolFormations).map(([id,entry])=>option(id,entry.title,fieldPatrol)).join(''),'Patrol formation')+'</label>'+
+    '<p>'+(fieldPatrol?E.patrolFormations[fieldPatrol].detail:'Choose an alternate formation after clearing a difficulty variant.')+'</p>'+
+    '<p class="muted">Same enemies and standard replay rewards. Choose either a patrol formation or a Field Directive, not both. Open Threat roster to review start tiles.</p></section>';
+}
+function patrolStartMap(mission) {
+  const starts=E.deploymentPositions(profile,mission);
+  const cells=mission.map.flatMap((row,y)=>[...row].map((tile,x)=>{
+    const opponent=mission.enemies.findIndex(u=>u.x===x&&u.y===y);
+    const ally=starts.find(u=>u.x===x&&u.y===y);
+    const objective={X:'Extraction',D:'Cargo terminal',R:'Relay',Q:'Search bay'}[tile];
+    const kind=opponent>=0?'hostile':ally?'friendly':tile==='#'?'wall':tile==='C'?'cover':objective?'objective':'floor';
+    const symbol=opponent>=0?String(opponent+1):ally?'S':tile==='#'?'':tile==='C'?'C':objective?tile:'';
+    return '<span class="patrol-cell '+kind+'" aria-hidden="true">'+symbol+'</span>';
+  })).join('');
+  return '<div class="patrol-map" aria-hidden="true">'+cells+'</div>'+
+    '<p class="muted patrol-legend">Numbered tiles: enemies in roster order · S: squad · C: cover · '+(mission.defense?'R: relay':mission.stationLog?'D: cargo, X: extraction':'Q: search bay')+'</p>';
+}
 function gauntletProgressPanel() {
   const count=Object.keys(E.gauntlets).filter(id=>E.gauntletRecord(profile,id)).length,run=profile.gauntletRun;
   return '<section class="panel gauntlet-panel"><div class="row spread"><h3>Field Command Gauntlets</h3><strong>'+count+' / 3 tours cleared</strong></div>'+
@@ -1371,7 +1401,7 @@ function operationMenu() {
     '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
-    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post per deployment: '+E.orderCapacity(profile,'field-supply-standard')+' orders · '+E.reserveCapacity(profile,'field-supply-standard')+' Reserve Activations.':'Build a Command Post to enable tactical orders and Reserve Activations.')+'</p></section>' + directiveSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
+    '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post per deployment: '+E.orderCapacity(profile,'field-supply-standard')+' orders · '+E.reserveCapacity(profile,'field-supply-standard')+' Reserve Activations.':'Build a Command Post to enable tactical orders and Reserve Activations.')+'</p></section>' + directiveSelector() + patrolSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
     groups.map(base => {
       const unlocked = E.operationUnlocked(profile, base.id);
       const progress = E.operationProgress(profile, base.id);
@@ -1391,19 +1421,24 @@ function operationMenu() {
           const record = profile.records?.[operation.id];
           const directiveReady=!fieldDirective||E.directiveUnlocked(profile,operation.id,fieldDirective);
           const directiveDone=fieldDirective&&E.directivesFor(profile,operation.id).includes(fieldDirective);
-          const previewMission=fieldDirective?E.directiveMission(operation.id,fieldDirective):operation;
+          const patrolReady=!fieldPatrol||E.patrolUnlocked(profile,operation.id,fieldPatrol);
+          const previewMission=fieldPatrol?E.patrolMission(operation.id,fieldPatrol):fieldDirective?E.directiveMission(operation.id,fieldDirective):operation;
+          const adaptive=E.adaptiveEligible(operation.id,operation.difficulty);
           return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
             '</h4><p>' + operation.objective + '</p>' + missionHonorsPanel(operation.id,true) +
             directiveStatus(profile,operation.id) +
             (fieldDirective?'<p class="directive-inline">'+(!directiveReady?'Locked · Clear this difficulty first.':directiveDone?'Directive cleared · standard replay rewards.':'First directive clear · +'+E.directiveReward+' Style Tokens.')+'</p>':'') +
-            '<details><summary>Threat roster · ' + previewMission.enemies.length + ' enemies</summary><ul>' +
-            previewMission.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP</li>').join('') +
-            '</ul></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
+            (fieldPatrol?'<p class="patrol-inline">'+(!patrolReady?'Locked · Clear this difficulty first.':E.patrolFormations[fieldPatrol].title+' · Standard replay rewards.')+'</p>':'')+
+            '<p class="muted">'+(adaptive?'Adaptive enemies':'Classic enemies')+'</p>'+
+            '<details><summary>Threat roster · ' + previewMission.enemies.length + ' enemies</summary>'+(fieldPatrol?patrolStartMap(previewMission):'')+'<ol>' +
+            previewMission.enemies.map(enemy => '<li>' + enemy.name + ' · ' + enemy.branch + ' · ' + enemy.hp + ' HP · Start '+enemy.x+','+enemy.y+
+              (adaptive?' · '+E.enemyRoles[E.enemyRole(enemy)].title:'')+'</li>').join('') +
+            '</ol></details><p>+' + levels + (levels === 1 ? ' level' : ' levels') + ' per deployed recruit · ' + credits +
             ' Credits</p><p>' + supplies.join(', ') + '</p>' +
             (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
               ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '<p class="muted">Best clear · ' + record.rounds +
                 ' rounds · ' + record.standing + '/' + record.deployed + ' standing</p>') +
-            button('operation-deploy', 'Deploy · ' + label + (fieldDirective?' · '+E.fieldDirectives[fieldDirective].title:''), operation.id, unlocked && ready && directiveReady ? 'class="primary"' : 'disabled') + '</div>';
+            button('operation-deploy', 'Deploy · ' + label + (fieldDirective?' · '+E.fieldDirectives[fieldDirective].title:fieldPatrol?' · '+E.patrolFormations[fieldPatrol].title:''), operation.id, unlocked && ready && directiveReady && patrolReady ? 'class="primary"' : 'disabled') + '</div>';
         }).join('') + '</section>';
     }).join('') + '</div>';
 }
@@ -2228,6 +2263,7 @@ function battle() {
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
+    (state.patrol?'<section class="patrol-battle"><strong>'+E.patrolFormations[state.patrol].title+'</strong><p>Patrol replay · Standard rewards</p></section>':'')+
     (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + positionPlanner(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
     state.log.slice(0, 12).map(line => '<li>' + line + '</li>').join('') + '</ol></section></div>' +
@@ -2240,7 +2276,7 @@ function battle() {
     ' · DEF ' + stats.defense + ' · SPD ' + stats.speed + ' · DEX ' + stats.dex + ' · MOV ' + stats.move +
     ' · HIT ' + stats.hit + ' · AVO ' + stats.avo + ' · CRIT ' + stats.crit + '% · RNG ' +
     stats.range.join('–') + '</p><p class="muted">' + (statusText(info) || 'No active statuses') +
-    '</p></section></aside></div>';
+    '</p>'+(state.enemyAI===1&&info.side==='enemy'&&info.id!==mission.commander?.id?enemyRoleNote(info):'')+'</section></aside></div>';
 }
 
 function combatOutcome() {
@@ -2613,6 +2649,7 @@ function results() {
     (won && state.newRecord ? '<p class="gain">New ' + (operation ? 'operation' : challenge ? 'challenge' : 'campaign') + ' record</p>' : '') +
     (won && !challenge ? recruitProgression() : '') +
     (state.directive?'<section class="record directive-result"><h3>Field Directive · '+E.fieldDirectives[state.directive].title+'</h3><p>'+(won?state.directiveReward?'First clearance · +'+state.directiveReward+' Style Tokens':'Cleared again · normal operation rewards':'Not cleared · no directive reward')+'</p></section>':'') +
+    (state.patrol?'<section class="record patrol-battle"><h3>Patrol formation · '+E.patrolFormations[state.patrol].title+'</h3><p>'+(won?'Cleared · Standard replay rewards':'Not cleared')+'</p></section>':'')+
     (won && state.alloyReward !== undefined ? '<p class="gain">Field Alloy recovered · +'+state.alloyReward+' · Reserve '+profile.alloy+'</p>' : '') +
     (state.tactical?.used.length ? '<section class="record"><h3>Tactical orders issued</h3><ul class="order-history">'+state.tactical.used.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(state.units.find(u=>u.id===order.actor)?.name??'Recruit')+'</li>').join('')+'</ul></section>' : '') +
     (won && state.earnedHonors?.length ? '<section class="record mission-honors"><h3>Mission Honors</h3><div class="honor-list">'+state.earnedHonors.map(id=>'<div class="honor-earned"><strong>'+E.missionHonors[id].title+'</strong><small>'+(state.newHonors.includes(id)?'New commendation earned':'Previously earned')+'</small></div>').join('')+'</div>'+
@@ -2866,7 +2903,12 @@ game.addEventListener('change', event => {
     return;
   }
   if (!state && menu === 'operations' && operation === 'field-directive') {
-    if (value==='' || Object.hasOwn(E.fieldDirectives,value)) fieldDirective=value;
+    if (value==='' || Object.hasOwn(E.fieldDirectives,value)) {fieldDirective=value;if(value)fieldPatrol='';}
+    render();
+    return;
+  }
+  if (!state && menu === 'operations' && operation === 'field-patrol') {
+    if (value==='' || Object.hasOwn(E.patrolFormations,value)) {fieldPatrol=value;if(value)fieldDirective='';}
     render();
     return;
   }
@@ -3082,7 +3124,7 @@ game.addEventListener('click', event => {
       }
       if(action==='gauntlet-deploy'){
         state=E.startGauntletLeg(profile);
-        if(state){fieldDirective=state.directive??'';gauntletAbandon=false;wireAnimations(state);resetControls();}
+        if(state){fieldDirective=state.directive??'';fieldPatrol='';gauntletAbandon=false;wireAnimations(state);resetControls();}
         else hubNotice='Restore the registered squad and check supplies before deployment.';
       }
       render();return;
@@ -3408,7 +3450,7 @@ game.addEventListener('click', event => {
     if (state) wireAnimations(state);
     resetControls();
   } else if (action === 'operation-deploy' && !state && menu === 'operations') {
-    state = E.startOperation(profile, value, undefined, fieldDirective);
+    state = E.startOperation(profile, value, undefined, fieldDirective,fieldPatrol);
     if (state) wireAnimations(state);
     resetControls();
   } else if (action === 'challenge-deploy' && !state && menu === 'challenges') {
@@ -3417,7 +3459,7 @@ game.addEventListener('click', event => {
     resetControls();
   } else if (action === 'deploy' || action === 'retry' && !state?.gauntlet) {
     state = action !== 'retry' ? E.start(profile, episode, formations[episode], missionDifficulty) :
-      Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation, state.directive) :
+      Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation, state.directive,state.patrol) :
       state.episode === E.relayChallenge.id ? E.startChallenge(profile, state.formation, E.battleDifficulty(state)) :
       E.start(profile, state.episode, state.formation, E.battleDifficulty(state));
     if (state) wireAnimations(state);
@@ -3427,7 +3469,7 @@ game.addEventListener('click', event => {
     menu = 'home';
     resetControls();
   } else if (action === 'prep' || action === 'abort' || action === 'next' || action === 'review-loadout') {
-    if(Object.hasOwn(E.operations,state?.episode))fieldDirective=state.directive??'';
+    if(Object.hasOwn(E.operations,state?.episode)){fieldDirective=state.directive??'';fieldPatrol=state.patrol??'';}
     menu = action === 'review-loadout' ? 'squad' : state?.gauntlet ? 'gauntlets' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
       state?.episode === E.relayChallenge.id ? 'challenges' : 'campaign';
     if (action === 'review-loadout') {

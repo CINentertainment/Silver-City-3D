@@ -796,3 +796,55 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     assert.equal(game.run('E.active(state).x+","+E.active(state).y'),key);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' offers alternate patrol formation recon, exclusive directive selection, suspension, retry and archive',()=>{
+    const p=E.newProfile(),id='field-supply-standard';
+    p.clears={rescue:1};p.records={[id]:{rounds:10,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','operations');
+    assert.match(game.panel.innerHTML,/Patrol formations/);
+    game.change('field-patrol','crossed');
+    assert.match(game.panel.innerHTML,/Crossed Patrol · Standard replay rewards/);
+    assert.match(game.panel.innerHTML,/class="patrol-map"/);
+    assert.match(game.panel.innerHTML,/Depot Guard · Sword · 14 HP · Start 8,4 · Vanguard/);
+    assert.throws(()=>game.click('operation-deploy','field-supply-recruit'));
+    game.change('field-directive','surge');
+    assert.equal(game.run('fieldPatrol'),'');
+    game.change('field-patrol','staggered');
+    assert.equal(game.run('fieldDirective'),'');
+    game.click('operation-deploy',id);
+    assert.equal(game.checkpoint().suspended.battle.patrol,'staggered');
+    assert.equal(game.checkpoint().suspended.battle.enemyAI,1);
+    assert.match(game.panel.innerHTML,/Staggered Watch/);
+    const starts=game.run("JSON.stringify(state.units.filter(u=>u.side==='enemy').map(u=>[u.id,u.x,u.y]))");
+    game=openGame(file,game.storage);
+    assert.match(game.panel.innerHTML,/Patrol formation · Staggered Watch/);
+    game.click('resume-battle');
+    assert.equal(game.run("JSON.stringify(state.units.filter(u=>u.side==='enemy').map(u=>[u.id,u.x,u.y]))"),starts);
+    game.run("inspected='depot-lookout';render();");
+    assert.match(game.panel.innerHTML,/enemy-role-note/);
+    assert.match(game.panel.innerHTML,/Ranged Watch/);
+    game.run("state.phase='failure';render();");
+    assert.match(game.panel.innerHTML,/Patrol formation · Staggered Watch/);
+    game.click('retry');
+    assert.equal(game.run('state.patrol'),'staggered');
+    const before=game.run('profile.styleTokens');
+    game.run("state.phase='victory';render();");
+    assert.match(game.panel.innerHTML,/Cleared · Standard replay rewards/);
+    assert.equal(game.checkpoint().styleTokens,before);
+    assert.equal(game.checkpoint().runHistory[id][0].patrol,'staggered');
+    assert.equal(game.checkpoint().runHistory[id][1].won,false);
+    game.click('prep');
+    game.click('menu','archive');game.change('archive-mission',id);
+    assert.match(game.panel.innerHTML,/Patrol formation · Staggered Watch/);
+    assert.match(game.panel.innerHTML,/Adaptive enemies/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory['field-supply-standard'][0].patrol"),'staggered');
+    for(const mutation of [
+      "profile.runHistory['field-supply-standard'][0].enemyAI=7",
+      "profile.runHistory['field-supply-standard'][0].patrol='unknown'",
+      "delete profile.runHistory['field-supply-standard'][0].enemyAI",
+      "profile.runHistory['field-supply-standard'][0].firstClear=true"
+    ])assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+  });
+}

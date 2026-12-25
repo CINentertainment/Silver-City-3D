@@ -1152,6 +1152,55 @@
     const enemy=scaledEnemy({id:'directive-sentry',name:'Directive Sentry',branch:'Shield',hp:18,attack:1,speed:3,dex:1,x,y},difficulties[mission.difficulty]);
     return {...mission,enemies:[...mission.enemies,enemy]};
   }
+  // Optional replay formations use the same opponent identities, statistics,
+  // mission map and rewards. No hidden roll or new progression gate.
+  const patrolFormations = {
+    crossed:{title:'Crossed Patrol',detail:'The patrol rotates its original starting positions. Check which enemy now occupies each position.'},
+    staggered:{title:'Staggered Watch',detail:'The same patrol begins on alternate marked start tiles. Review its new spacing before deploying.'}
+  };
+  const staggeredSpawns = {
+    supply:[[8,3],[9,5],[6,1]],
+    relay:[[8,1],[8,5],[7,6]],
+    sweep:[[7,2],[8,6],[6,5]],
+    crossing:[[7,2],[8,6],[9,4]],
+    cache:[[7,3],[9,1],[8,6]]
+  };
+  function patrolUnlocked(profile,id,patrol) {
+    return typeof patrol==='string'&&Object.hasOwn(patrolFormations,patrol)&&
+      operationUnlocked(profile,id)&&Boolean(profile.records?.[id]);
+  }
+  function patrolMission(id,patrol) {
+    const mission=operations[id];
+    if(!mission||!Object.hasOwn(patrolFormations,patrol))return mission;
+    const positions=patrol==='crossed'?mission.enemies.map((_,i)=> {
+      const {x,y}=mission.enemies[(i+1)%mission.enemies.length];return [x,y];
+    }):staggeredSpawns[mission.group];
+    return {...mission,enemies:mission.enemies.map((enemy,i)=>({...enemy,x:positions[i][0],y:positions[i][1]}))};
+  }
+  function adaptiveEligible(id,difficulty) {
+    return id!=='rescue'&&['agent','veteran','commander'].includes(difficulty)&&honorEligible(id);
+  }
+  function validEncounterState(state) {
+    if(state.enemyAI!==undefined&&(state.enemyAI!==1||state.practice||state.gauntlet!==undefined||!state.tactical||
+        !adaptiveEligible(state.episode,battleDifficulty(state))))return false;
+    if(state.patrol===undefined)return true;
+    if(state.practice||state.directive!==undefined||state.gauntlet!==undefined||
+        !state.snapshot||!state.tactical||!Array.isArray(state.units)||
+        !patrolUnlocked(state.snapshot,state.episode,state.patrol))return false;
+    const expected=patrolMission(state.episode,state.patrol).enemies;
+    const actual=state.units.filter(u=>u.side==='enemy');
+    return actual.length===expected.length&&new Set(actual.map(u=>u.id)).size===actual.length&&
+      expected.every(e=>actual.some(u=>u.id===e.id&&u.branch===e.branch&&
+        u.maxHP===combatant(e,{branch:e.branch},'enemy',0).maxHP))&&
+      (adaptiveEligible(state.episode,battleDifficulty(state))?state.enemyAI===1:state.enemyAI===undefined);
+  }
+  function validEncounterArchive(profile,run,id) {
+    const difficulty=operations[id]?.difficulty??run.difficulty??'agent';
+    if(run.enemyAI!==undefined&&(run.enemyAI!==1||run.gauntlet!==undefined||!adaptiveEligible(id,difficulty)))return false;
+    return run.patrol===undefined||(patrolUnlocked(profile,id,run.patrol)&&!run.firstClear&&
+      run.directive===undefined&&run.gauntlet===undefined&&
+      (adaptiveEligible(id,difficulty)?run.enemyAI===1:run.enemyAI===undefined));
+  }
   function gridHazards(state) {
     if(state.directive!=='surge'||!Object.hasOwn(operations,state.episode)||state.round<1)return [];
     return surgePatterns[operations[state.episode].group][(state.round-1)%2].slice();
@@ -1201,7 +1250,8 @@
   const battleDifficulty = state => operations[state.episode]?.difficulty ??
     (Object.hasOwn(difficulties, state.difficulty) ? state.difficulty : 'agent');
 
-  const battleMission = state => state.directive ? directiveMission(state.episode,state.directive) : difficultyMission(state.episode, battleDifficulty(state));
+  const battleMission = state => state.patrol ? patrolMission(state.episode,state.patrol) :
+    state.directive ? directiveMission(state.episode,state.directive) : difficultyMission(state.episode, battleDifficulty(state));
 
   const episodeClears = (profile, id) => profile.clears?.[id] ?? (id === 'rescue' ? profile.wins ?? 0 : 0);
   const aftermathRoutes = {
@@ -1627,9 +1677,10 @@
     return { cleared, total: variants.length, mastered: cleared === variants.length };
   }
 
-  function startOperation(profile, id, formation, directive='') {
-    if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive))return null;
-    return createBattle(profile,id,undefined,formation,'agent',directive||undefined);
+  function startOperation(profile, id, formation, directive='', patrol='') {
+    if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive)||
+       patrol&&(directive||!patrolUnlocked(profile,id,patrol)))return null;
+    return createBattle(profile,id,undefined,formation,'agent',directive||undefined,patrol||undefined);
   }
 
   // Optional linked Field Command exercises. A leg is still a normal Field Operation
@@ -1703,6 +1754,8 @@
     const route=gauntlets[run.id],index=run.legs.length,leg=route.legs[index];
     const state=startOperation(profile,leg.operation,undefined,leg.directive);
     if(!state)return null;
+    // Existing fixed tours have a shared injury/supply budget tuned to classic AI.
+    delete state.enemyAI;
     state.gauntlet={id:run.id,leg:index};
     const injuries=run.legs.at(-1)?.injuries;
     if(injuries)for(const unit of state.units.filter(u=>u.side==='ally'&&!u.civilian)){
@@ -2151,7 +2204,7 @@
   }
 
   function validTacticalState(state) {
-    if(!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state))return false;
+    if(!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2222,9 +2275,9 @@
     }
   }
 
-  function createBattle(profile, episode, practice, formation, difficulty = 'agent', directive) {
+  function createBattle(profile, episode, practice, formation, difficulty = 'agent', directive, patrol) {
     difficulty = battleDifficulty({ episode, difficulty });
-    const mission = directive ? directiveMission(episode,directive) : difficultyMission(episode, difficulty);
+    const mission = patrol ? patrolMission(episode,patrol) : directive ? directiveMission(episode,directive) : difficultyMission(episode, difficulty);
     profile = updateRoster(copy(profile));
     if (practice) {
       for (const unit of Object.values(profile.units)) unit.deployed = false;
@@ -2250,6 +2303,8 @@
       departureStage: mission.departure ? 'controls' : null
     };
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
+    if (patrol) {state.patrol=patrol;addLog(state,'Patrol formation · '+patrolFormations[patrol].title+'.');}
+    if (!practice&&adaptiveEligible(episode,difficulty)) state.enemyAI=1;
     if (!practice && honorEligible(episode)) {
       state.tactical={capacity:orderCapacity(profile,episode),used:[]};
       state.reserve={capacity:reserveCapacity(profile,episode),used:[]};
@@ -3299,14 +3354,103 @@
     finishTurn(state);
   }
 
+  const enemyRoles = {
+    vanguard:{title:'Vanguard',detail:'Favors reliable damage and follow-up attacks against recruits whose counter is spent.'},
+    skirmisher:{title:'Skirmisher',detail:'Favors unguarded targets and attacks with low retaliation risk.'},
+    watch:{title:'Ranged Watch',detail:'Favors the outer part of its attack range and avoids crowding opponents.'},
+    sentinel:{title:'Sentinel',detail:'Favors cover, staying near other hostiles and defensible attack positions.'}
+  };
+  function enemyRole(unit) {
+    return ['Gun','Carbine','Crossbow','Railgun','Staff'].includes(unit.branch)?'watch':
+      unit.branch==='Daggers'?'skirmisher':['Shield','Lance'].includes(unit.branch)?'sentinel':'vanguard';
+  }
+  const expectedDamage = (hit,damage,crit,critical) => hit/100*(damage+(critical-damage)*crit/100);
+  // Distances to legal approach tiles, accounting for walls, gates and hostile
+  // occupancy. Friendly tiles can be traversed, never chosen as destinations.
+  function approachDistances(state,unit,targets) {
+    const distances=new Map(),queue=[];
+    const passable=(x,y)=>!blocked(x,y,state.episode,state)&&
+      (!unitAt(state,x,y)||unitAt(state,x,y).side===unit.side);
+    for(const p of targets)if(passable(p.x,p.y)&&!distances.has(point(p.x,p.y))){
+      distances.set(point(p.x,p.y),0);queue.push(p);
+    }
+    for(const p of queue)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const x=p.x+dx,y=p.y+dy,key=point(x,y);
+      if(distances.has(key)||!passable(x,y))continue;
+      distances.set(key,distances.get(point(p.x,p.y))+1);queue.push({x,y});
+    }
+    return distances;
+  }
+  // Read-only, bounded and deterministic. All choices are evaluated against
+  // the current board, not hidden RNG, future player inputs or extra actions.
+  function adaptiveEnemyPlan(state) {
+    const unit=active(state);
+    if(state.enemyAI!==1||state.phase!=='battle'||state.practice||!unit||
+       unit.side!=='enemy'||unit.hp<=0||unit.status.stun||state.turn.acted||
+       commanderTarget(state,unit))return null;
+    const allies=live(state).filter(u=>u.side==='ally');
+    if(!allies.length)return null;
+    const peers=live(state).filter(u=>u.side==='enemy'&&u!==unit&&!commanderTarget(state,u));
+    const advanced=['veteran','commander'].includes(battleDifficulty(state));
+    const role=enemyRole(unit),names=enemyAttackNames(unit).filter(name=>!isAid(skills[name]));
+    const original={x:unit.x,y:unit.y};
+    const positions=[original,...(state.turn.moved?[]:reachable(state,unit))];
+    const moving=p=>p.x!==unit.x||p.y!==unit.y;
+    const relay=defendedRelay(state);
+    const candidateTiles=missionFor(state.episode).map.flatMap((row,y)=>[...row].map((_,x)=>({x,y})))
+      .filter(p=>!blocked(p.x,p.y,state.episode,state)&&(!unitAt(state,p.x,p.y)||unitAt(state,p.x,p.y)===unit));
+    const stance=relay?candidateTiles.filter(p=>distance(p,relay)<=1):
+      candidateTiles.filter(p=>allies.some(target=>names.some(name=>inRange(p,target,skills[name]?.range??stats(unit).range,state))));
+    const approach=approachDistances(state,unit,stance);
+    let bestAttack=null,bestApproach=null;
+    for(const position of positions){
+      const source={...unit,...position};
+      const cover=tile(source.x,source.y,state.episode)==='C';
+      const nearby=peers.some(peer=>distance(source,peer)<=2);
+      const proximity=Math.min(...allies.map(target=>distance(source,target)));
+      const displacement=distance(source,unit);
+      const fire=moving(position)&&tile(source.x,source.y,state.episode)==='~';
+      const hazard=(fire?3:0)+gridDamage(state,source);
+      const overwatchRisk=moving(position)?allies.filter(a=>a.overwatch&&!a.status.stun&&inRange(a,source,stats(a).range,state))
+        .reduce((sum,a)=>{const s=forecast(a,source,null,state);return sum+expectedDamage(s.hit,s.damage,s.crit,s.critDamage);},0):0;
+      // Small bounded preference bonuses do not override a large damage trade.
+      const safety=(role==='sentinel'?(cover?2:0)+(nearby?1.25:0):(cover ? .75 : 0))-
+        hazard*(advanced?1.6:1.25)-Math.min(10,overwatchRisk)*(advanced?1:.65);
+      const steps=approach.get(point(source.x,source.y));
+      const fallback=relay?distance(source,relay):Math.min(...allies.map(a=>Math.abs(distance(source,a)-stats(unit).range[0])));
+      const approachScore=(steps===undefined?-100-fallback:-3*steps)+safety-displacement*.05;
+      if(!bestApproach||approachScore>bestApproach.score)
+        bestApproach={kind:'guard',position:{...position},score:approachScore,role};
+      for(const target of allies)for(const name of names){
+        const skill=skills[name],range=skill?.range??stats(unit).range;
+        if(!inRange(source,target,range,state))continue;
+        const shot=forecast(source,target,skill,state);
+        if(!shot.hit)continue;
+        const hit=shot.hit/100,damage=expectedDamage(shot.hit,shot.damage,shot.crit,shot.critDamage);
+        const risk=shot.counter?hit*expectedDamage(shot.counterHit,shot.counterDamage,shot.counterCrit,Math.ceil(shot.counterDamage*1.5)):0;
+        const finish=shot.damage>=target.hp?4*hit:0;
+        const follow=target.counter===false&&!target.civilian&&(nearby||peers.some(p=>inRange(p,target,stats(p).range,state)))?1.5:0;
+        const spacing=role==='watch'?.45*(distance(source,target)-range[0])+.35*Math.min(4,proximity):0;
+        const roleBonus=role==='vanguard'?follow:role==='skirmisher'?(!target.guard?1:0)+(!shot.counter?1.5:0):
+          role==='sentinel'?(nearby ? .8 : 0):spacing;
+        const score=damage+finish+(skill?1.4:0)+roleBonus+safety-
+          risk*(role==='skirmisher'?1.35:advanced?1:.65)-displacement*.05;
+        if(!bestAttack||score>bestAttack.score)
+          bestAttack={kind:'attack',position:{...position},target:target.id,name,score,role};
+      }
+    }
+    return bestAttack??bestApproach;
+  }
+
   function enemyTurn(state, rng = Math.random) {
     const unit = active(state);
     if (state.phase !== 'battle' || unit.side !== 'enemy') return;
+    if (state.enemyAI===1&&(state.turn.acted||unit.hp<=0||unit.status.stun))return finishTurn(state);
     const allies = live(state).filter(other => other.side === 'ally');
     if (!allies.length) return finishTurn(state);
     if (commanderTarget(state, unit)) return commanderTurn(state, unit, allies);
     const actions = enemyAttackNames(unit);
-    const options = [{ x: unit.x, y: unit.y }, ...reachable(state, unit)];
+    const options = [{ x: unit.x, y: unit.y }, ...(state.enemyAI===1&&state.turn.moved?[]:reachable(state, unit))];
     if (state.practice) return finishTurn(state);
     const relay = defendedRelay(state);
     if (relay) {
@@ -3337,6 +3481,18 @@
         finishTurn(state);
         return;
       }
+    }
+    if(state.enemyAI===1){
+      const plan=adaptiveEnemyPlan(state);
+      if(!plan)return finishTurn(state);
+      if(plan.position.x!==unit.x||plan.position.y!==unit.y)move(state,plan.position.x,plan.position.y,rng);
+      if(unit.hp<=0)return finishTurn(state);
+      if(plan.kind==='attack'){
+        const target=live(state).find(u=>u.id===plan.target);
+        if(!target||!attack(state,target,plan.name,rng))guard(state);
+      }else guard(state);
+      if(state.phase==='battle'&&active(state)===unit)finishTurn(state);
+      return;
     }
     const tactical = ['veteran', 'commander'].includes(battleDifficulty(state));
     const choices = options.flatMap(position => allies.flatMap(target => actions.map(name => {
@@ -3410,6 +3566,8 @@
       ...(state.links ? {links:copy(state.links.used)} : {}),
       ...(state.reserve ? {reserves:copy(state.reserve.used)} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
+      ...(state.enemyAI===1 ? {enemyAI:1} : {}),
+      ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
       ...details
     }, ...previous].slice(0, archiveLimit);
@@ -3417,7 +3575,7 @@
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -3446,7 +3604,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3563,7 +3721,7 @@
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
-    finishTurn, enemyTurn, enemyThreats, positionIntel, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+    finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, adaptiveEligible, adaptiveEnemyPlan, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);

@@ -1,6 +1,14 @@
-> **Current build 0.46.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.47.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.47.0 · Adaptive Enemy Intelligence and Patrol Formations**
+
+New post-opening Agent, Veteran and Commander campaign deployments and ordinary Field Operations (including Field Directives) use deterministic role-aware enemy decisions. Vanguard, Skirmisher, Ranged Watch and Sentinel readouts describe tendencies in recon and unit inspection. Enemies score legal attack positions using the existing hit/critical/counter forecasts, current ally/enemy positions, available skills, cover, hazards and Overwatch. When no legal attack is available they can approach through walkable routes rather than scoring straight-line distance alone. Reinforcement, relay, gate, boss, hazard and action rules remain unchanged; no stat buffs or extra turns. These are tendencies, not a guarantee of a particular enemy action. Tactical Position Planner continues to show possible threats, not a prediction of this decision routine.
+
+In Field Operations, clear an exact difficulty first to unlock two additional encounter formations: **Crossed Patrol** (rotates existing enemy starting positions) and **Staggered Watch** (alternate authored starting positions). Select a formation, open the Threat roster for a numbered start map and enemy role/coordinate list, then deploy. Both formations are available for all five operation families and four difficulties: 40 alternate variants. They use the same maps, enemies, statistics, objectives and ordinary replay rewards. No separate mastery, currency or first-clear award. A patrol formation and Field Directive are mutually exclusive; the latest non-original selection clears the other. Gauntlet legs remain fixed and do not offer alternate formations.
+
+Recruit, Lower Section Rescue, Training, Challenge Operations and the fixed Gauntlet tours retain classic enemy behavior, as do old suspended checkpoints without the new marker. Gauntlet classic AI intentionally retains its calibrated cross-leg supply and injury budget. Retry is a new deployment using the selected formation and current eligible AI. The checkpoint preserves the chosen formation and AI version; completed attempts record the formation and adaptive marker in the After-Action Archive and portable profile backup. No change to save key, backup format version, map geometry, story or assets. The initial 40 alternate seeded victories used prepared synthetic squads, not representative player progression; manual Windows visual, keyboard and balance acceptance remains pending.
 
 **Build 0.46.0 · Tactical Position Planner**
 

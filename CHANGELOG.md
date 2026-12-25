@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.47.0 · Adaptive Enemy Intelligence and Patrol Formations
+
+- Role-aware deterministic enemy behavior in new eligible Agent, Veteran and Commander battles: forecast expected exchange damage, account for spent counters, cover, spacing and nearby peers, avoid hazardous/Overwatch exposure when possible, find walkable approach routes. Existing relay, gate and boss behavior takes precedence. No additional actions, stats, abilities or rewards.
+- Two optional authored replay formations across all 20 Field Operation difficulty variants (40 alternatives), gated by the exact cleared variant and mutually exclusive with Field Directives. Numbered start map, threat roster and role labels; suspension/resume, retry, results and Archive retain the formation.
+- Recruit, opening rescue, training, challenge, fixed gauntlets and older suspended battles retain classic AI. Both HTML editions rebuilt; legacy saves and portable completed-run data validated. No new dependencies, maps, narrative or assets.
+- Automated qualification covers 40 legal-action seeded alternate-formation victories, previous campaign/directive/gauntlet scenarios and integrated and standalone interface simulations. Manual Windows visual/input and human balance acceptance pending.
+
 # Silver City 3D · Build 0.46.0 · Tactical Position Planner
 
 - Added optional, side-by-side current and proposed legal movement intelligence for living allied combatants and crew, including current-round threat timing and available attack counts.

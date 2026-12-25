@@ -244,8 +244,8 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false){
-  const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive):E.start(profile,id,undefined,difficulty);
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false,patrol=''){
+  const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive,patrol):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
@@ -482,4 +482,25 @@ test('Seeded Commander Sweep uses both Reserve Activations with actual legal act
   const run=result.runHistory[id][0];assert.equal(run.summary.reservesUsed,2);
   assert.ok(E.validReserveArchive(result,run,id));
   console.log('Reserve legal-action Commander Sweep:',summary.rounds,'rounds,',summary.standing,'standing,',moves,'moves,',attacks,'attacks,',summary.reservesUsed,'reserves');
+});
+
+test('Seeded legal-action alternate patrol replays across all difficulty settings earn only ordinary replay rewards',()=>{
+  let seed=22200;
+  for(const operation of Object.values(E.operations)){
+    for(const patrol of Object.keys(E.patrolFormations)){
+      const p=trialProfile();
+      p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
+      p.records={[operation.id]:{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+      const {state,moves,attacks,interactions}=playTrial(p,operation.id,operation.difficulty,seed++,false,'',false,false,false,patrol);
+      assert.equal(state.phase,'victory',JSON.stringify({operation:operation.id,patrol,round:state.round,log:state.log.slice(0,15)}));
+      assert.ok(moves+attacks>0);
+      if(operation.sweep||operation.stationLog)assert.ok(interactions>0);
+      assert.ok(E.validTacticalState(state));const result=E.settle(state);assert.ok(result);
+      const run=result.runHistory[operation.id][0];
+      assert.equal(run.patrol,patrol);assert.equal(run.firstClear,false);
+      assert.equal(run.credits,operation.rewards.credits);
+      assert.equal(run.styleTokens,0);
+      console.log('Alternate patrol legal-action:',operation.id,patrol,'rounds',state.round,'standing',E.missionSummary(state).standing,'moves',moves,'attacks',attacks);
+    }
+  }
 });

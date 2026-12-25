@@ -242,3 +242,59 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .position-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.6rem;margin-top:.55rem}
 .position-shots section{min-width:0;background:#1d1e2d;border:1px solid #504761;border-radius:7px;padding:.55rem}
 @media(max-width:520px){.position-planner{padding:.65rem}.position-comparison,.position-shots{grid-template-columns:1fr}.position-timing{margin-left:0}}
+
+/* Enhancement 022 — patrol formation and adaptive enemy role readouts */
+.patrol-selector {
+  border-color: rgba(177, 153, 235, .4);
+}
+.patrol-selector label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.patrol-selector select {
+  max-width: 100%;
+}
+.patrol-inline {
+  color: #cdb9f7;
+}
+.patrol-battle, .enemy-role-note {
+  padding: .7rem .9rem;
+  margin: .65rem 0;
+  border: 1px solid rgba(185, 158, 245, .34);
+  border-radius: .65rem;
+  background: rgba(125, 98, 176, .12);
+  overflow-wrap: anywhere;
+}
+.patrol-battle strong, .enemy-role-note strong {
+  color: #e2d3ff;
+}
+.patrol-battle p, .enemy-role-note p {
+  margin: .4rem 0 0;
+  font-size: .88rem;
+}
+.patrol-map {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 2px;
+  width: min(100%, 19rem);
+  margin: .75rem 0 .35rem;
+}
+.patrol-cell {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: 2px;
+  background: #252638;
+  color: #f3edff;
+  font-size: clamp(.65rem, 1.2vw, .82rem);
+  font-weight: 700;
+}
+.patrol-cell.wall { background: #10101b; }
+.patrol-cell.cover { background: #34374b; }
+.patrol-cell.objective { background: #504261; }
+.patrol-cell.friendly { background: #3b5675; }
+.patrol-cell.hostile { background: #794958; color: #fff5f5; }
+.patrol-legend { font-size: .82rem; }
