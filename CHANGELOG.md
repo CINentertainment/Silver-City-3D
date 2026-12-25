@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.51.0 · Advanced After-Action Analysis
+
+- Versioned optional per-recruit measurement at actual resolved gameplay events; direct hit/miss/counter/Overwatch/link/critical statistics, clamped HP damage, direct finishes, actual recruit HP lost from strikes/status/grid/boss pulses, healing, movement, supplies and support contributions.
+- Results and After-Action Archive show detailed recruit and squad measurements. Comparable retained outcomes group by mission, difficulty, directive/patrol, tour/leg and AI generation; win/survival rates, recent best rounds/supplies, average clear rounds and per-attempt outcome table. The existing all-variant best clear and five-run retention are unchanged. Unknown legacy measurements are shown as unavailable; no invented past performance.
+- Measurement is observational, not a reward/ranking or combat driver. Legacy checkpoints remain unmeasured, new retries reset, training and aborts do not archive. Portable backup checks optional telemetry version, exact roster, bounded counts and consistency. Same save key and format; no dependencies, art/audio, story or gameplay changes.
+- 228/228 game tests, 159/159 paired Studio backend and 64/64 UI tests; 267 measured and 267 legacy comparisons, 13,698 exact non-telemetry transitions; both deterministic builds, isolated launcher and live HTTP/CSP passed. Manual Windows visual, keyboard/accessibility and representative human play pending.
+
 # Silver City 3D · Build 0.50.0 · Advanced Enemy AI and Tactical Coordination
 
 - Generation-2 role-aware hostile planner for new eligible Agent/Veteran/Commander deployments; classic and generation-1 saved battles retain their exact original rules. Recruit, opening rescue, Training, Challenges and fixed Gauntlets remain classic. No extra movement/actions, stat boosts, new content or rewards.

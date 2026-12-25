@@ -1,6 +1,20 @@
-> **Current build 0.50.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.51.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.51.0 · Advanced After-Action Analysis**
+
+Complete a new campaign, Field Operation, Challenge Operation or Gauntlet leg (win or lose) and open **Tactical performance** in the result. After returning to Field Command, choose **Archive**, select an operation, then use **Comparable deployment** to analyze retained attempts on the same mission, difficulty, directive/patrol, fixed tour and leg, and classic/adaptive/coordinated AI generation. Older generic best-clear records are preserved and identified as all-variant comparisons. The new analysis includes up to five retained attempts per mission, not lifetime analytics. Compare retained victory rate, survival, fastest clear, fewest consumables on a clear, average clear rounds, and per-attempt outcomes. The latter two best values can come from different clearances.
+
+Measured squad and individual recruit performance shows:
+- Direct strikes, hits, critical hits, counter strikes, hit rate, actual enemy HP removed (not forecast or overkill), direct finishes and actual recruit HP lost.
+- HP restored by recruit actions, including self and crew aid; consumables spent, supplies handed off, interaction count, assistance, guards, Overwatch set, tactical orders, links initiated, reserve activations and recruit-controlled Move path tiles. Counters, Overwatch and linked follow-ups count under the actual striker, not necessarily the active recruit.
+- Status/grid losses and boss pulse damage are counted as recruit HP lost. Indirect enemy status/terrain damage is not credited as direct dealt damage or direct finishes. Forced movement, linked swaps and assisted repositioning are not ordinary Move distance. Handoffs are not consumables.
+- Outcome, difficulty and reward records from older battles remain available; detailed measures are explicitly unavailable instead of zero. New measured attempts aggregate only with measured peers (zero-strike hit rate is unavailable). Training and abandoned attempts are not archived. Resume preserves existing optional telemetry, retry begins fresh. The existing five-run retention limit and all-time best-clear system remain unchanged.
+
+The counters are descriptive local save data, not a competitive anti-cheat or lifetime audit system. Validation checks version, exact deployed IDs, bounded integer counts, basic relationships, supply count and survival consistency. No AI, damage, hit rates, action economy, rewards, balance, maps, story, assets/audio, dependency, save key or backup format change. Export a backup before updating; older builds do not record these counters and should not be used to continue a new-format battle.
+
+Automated qualification: 228/228 game tests (218 prior plus 8 engine and 2 packaged UI tests), 267 measured and 267 legacy scenarios with 13,698 exact non-telemetry transitions compared to published 0.50.0; paired CIN Studios 1.13.0 passed 159 Python and 64 DOM tests. Isolated launcher and live HTTP game script/CSP checks passed. Manual Windows rendering, keyboard/accessibility and representative human play remain pending.
 
 **Build 0.50.0 · Advanced Enemy AI and Tactical Coordination**
 

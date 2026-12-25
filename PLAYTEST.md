@@ -1,3 +1,11 @@
+# Build 0.51.0 acceptance checklist
+
+1. Export a save, then resume a suspended 0.50.0 battle. Confirm original behavior and outcome records; after settlement, detailed metrics must say unrecorded. Start a fresh battle and observe actual hit, miss, critical, counter and Overwatch, including overkill: HP removed clamps to remaining enemy HP.
+2. Exercise link follow-up, normal movement, Guard, tactical aid, healing item, handoff, Reserve, grid control and hazards. Confirm counters belong to the correct recruits; status/terrain HP loss is not direct damage dealt, supply handoff does not count as consumption. Suspend after several actions, reload, finish; verify counts persist and failure/retry resets the new attempt.
+3. Clear and fail campaign, Field Operations, Challenge and a fixed Gauntlet leg. Review the result and archive, export/import a portable completed profile, verify no extra reward or changed campaign progression. Training and aborts do not add archive entries.
+4. Select a mission with mixed difficulty, classic/adaptive/coordinated AI, directive, patrol and/or tour entries. Change **Comparable deployment**. Verify group-specific retained clear/survival rates, best rounds and consumables, latest outcome rows, and measured-only recruit totals; zero strikes display an unavailable rate, and older attempts have no invented measures. Sixth attempt drops the oldest from recent analysis; all-variant best clear remains.
+5. Inspect both editions on Windows at desktop and narrow widths, keyboard navigation, readable tables and horizontal scrolling, and game/Studio launcher. Test normally progressed squads; synthetic tests verify state parity but not real-player acceptance.
+
 # Build 0.50.0 acceptance checklist
 
 1. Back up your existing save. Resume a classic or 0.49.0 adaptive suspended battle and verify its original doctrine remains intact. Start a new eligible Agent battle, then Veteran and Commander. Check the label and role behavior in Threat roster, Tactical recon and unit inspection; Recruit, initial rescue, practice, challenge and fixed Gauntlet rules remain classic.

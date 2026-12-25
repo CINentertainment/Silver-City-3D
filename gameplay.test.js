@@ -996,3 +996,28 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.equal(old.checkpoint().runHistory[id][0].enemyAI,1);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' after-action measured results, exact resume, comparable archive, legacy outcome and backup validation',()=>{
+    let game=openGame(file);game.click('continue-campaign');game.click('deploy');
+    game.run("state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};Object.assign(E.active(state),{x:4,y:2});Object.assign(state.units.find(u=>u.id==='watch'),{x:3,y:2,hp:1});E.attack(state,state.units.find(u=>u.id==='watch'),'',()=>0);render()");
+    const checkpoint=game.checkpoint().suspended.battle.combatTelemetry;
+    assert.equal(checkpoint.recruits.rook.damageDealt,1);assert.equal(checkpoint.recruits.rook.hits,1);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.deepEqual(game.checkpoint().suspended.battle.combatTelemetry,checkpoint);
+    game.run("state.phase='victory';render()");
+    assert.match(game.panel.innerHTML,/Tactical performance/);assert.match(game.panel.innerHTML,/Recruit combat performance/);
+    assert.match(game.panel.innerHTML,/Movement and support breakdown/);
+    const measured=game.checkpoint().runHistory.rescue[0];assert.equal(measured.combat.recruits.rook.damageDealt,1);
+    game.click('results-home');
+    game.run("const older=E.copy(profile.runHistory.rescue[0]);delete older.combat;older.difficulty='veteran';profile.runHistory.rescue.push(older);save();render()");
+    game.click('menu','archive');
+    assert.match(game.panel.innerHTML,/After-action analysis/);assert.match(game.panel.innerHTML,/Comparable recent outcomes/);
+    assert.match(game.panel.innerHTML,/Measured squad totals/);assert.match(game.panel.innerHTML,/Fastest retained clear/);
+    assert.match(game.panel.innerHTML,/Detailed combat telemetry was not recorded/);
+    game.change('archive-context','1');assert.match(game.panel.innerHTML,/No detailed combat measurements in this comparison group yet/);
+    game.change('archive-context','0');assert.match(game.panel.innerHTML,/Measured squad totals/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory.rescue[0].combat.recruits.rook.damageDealt"),1);
+    assert.throws(()=>game.run("(()=>{const p=E.copy(profile);p.runHistory.rescue[0].combat.recruits.rook.hits=999;return readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile:p}));})()"),/Invalid save data/);
+  });
+}

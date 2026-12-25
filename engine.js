@@ -2103,6 +2103,7 @@
     if (orderBlock(state,id,target)) return false;
     state.turn.acted=true;
     state.tactical.used.push({id,round:state.round,actor:actor.id,target:target.id});
+    trackCombat(state,actor,'orders');
     if (id==='advance') {
       state.turn.moved=false;
       state.turn.reposition=true;
@@ -2117,6 +2118,7 @@
       const healing=Math.min(5,target.maxHP-target.hp);
       const cleared=[target.status.root?'ROOT':'',target.status.stun?'STUN':''].filter(Boolean);
       target.hp+=healing;
+      trackCombat(state,actor,'healing',healing);
       delete target.status.root;
       delete target.status.stun;
       addLog(state,actor.name+' sends emergency aid to '+target.name+': '+healing+' HP'+(cleared.length?', clears '+cleared.join(' and '):'')+'.');
@@ -2173,6 +2175,7 @@
   function spendLink(state,id,actor,partner,target) {
     const entry={id,round:state.round,actor:actor.id,partner:partner.id,...(target?{target:target.id}:{})};
     state.links.used.push(entry);
+    trackCombat(state,actor,'links');
     partner.counter=false;
     return entry;
   }
@@ -2256,6 +2259,7 @@
     if(reserveBlock(state,after))return false;
     const actor=active(state);
     state.reserve.used.push({round:state.round,actor:actor.id,after:after.id});
+    trackCombat(state,actor,'reserves');
     state.order.splice(state.index,1);
     state.order.splice(state.order.indexOf(after.id)+1,0,actor.id);
     // Undo only the increment from beginTurn: the deferred recruit has not
@@ -2316,7 +2320,7 @@
   }
 
   function validTacticalState(state) {
-    if(!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state))return false;
+    if(!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -2387,6 +2391,96 @@
     }
   }
 
+  // Descriptive, bounded counters only; never feed back into combat or reward rules.
+  const combatFields = ['strikes','hits','criticalHits','counterStrikes','damageDealt','damageTaken','finishes',
+    'healing','tilesMoved','supplies','handoffs','interactions','assists','guards','overwatch','orders','links','reserves'];
+  const combatCount = value => Number.isSafeInteger(value) && value>=0 && value<=1000000000;
+  function newCombatTelemetry(squad) {
+    return {version:1,recruits:Object.fromEntries(squad.map(u=>[u.id,Object.fromEntries(combatFields.map(k=>[k,0]))]))};
+  }
+  function trackCombat(state,unit,field,amount=1) {
+    const roster=state.combatTelemetry?.recruits;
+    if(!unit||unit.side!=='ally'||unit.civilian||!roster||!Object.hasOwn(roster,unit.id))return;
+    roster[unit.id][field]+=amount;
+  }
+  function trackDamage(state,attacker,target,before) {
+    const actual=Math.max(0,before-target.hp);
+    trackCombat(state,target,'damageTaken',actual);
+    if(attacker?.side==='ally'&&target.side==='enemy'){
+      trackCombat(state,attacker,'damageDealt',actual);
+      if(before>0&&target.hp<=0)trackCombat(state,attacker,'finishes');
+    }
+  }
+  function trackStrike(state,actor,target,before,hit,critical=false,counter=false) {
+    if(target.side==='enemy'){
+      trackCombat(state,actor,'strikes');
+      if(hit)trackCombat(state,actor,'hits');
+      if(critical)trackCombat(state,actor,'criticalHits');
+      if(counter)trackCombat(state,actor,'counterStrikes');
+    }
+    trackDamage(state,actor,target,before);
+  }
+  function validCombatRows(data,ids,final=false) {
+    if(!layoutObject(data)||Object.keys(data).length!==2||data.version!==1||!layoutObject(data.recruits)||
+      !ids.length||new Set(ids).size!==ids.length||Object.keys(data.recruits).length!==ids.length)return false;
+    return ids.every(id=>{
+      const row=Object.hasOwn(data.recruits,id)&&data.recruits[id];
+      return layoutObject(row)&&Object.keys(row).length===combatFields.length+(final?1:0)&&
+        combatFields.every(k=>Object.hasOwn(row,k)&&combatCount(row[k]))&&
+        row.hits<=row.strikes&&row.criticalHits<=row.hits&&row.counterStrikes<=row.strikes&&row.finishes<=row.hits&&
+        row.damageDealt>=row.finishes&&(!row.hits?row.damageDealt===0:true)&&
+        (!final||typeof row.survived==='boolean');
+    });
+  }
+  function validCombatState(state) {
+    if(state.combatTelemetry===undefined)return true;
+    if(state.practice||!Array.isArray(state.units)||!state.snapshot?.units||!combatCount(state.suppliesUsed))return false;
+    const ids=state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id);
+    return ids.every(id=>Object.hasOwn(state.snapshot.units,id))&&validCombatRows(state.combatTelemetry,ids)&&
+      sumCombat(state.combatTelemetry).supplies<=state.suppliesUsed;
+  }
+  function combatReport(state) {
+    if(!state.combatTelemetry||!validCombatState(state))return undefined;
+    const data=copy(state.combatTelemetry);
+    for(const u of state.units.filter(u=>u.side==='ally'&&!u.civilian))data.recruits[u.id].survived=u.hp>0;
+    return data;
+  }
+  function validCombatArchive(run) {
+    if(run.combat===undefined)return true;
+    if(!Array.isArray(run.squad)||!run.summary||!validCombatRows(run.combat,run.squad.map(u=>u.id),true))return false;
+    const totals=sumCombat(run.combat);
+    return totals.supplies<=run.summary.suppliesUsed&&run.summary.deployed===run.squad.length&&
+      Object.values(run.combat.recruits).filter(u=>u.survived).length===run.summary.standing;
+  }
+  function sumCombat(data) {
+    const result=Object.fromEntries(combatFields.map(k=>[k,0]));
+    for(const row of Object.values(data?.recruits??{}))for(const key of combatFields)result[key]+=row[key];
+    return result;
+  }
+  // Compare only like-for-like retained attempts; a tour leg is not a normal deployment.
+  function combatContext(run,missionId) {
+    const difficulty=run.difficulty??missionFor(missionId)?.difficulty??'agent';
+    return JSON.stringify([difficulty,run.directive??'',run.patrol??'',run.gauntlet?.id??'',run.gauntlet?.leg??-1,run.enemyAI??0]);
+  }
+  function combatAnalysis(runs,missionId,context) {
+    const matched=runs.filter(run=>combatContext(run,missionId)===context);
+    const measured=matched.filter(run=>run.combat!==undefined&&validCombatArchive(run));
+    const totals=sumCombat();const recruits={};const wins=matched.filter(r=>r.won);
+    for(const run of measured){
+      for(const [id,row] of Object.entries(run.combat.recruits)){
+        const r=recruits[id]??={attempts:0,survived:0,...sumCombat()};
+        r.attempts++;r.survived+=Number(row.survived);
+        for(const key of combatFields){r[key]+=row[key];totals[key]+=row[key];}
+      }
+    }
+    return {attempts:matched.length,measured:measured.length,wins:wins.length,totals,recruits,
+      bestRounds:wins.length?Math.min(...wins.map(r=>r.summary.rounds)):null,
+      bestSupplies:wins.length?Math.min(...wins.map(r=>r.summary.suppliesUsed)):null,
+      averageWinRounds:wins.length?wins.reduce((sum,r)=>sum+r.summary.rounds,0)/wins.length:null,
+      survivalNumerator:matched.reduce((sum,r)=>sum+r.summary.standing,0),
+      survivalDenominator:matched.reduce((sum,r)=>sum+r.summary.deployed,0)};
+  }
+
   function createBattle(profile, episode, practice, formation, difficulty = 'agent', directive, patrol) {
     difficulty = battleDifficulty({ episode, difficulty });
     const mission = patrol ? patrolMission(episode,patrol) : directive ? directiveMission(episode,directive) : difficultyMission(episode, difficulty);
@@ -2441,6 +2535,7 @@
       ...opponents.map(unit => combatant(unit, { branch: unit.branch }, 'enemy', 0))
     ];
     for (const unit of state.units) unit.episode = episode;
+    if(!practice)state.combatTelemetry=newCombatTelemetry(state.units.filter(u=>u.side==='ally'&&!u.civilian));
     if (practice?.drill === 'supplies') {
       state.units[0].hp -= 8;
       applyStatus(state.units[0], 'burn', 2);
@@ -2621,14 +2716,16 @@
     if (unit.hp > 0) {
       for (const [effect, damage] of [['burn', 3], ['poison', Math.ceil(unit.maxHP * 0.15)]]) {
         if (unit.status[effect]) {
+          const before=unit.hp;
           unit.hp = Math.max(0, unit.hp - damage);
+          trackDamage(state,null,unit,before);
           if (--unit.status[effect] === 0) delete unit.status[effect];
           addLog(state, unit.name + ' takes ' + damage + ' ' + effect + ' damage.');
         }
       }
       if(unit.hp>0){
         const damage=gridDamage(state,unit);
-        if(damage){unit.hp=Math.max(0,unit.hp-damage);addLog(state,'Grid surge hits '+unit.name+' for '+damage+' HP.');}
+        if(damage){const before=unit.hp;unit.hp=Math.max(0,unit.hp-damage);trackDamage(state,null,unit,before);addLog(state,'Grid surge hits '+unit.name+' for '+damage+' HP.');}
       }
       if (!skipped) unit.resistant = false;
     }
@@ -2790,6 +2887,7 @@
     if (!path) return false;
     dispatchEntry(state, unit, path);
     state.onMove?.(unit, path);
+    trackCombat(state,unit,'tilesMoved',path.length-1);
     Object.assign(unit, { x, y });
     state.turn.moved = true;
     if (tile(x, y, state.episode) === '~') applyStatus(unit, 'burn', 2);
@@ -2892,13 +2990,16 @@
   function strike(state, a, b, skill, rng, retaliation = false) {
     const { damage, hit, crit, critDamage } = forecast(a, b, skill, state);
     if (rng() * 100 >= hit) {
+      trackStrike(state,a,b,b.hp,false,false,retaliation);
       state.onStrike?.(a, b, skill, 0, retaliation);
       addLog(state, a.name + (retaliation ? ' counters and misses ' : ' misses ') + b.name + '.');
       return false;
     }
     const critical = rng() * 100 < crit;
     const amount = critical ? critDamage : damage;
+    const before=b.hp;
     b.hp = Math.max(0, b.hp - amount);
+    trackStrike(state,a,b,before,true,critical,retaliation);
     const effect = b.hp > 0 && skill?.effect &&
       !(skill.effect[0] === 'stun' && b.resistant) ? skill.effect[0] : '';
     state.onStrike?.(a, b, skill, amount, retaliation, effect, b.guard, critical);
@@ -2951,6 +3052,7 @@
         const restored = Math.min(skill.heal, target.maxHP - target.hp);
         healing = restored;
         target.hp += restored;
+        trackCombat(state,a,'healing',restored);
         addLog(state, a.name + ' restores ' + restored + ' HP to ' + target.name + '.');
       }
       if (skill.smoke) {
@@ -2991,7 +3093,9 @@
         const shot=linkForecast(state,linkedPartner,target);
         const supportHit=rng()*100<shot.hit;
         const damage=supportHit?shot.damage:0;
+        const before=target.hp;
         target.hp=Math.max(0,target.hp-damage);
+        trackStrike(state,linkedPartner,target,before,supportHit);
         link.outcome=supportHit?'followup-hit':'followup-miss';
         state.onStrike?.(linkedPartner,target,null,damage,false,'',target.guard,false,'Linked Assault');
         addLog(state,linkedPartner.name+' · Linked Assault '+(supportHit?'hits '+target.name+' for '+damage+'.':'misses '+target.name+'.'));
@@ -3004,6 +3108,7 @@
   function consumeSupply(state, unit, index, detail) {
     const name = unit.items.splice(index, 1)[0];
     state.suppliesUsed++;
+    trackCombat(state,unit,'supplies');
     if (detail) state.fieldKitUses.push({ name, detail });
     state.turn.acted = true;
   }
@@ -3047,11 +3152,13 @@
     const name = unit.items[index];
     if (handoff) {
       target.items.push(unit.items.splice(index, 1)[0]);
+      trackCombat(state,unit,'handoffs');
       state.turn.acted = true;
     } else {
       const healing = item.heal ? Math.min(target.maxHP - target.hp, item.heal) : 0;
       let detail = '';
       target.hp += healing;
+      trackCombat(state,unit,'healing',healing);
       if (item.clear) delete target.status[item.clear];
       if (item.crewOnly) detail = target.name + ' recovered ' + healing + ' HP';
       if (item.smoke) {
@@ -3191,6 +3298,7 @@
     const unit = active(state);
     const { kind, crewSpaces, gate, control } = interaction(state, x, y);
     if (!kind) return false;
+    if(kind!=='pickup')trackCombat(state,unit,'interactions');
     if(kind==='grid-control'){
       state.gridControlsUsed.push({id:control,round:state.round,actor:unit.id});
       state.turn.acted=true;
@@ -3304,6 +3412,7 @@
       state.pickup = null;
     }
     state.turn.acted = true;
+    trackCombat(state,unit,'interactions');
     addLog(state, unit.name + ' collects supplies.');
     return true;
   }
@@ -3324,6 +3433,7 @@
     dispatchEntry(state, target, [{ x, y }]);
     if (tile(x, y, state.episode) === '~') applyStatus(target, 'burn', 2);
     state.turn.acted = true;
+    trackCombat(state,active(state),'assists');
     addLog(state, active(state).name + ' helps ' + target.name + ' reposition.');
     return true;
   }
@@ -3334,6 +3444,7 @@
     const unit = active(state);
     if (state.phase !== 'battle' || state.turn.acted || unit.side !== 'ally' || unit.branch !== 'Gun') return false;
     unit.overwatch = true;
+    trackCombat(state,unit,'overwatch');
     state.turn.acted = true;
     addLog(state, unit.name + ' sets Overwatch.');
     return true;
@@ -3343,8 +3454,11 @@
     if (state.phase !== 'battle' || state.turn.acted) return false;
     const unit = active(state);
     unit.guard = true;
+    trackCombat(state,unit,'guards');
     if (!unit.civilian && unit.side === 'ally' && state.snapshot.support === 'mira' && state.snapshot.supports.mira.level >= 3) {
+      const before=unit.hp;
       unit.hp = Math.min(unit.maxHP, unit.hp + 2);
+      trackCombat(state,unit,'healing',unit.hp-before);
     }
     state.turn.acted = true;
     addLog(state, unit.name + ' guards (+' + guardBonus(unit) + ' Defense until next activation).');
@@ -3465,7 +3579,9 @@
         for (const target of allies) {
           if (!phase.marked.includes(point(target.x, target.y))) continue;
           const amount = target.guard ? Math.ceil(damage / 2) : damage;
+          const before=target.hp;
           target.hp = Math.max(0, target.hp - amount);
+          trackDamage(state,unit,target,before);
           state.onStrike?.(unit, target, null, amount, false, '', target.guard);
           addLog(state, 'Command pulse hits ' + target.name + ' for ' + amount + '.');
         }
@@ -3821,13 +3937,14 @@
       ...(adaptiveAI(state) ? {enemyAI:state.enemyAI} : {}),
       ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
+      ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
     }, ...previous].slice(0, archiveLimit);
     return profile;
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.phase !== 'failure' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
+    if (state.practice || state.phase !== 'failure' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -3856,7 +3973,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.phase !== 'victory' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state)) return null;
+    if (state.practice || state.phase !== 'victory' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -3973,7 +4090,7 @@
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
-    finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
+    combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
 })(globalThis);

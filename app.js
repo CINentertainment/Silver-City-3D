@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.50.0';
+const buildNumber = '0.51.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -20,6 +20,7 @@ let campSelection = '';
 let roomSelection = 'quarters';
 let decorSelection = 'bed';
 let archiveMission = 'rescue';
+let archiveContextIndex = 0;
 let missionDifficulty = briefing?.difficulty ?? 'agent';
 let epiloguePage = null;
 let trainingRecruit = 'rook';
@@ -256,7 +257,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
+    E.validCombatArchive(run) && validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -599,6 +600,68 @@ function epilogueScene(scene, replay) {
     '</div></section>';
 }
 
+const percent = (number,denominator) => denominator ? Math.round(number/denominator*100)+'%' : '—';
+function tacticalTable(title,headers,rows) {
+  return '<div class="table-scroll tactical-table"><table><caption>'+title+'</caption><thead><tr>'+
+    headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(row=>'<tr><th scope="row">'+row[0]+'</th>'+row.slice(1).map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+
+    '</tbody></table></div>';
+}
+function tacticalMetrics(totals) {
+  return [['Direct hit rate',percent(totals.hits,totals.strikes)+' ('+totals.hits+'/'+totals.strikes+')'],
+    ['Enemy HP removed',totals.damageDealt],['Squad HP lost',totals.damageTaken],['Direct finishes',totals.finishes],
+    ['HP restored',totals.healing],['Consumables recorded',totals.supplies],['Movement tiles',totals.tilesMoved]];
+}
+function recruitPerformance(rows,names,aggregate=false) {
+  const heading=aggregate?['Recruit','Attempts','Survived']:['Recruit','Outcome'];
+  const base=Object.entries(rows).map(([id,r])=>{
+    const identity=names.get(id)??'Recruit';
+    return [...(aggregate?[identity,r.attempts,r.survived+'/'+r.attempts]:[identity,r.survived?'Survived':'Down']),
+      r.hits+'/'+r.strikes,percent(r.hits,r.strikes),r.damageDealt,r.damageTaken,r.finishes,r.healing,r.supplies];
+  });
+  const support=Object.entries(rows).map(([id,r])=>[names.get(id)??'Recruit',r.criticalHits,r.counterStrikes,r.tilesMoved,r.interactions,
+    r.guards,r.overwatch,r.handoffs,r.assists,r.orders,r.links,r.reserves]);
+  return tacticalTable('Recruit combat performance',[...heading,'Hits / strikes','Hit rate','HP dealt','HP lost','Finishes','HP restored','Supplies'],base)+
+    '<details class="record"><summary>Movement and support breakdown</summary>'+
+    tacticalTable('Recorded tactical contributions',['Recruit','Critical hits','Counter strikes','Tiles moved','Interactions','Guards','Overwatch set','Handoffs','Assists','Orders','Links initiated','Reserves'],support)+'</details>';
+}
+function tacticalPerformance(report,names) {
+  if(!report)return '<p class="muted">Detailed combat telemetry was not recorded for this attempt. Legacy outcome and reward records are unchanged.</p>';
+  const totals=E.sumCombat(report);
+  return '<section class="performance-panel" aria-label="Tactical performance"><h3>Tactical performance</h3>'+
+    '<div class="performance-metrics">'+tacticalMetrics(totals).map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+    recruitPerformance(report.recruits,names)+
+    '<p class="muted">HP is actual HP changed, not forecast damage. Strikes include counters, Overwatch and linked follow-ups. Damage-over-time and terrain count as HP lost, not direct enemy HP removed or finishes. Restored HP includes self and crew aid. Tiles count recruit-controlled Move paths; forced movement is excluded.</p></section>';
+}
+function contextLabel(run,id) {
+  const difficulty=E.difficulties[run.difficulty??E.missionFor(id).difficulty??'agent'].label;
+  const variant=run.gauntlet?E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1):
+    run.directive?E.fieldDirectives[run.directive].title:run.patrol?E.patrolFormations[run.patrol].title:'Standard deployment';
+  return difficulty+' · '+variant+' · '+(run.enemyAI?enemyDoctrineLabel(run.enemyAI,run.difficulty):'Classic AI');
+}
+function archiveAnalytics(runs,id,names) {
+  if(!runs.length)return '';
+  const contexts=[...new Map(runs.map(run=>[E.combatContext(run,id),run])).keys()];
+  const index=contexts[archiveContextIndex]===undefined?0:archiveContextIndex;
+  const context=contexts[index],summary=E.combatAnalysis(runs,id,context);
+  const match=runs.filter(r=>E.combatContext(r,id)===context);
+  const fields=[['Retained attempts',summary.attempts],['Measured attempts',summary.measured+'/'+summary.attempts],
+    ['Clear rate',percent(summary.wins,summary.attempts)+' ('+summary.wins+'/'+summary.attempts+')'],
+    ['Recruit survival',percent(summary.survivalNumerator,summary.survivalDenominator)+' ('+summary.survivalNumerator+'/'+summary.survivalDenominator+')'],
+    ['Fastest retained clear',summary.bestRounds??'—'],['Fewest supplies on a retained clear',summary.bestSupplies??'—'],
+    ['Average rounds on clears',summary.averageWinRounds===null?'—':summary.averageWinRounds.toFixed(1)]];
+  const compare=match.map((r,i)=>['Attempt '+(runs.indexOf(r)+1),r.won?'Cleared':'Failed',r.summary.rounds,
+    r.summary.standing+'/'+r.summary.deployed,r.summary.suppliesUsed,
+    r.combat&&E.validCombatArchive(r)?percent(E.sumCombat(r.combat).hits,E.sumCombat(r.combat).strikes):'Not recorded']);
+  return '<section class="performance-panel"><h3>After-action analysis</h3><label>Comparable deployment '+
+    select('archive-context',contexts.map((c,i)=>option(String(i),contextLabel(runs.find(r=>E.combatContext(r,id)===c),id),String(index))).join(''),'Comparable deployment')+
+    '</label><p class="muted">Same mission, difficulty, directive or patrol, tour leg and AI generation. Up to '+E.archiveLimit+' retained attempts per mission; not lifetime statistics. Older attempts contribute outcomes only; no missing combat counts are assumed.</p>'+
+    '<div class="performance-metrics">'+fields.map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+    tacticalTable('Comparable recent outcomes',['Attempt (newest first)','Result','Rounds','Standing','Supplies','Direct hit rate'],compare)+
+    (summary.measured?'<h4>Measured squad totals</h4><div class="performance-metrics">'+tacticalMetrics(summary.totals).map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+      recruitPerformance(summary.recruits,names,true):'<p class="muted">No detailed combat measurements in this comparison group yet.</p>')+'</section>';
+}
+
 function archiveMenu() {
   const ids = [...Object.keys(E.episodes).filter(id => E.episodeUnlocked(profile, id)),
     ...(E.challengeUnlocked(profile) ? [E.relayChallenge.id] : []),
@@ -613,7 +676,7 @@ function archiveMenu() {
   const best = profile.records?.[selectedId];
   const bestValues = new Map(best ? missionMetricRows(best, mission) : []);
   const metrics = missionMetricRows(latest?.summary ?? best ?? {}, mission);
-  const comparison = latest || best ? '<div class="table-scroll"><table><caption>Latest run vs. best clear</caption>' +
+  const comparison = latest || best ? '<div class="table-scroll"><table><caption>Latest run vs. all-variant best clear</caption>' +
     '<thead><tr><th scope="col">Result</th><th scope="col">Latest run</th><th scope="col">Best clear</th></tr></thead><tbody>' +
     metrics.map(([label, value]) => '<tr><th scope="row">' + label + '</th><td>' + (latest ? value : '—') +
       '</td><td>' + (bestValues.get(label) ?? '—') + '</td></tr>').join('') +
@@ -624,7 +687,7 @@ function archiveMenu() {
     '</label>' + (selectedId === 'lastlight' && savedEpilogue() ?
       (epiloguePage === null ? button('epilogue-replay', 'Replay epilogue') : epilogueScene(savedEpilogue(), true)) : '') +
     '<p>Cleared on: ' + (clearedLabels.join(', ') || 'No clears yet') + '</p>' +
-    missionHonorsPanel(selectedId) + (Object.hasOwn(E.operations,selectedId)?directiveStatus(profile,selectedId):'') + comparison + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
+    missionHonorsPanel(selectedId) + (Object.hasOwn(E.operations,selectedId)?directiveStatus(profile,selectedId):'') + comparison + archiveAnalytics(runs,selectedId,names) + '<h3>Recent runs</h3>' + (runs.length ? runs.map((run, index) =>
       '<details class="record" data-key="archive-' + selectedId + '-' + index + '"><summary>' +
       (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + ' · ' + (run.won ? 'Cleared' : 'Failed') +
       ' · ' + E.difficulties[run.difficulty ?? mission.difficulty ?? 'agent'].label + '</summary><p>' + run.squad.map(unit => (names.get(unit.id) ?? unit.id) + ' · ' + unit.branch).join(' | ') +
@@ -636,7 +699,7 @@ function archiveMenu() {
       (run.enemyAI?'<p class="patrol-inline">'+enemyDoctrineLabel(run.enemyAI,run.difficulty)+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
       (run.orders?.length?'<ul class="order-history">'+run.orders.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(names.get(order.actor)??'Recruit')+'</li>').join('')+'</ul>':'')+
-      linkHistory(run.links,names)+reserveHistory(run.reserves,reserveArchiveNames(names,selectedId,run))+'<p>' + runRewards(run) + '</p></details>').join('') :
+      linkHistory(run.links,names)+reserveHistory(run.reserves,reserveArchiveNames(names,selectedId,run))+tacticalPerformance(E.validCombatArchive(run)?run.combat:undefined,names)+'<p>' + runRewards(run) + '</p></details>').join('') :
     '<p>No recent runs recorded. Finish an attempt to add it to the archive.</p>') + '</section>';
 }
 
@@ -2698,7 +2761,7 @@ function results() {
     (state.campCredits ? '<p>Command Post bonus · +' + state.campCredits + ' Credits</p>' : '') +
     (state.campJobReady ? '<p>Workshop kit ready to collect at Base Camp.</p>' : '') +
     (state.expeditionRemaining !== undefined ? '<p>Expedition · ' + expeditionProgress(state.expeditionRemaining) + '</p>' : '') +
-    gauntletResultPanel() + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() +
+    gauntletResultPanel() + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() + tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name]))) +
     (won && mission.departure ? boardingRoster() : '') +
     (state.fieldKitUses.length ? '<h3>Field kit effects</h3><ul>' + state.fieldKitUses.map(use =>
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
@@ -2994,7 +3057,14 @@ game.addEventListener('change', event => {
   }
   if (operation === 'archive-mission' && !state && menu === 'archive') {
     archiveMission = value;
+    archiveContextIndex = 0;
     epiloguePage = null;
+    render();
+    return;
+  }
+  if (operation === 'archive-context' && !state && menu === 'archive') {
+    const number=Number(value);
+    if(Number.isSafeInteger(number)&&number>=0&&number<E.archiveLimit)archiveContextIndex=number;
     render();
     return;
   }

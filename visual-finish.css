@@ -328,3 +328,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.grid-control-tile.target{outline:3px solid #fff1cb;outline-offset:-3px}
 .grid-control-preview,.grid-control-report{background:#292137;border:1px solid #a486be;border-radius:8px;padding:.65rem;color:#f1e5ff}
 .grid-control-report h3{margin:.2rem 0}
+
+/* 0.51 · evidence-based after-action analysis */
+.performance-panel{display:grid;gap:.8rem;margin:.9rem 0;padding:.9rem;border:1px solid rgba(172,146,224,.32);border-radius:12px;background:rgba(143,113,203,.065);min-width:0}
+.performance-panel h3,.performance-panel h4,.performance-panel p{margin:0}
+.performance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:.5rem;min-width:0}
+.performance-metrics>div{display:grid;gap:.3rem;align-content:start;padding:.7rem;border:1px solid rgba(172,146,224,.22);border-radius:8px;background:rgba(16,13,24,.32)}
+.performance-metrics strong{font-size:1.08rem;color:#e0d2ff;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.performance-metrics small{line-height:1.4}
+.tactical-table{max-width:100%;overflow-x:auto;min-width:0}
+.tactical-table th,.tactical-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.performance-panel label{display:grid;gap:.35rem;max-width:100%}
+.performance-panel select{min-width:0;max-width:100%}
