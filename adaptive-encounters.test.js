@@ -24,14 +24,14 @@ test('Adaptive rules are versioned for new eligible deployments; classic opening
   const p=profile();
   for(const id of ['service','siege','blackout'])for(const diff of Object.keys(E.difficulties)){
     const s=E.start(p,id,undefined,diff);
-    assert.equal(s.enemyAI,diff==='recruit'?undefined:1);
+    assert.equal(s.enemyAI,diff==='recruit'?undefined:2);
     assert.ok(E.validTacticalState(s));
   }
   assert.equal(E.start(p,'rescue',undefined,'commander').enemyAI,undefined);
   assert.equal(E.startTraining(p,'counter','rook').enemyAI,undefined);
   assert.equal(E.startChallenge(p,undefined,'commander').enemyAI,undefined);
   assert.equal(E.startOperation(p,'field-supply-recruit').enemyAI,undefined);
-  assert.equal(E.startOperation(p,supply,undefined,'surge').enemyAI,1);
+  assert.equal(E.startOperation(p,supply,undefined,'surge').enemyAI,2);
   assert.ok(E.beginGauntlet(p,'supplyline'));
   const leg=E.startGauntletLeg(p);
   assert.equal(leg.enemyAI,undefined);
@@ -89,7 +89,7 @@ test('Patrol layouts require a cleared exact variant, reject invalid combination
   assert.equal(E.startOperation(p,supply,undefined,'','unknown'),null);
   const s=E.startOperation(p,supply,undefined,'','staggered');
   for(const mutate of [
-    q=>q.patrol='unknown',q=>q.enemyAI=2,q=>delete q.enemyAI,
+    q=>q.patrol='unknown',q=>q.enemyAI=3,q=>delete q.enemyAI,
     q=>q.directive='sealed',q=>q.gauntlet={id:'supplyline',leg:0},
     q=>delete q.snapshot.records[supply],q=>get(q,'depot-guard').branch='Gun',
     q=>q.units.splice(q.units.findIndex(u=>u.id==='depot-lookout'),1)
@@ -167,7 +167,7 @@ test('Cooldowns, Overwatch and finite hazards are honored without bonus attacks 
   E.enemyTurn(s,rng);
   assert.ok(moves<=1&&attacks<=1);
   assert.ok(s.phase!=='battle'||E.active(s)!==a);
-  assert.equal(s.enemyAI,1);
+  assert.equal(s.enemyAI,2);
 });
 
 test('Adaptive relay and sabotage priorities are still resolved by the ordinary objective mechanics',()=>{
@@ -201,7 +201,7 @@ test('Formation replay victory and defeat archive the condition and retain ordin
   assert.ok(a&&b);
   for(const field of ['credits','styleTokens','stock','units','records','directiveClears','gauntletRecords','honors'])
     assert.deepEqual(b[field],a[field],field);
-  const run=b.runHistory[supply][0];assert.equal(run.patrol,'crossed');assert.equal(run.enemyAI,1);
+  const run=b.runHistory[supply][0];assert.equal(run.patrol,'crossed');assert.equal(run.enemyAI,2);
   assert.equal(run.firstClear,false);assert.ok(E.validEncounterArchive(b,run,supply));
   const loss=E.startOperation(b,supply,undefined,'','staggered');loss.phase='failure';
   const failed=E.archiveFailure(loss);assert.equal(failed.credits,b.credits);

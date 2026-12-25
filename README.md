@@ -1,6 +1,24 @@
-> **Current build 0.49.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.50.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.50.0 · Advanced Enemy AI and Tactical Coordination**
+
+New eligible Agent, Veteran and Commander deployments after the opening rescue use coordinated enemy AI (generation 2). Standard operations, Field Directives and alternate Patrol formations all use the same versioned decision system. Recruit, opening rescue, Training, Challenge Operations and fixed Gauntlet legs keep their classic behavior. Old suspended battles retain their previously stored AI generation (legacy classic or generation 1 adaptive); retry starts a new deployment with current rules. Older archive entries retain their original generation.
+
+Hostiles still make one legal move and one normal action. They assess the current initiative order and the remaining legal attack positions of living, unstunned hostile peers: a peer must still be due before the threatened recruit's next activation this round (or the recruit has already acted). A bounded follow-up preference considers estimated attack pressure and spent counters. When choosing an attack position, enemies can prefer opposite approach angles and actually exposed directional cover. These preferences do **not** add damage, special hit modifiers, team bonus attacks or guaranteed follow-ups. They avoid unnecessary crowding, unsafe tiles and Overwatch using the existing forecast, range and path rules. Expected incoming basic fire from still-due recruits at current positions informs defensive placement; wounded Veteran and Commander enemies may Guard instead of taking a poor exchange. Existing relay strikes, sabotage, boss pulses, support abilities, terrain, cooldowns, roots, stuns and action limits remain authoritative.
+
+| Difficulty | Coordinated behavior |
+| --- | --- |
+| Agent | Measured follow-up and attack-angle preference; no elective low-health defensive hold |
+| Veteran | Stronger teamwork and emphasis on defensive positioning |
+| Commander | More aggressive follow-up and cross-angle pressure; defensive hold when warranted |
+
+Vanguard, Skirmisher, Ranged Watch, Sentinel and Field Medic retain the earlier role capabilities, now with coordinated tendencies. Recon, Field Operation threat roster labels, individual unit inspection and suspended battle/Archive identify the doctrine. Field log records the chosen tactical intent (Coordinated follow-up, Cross-angle pressure, Cover flank, Field support, Defensive hold, Direct engagement or Advance and guard) when the ordinary action is reached; actual hit, miss, counter and aid lines remain the source of outcomes. This is static-board heuristic coordination, not a predictive script or promised attack; actual moves, earlier actions, losses, status changes and player choices can change decisions. Tactical Position Planner continues to show possible threats, not predicted enemy choices.
+
+No new enemy stats, assets/audio, abilities, maps, story, rewards, currencies, dependencies or save keys. Export a backup before updating, and do not downgrade after recording generation-2 progress. Standalone and web HTML rebuilt deterministically.
+
+Automated qualification: 218/218 game tests (209 prior plus 9 new); previously seeded 70 alternate patrols and 20 Grid Control variants cleared with prepared synthetic squads. Original Commander Glassline evacuation seed passes after aggression calibration. Exact published 0.49.0 comparison: 262 initial deployment states identical aside from eligible AI marker, 403 classic/adaptive old checkpoint cases and 10,982 exact state transitions. CIN Studios 1.12.0 paired backend and UI tests 152/152 and 59/59. Manual Windows visuals, keyboard/accessibility and normally progressed player balance remain pending.
 
 **Build 0.49.0 · Grid Control and Environmental Tactics**
 

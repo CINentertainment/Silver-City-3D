@@ -48,7 +48,7 @@ test('30 optional specialist variants preserve enemy identities, stats, maps, de
       assert.ok(E.skills[u.aiSkill].enemyOnly);seen.add(u.aiSkill);
     }
     assert.equal(actual.filter(u=>E.enemyRole(u)==='medic').length,patrol==='support'?1:0);
-    assert.equal(s.enemyAI,1);assert.equal(s.patrol,patrol);
+    assert.equal(s.enemyAI,2);assert.equal(s.patrol,patrol);
     assert.deepEqual(E.battleMission(s).enemies,expected);
   }
   assert.equal(count,30);assert.deepEqual([...seen].sort(),Object.values(skills).sort());

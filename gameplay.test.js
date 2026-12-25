@@ -815,7 +815,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.equal(game.run('fieldDirective'),'');
     game.click('operation-deploy',id);
     assert.equal(game.checkpoint().suspended.battle.patrol,'staggered');
-    assert.equal(game.checkpoint().suspended.battle.enemyAI,1);
+    assert.equal(game.checkpoint().suspended.battle.enemyAI,2);
     assert.match(game.panel.innerHTML,/Staggered Watch/);
     const starts=game.run("JSON.stringify(state.units.filter(u=>u.side==='enemy').map(u=>[u.id,u.x,u.y]))");
     game=openGame(file,game.storage);
@@ -838,7 +838,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     game.click('prep');
     game.click('menu','archive');game.change('archive-mission',id);
     assert.match(game.panel.innerHTML,/Patrol formation · Staggered Watch/);
-    assert.match(game.panel.innerHTML,/Adaptive enemies/);
+    assert.match(game.panel.innerHTML,/Coordinated · Agent/);
     assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory['field-supply-standard'][0].patrol"),'staggered');
     for(const mutation of [
       "profile.runHistory['field-supply-standard'][0].enemyAI=7",
@@ -966,5 +966,33 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.match(game.panel.innerHTML,/Phase switched for this round/);
     assert.equal(game.run("E.gridHazards(state).join(' ')"),'4,2 4,3 7,5 8,5');
     assert.equal(game.checkpoint().suspended.battle.gridControlsUsed[0].id,'phase');
+  });
+}
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' distinguishes coordinated deployments from legacy adaptive checkpoints and restores exact AI marker',()=>{
+    const p=E.newProfile();p.clears={rescue:1};
+    const id='field-supply-standard',storage=new Map([[saveKey,JSON.stringify(p)]]);
+    let game=openGame(file,storage);game.click('menu','operations');
+    assert.match(game.panel.innerHTML,/Coordinated · Agent/);
+    assert.match(game.panel.innerHTML,/Coordinated · Veteran/);
+    assert.match(game.panel.innerHTML,/Coordinated · Commander/);
+    assert.match(game.panel.innerHTML,/Classic enemies/);
+    game.click('operation-deploy',id);
+    const saved=game.checkpoint();assert.equal(saved.suspended.battle.enemyAI,2);
+    game=openGame(file,storage);assert.match(game.panel.innerHTML,/Coordinated · Agent/);
+    game.click('resume-battle');
+    game.run("inspected='depot-lookout';render();");
+    assert.match(game.panel.innerHTML,/Maintains room and firing space/);
+    assert.match(game.panel.innerHTML,/Behavior is a tendency, not a guaranteed action/);
+    // Resume a synthetic version-1 checkpoint, retaining its exact prior generation.
+    const legacy=E.copy(saved);legacy.suspended.battle.enemyAI=1;
+    const oldStore=new Map([[saveKey,JSON.stringify(legacy)]]);
+    let old=openGame(file,oldStore);assert.match(old.panel.innerHTML,/Adaptive enemies/);
+    old.click('resume-battle');assert.equal(old.run('state.enemyAI'),1);
+    old.run("inspected='depot-lookout';render();");
+    assert.match(old.panel.innerHTML,/Ranged Watch/);assert.doesNotMatch(old.panel.innerHTML,/Behavior is a tendency/);
+    old.run("state.phase='failure';render();");old.click('retry');assert.equal(old.run('state.enemyAI'),2);
+    assert.equal(old.checkpoint().runHistory[id][0].enemyAI,1);
   });
 }

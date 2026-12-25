@@ -1,3 +1,11 @@
+# Build 0.50.0 acceptance checklist
+
+1. Back up your existing save. Resume a classic or 0.49.0 adaptive suspended battle and verify its original doctrine remains intact. Start a new eligible Agent battle, then Veteran and Commander. Check the label and role behavior in Threat roster, Tactical recon and unit inspection; Recruit, initial rescue, practice, challenge and fixed Gauntlet rules remain classic.
+2. Observe enemy follow-up attacks before an allied activation, a changed attack angle when another hostile threatens the target, and a directional cover flank. Inspect hit/damage forecast: the new preferences do not themselves change combat odds or damage. Root, stun, spent counters, closed gates and occupied destinations must still block illegal actions.
+3. Test a wounded Veteran/Commander sentinel in an exposed position versus a healthy one. Defensive Guard is an ordinary action, not an extra turn. Compare Agent behavior. Check that incoming Overwatch, grid patterns, skills/cooldowns, medic aid, relay strikes, sabotage and boss pulse still resolve normally. Read actual outcome logs separately from tactical intent.
+4. Suspend after enemy movement/attack, reload, verify version and complete checkpoint. Fail/retry (a new deployment uses current rules), win, review Archive, export/import. No extra replay rewards or changes to the save key; do not downgrade a save containing generation-2 progress.
+5. Play new Agent, Veteran and Commander campaign and field variants with normally progressed squads, particularly timed relay and evacuation missions; compare practical balance, reactivity, coordination, response time and any turn stalls. Verify Grid, Enhanced and Performance views and keyboard/accessibility at desktop and narrow widths. Prepared synthetic playthroughs and simulated DOM checks do not replace manual acceptance.
+
 # Build 0.49.0 acceptance checklist
 
 1. Export a save backup and update both builds. Clear an exact Field Operation difficulty, then select Grid Control. Verify no stacking with other directives/patrols and standard/uncleared cases stay unchanged. Review current 80 clearance total and Grid control recon coordinates.

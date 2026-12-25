@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.50.0 · Advanced Enemy AI and Tactical Coordination
+
+- Generation-2 role-aware hostile planner for new eligible Agent/Veteran/Commander deployments; classic and generation-1 saved battles retain their exact original rules. Recruit, opening rescue, Training, Challenges and fixed Gauntlets remain classic. No extra movement/actions, stat boosts, new content or rewards.
+- Deterministic bounded same-round peer follow-up and cross-angle targeting, directional cover exposure, nearby ally spacing, incoming basic-fire exposure and wounded defensive Guard. Agent measured, Veteran defensive, Commander aggressive. Reuses existing paths, forecasts, abilities, cooldowns, hazards and objective priorities; no hidden reservations, guaranteed moves or predicted player inputs.
+- Doctrine and role tendency readouts in recon/operation selection and inspection; chosen intent in the ordinary field log; generation recorded in suspend/resume and Archive. Legacy generation values accepted, unknown values rejected. Same save key/backup format; export before update, do not downgrade after saving new progress.
+- Exact 0.49.0 initial deployments/legacy checkpoints compared (262 / 403 / 10,982 state transitions). 218/218 game and 211/211 paired Studio automated tests, both HTML editions, 90 seeded alternate patrol/Grid Control victories, original Commander Glassline evacuation pass. Isolated launcher and live HTTP/CSP parity. Manual Windows visuals, keyboard and human balance acceptance pending.
+
 # Silver City 3D · Build 0.49.0 · Grid Control and Environmental Tactics
 
 - Fourth opt-in Field Directive across all 20 cleared operation variants (80 total clearances). Four alternating marked floor tiles, same 4/2 HP end-of-activation grid damage for either side. Original map, statistics, objectives, enemy roster, story and other deployment conditions unchanged.
