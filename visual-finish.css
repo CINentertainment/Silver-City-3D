@@ -366,3 +366,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .journal-pager{justify-content:center;margin:1rem 0}
 .journal-dossier{border-color:#9580bc}
 @media(max-width:540px){.journal-entry,.journal-milestones article{padding:.75rem}.journal-filters label{flex-basis:100%}.journal-metrics{font-size:.88rem}}
+
+/* Isolated simulation desk */
+.workshop-options,.workshop-slots,.workshop-preview {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:14px 0
+}
+.workshop-options label {display:grid;gap:6px;color:var(--muted,#c8b8dc);font-size:.9rem}
+.workshop-options select {width:100%;min-width:0}
+.workshop-slot {border:1px solid rgba(191,160,231,.26);border-radius:12px;padding:12px;background:rgba(190,150,246,.045)}
+.workshop-slot h3 {margin-top:0}
+.workshop-slot p {color:#d0c2e1;line-height:1.45;font-size:.9rem;overflow-wrap:anywhere}
+.workshop-preview>div,.workshop-preview>section {min-width:0}
+.workshop-panel .objective {border-left:3px solid #bba0e8;padding-left:12px}

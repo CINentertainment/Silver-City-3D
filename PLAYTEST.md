@@ -1,3 +1,14 @@
+# Build 0.53.0 acceptance checklist
+
+**Tactical Challenge Workshop**
+
+- Export an existing save before updating. Verify that campaign progress, equipment, stock and other records remain present; new game shows empty practice history.
+- Open Challenge Workshop. Choose any formation, 2–4 opponents, compact/spread deployment, four difficulty levels, clear/survive objectives, 4/6/8 rounds, equipped/temporary/no supplies, and full/wounded start. Verify preview slots and board placement, targets and real enemy activity.
+- Save scenario A, change settings, load A and verify exact restoration; replace/delete only after explicit confirmation. Reload and import/export to verify persistence.
+- Win by eliminating all hostiles, survive the full limit, lose by squad defeat and miss the clear deadline. Confirm result measurements, exact totals, no double settlement, and no campaign progression changes. Compare campaign inventory, loadouts, rank, currency, honors, journal, camp jobs and expeditions before/after.
+- Exit or restart mid-simulation, or close/reload the browser. No completed record or suspended campaign mission may be created. Subsequently deploy a normal mission, confirm a move, and verify ordinary save/resume.
+- Check narrow-width configuration, both render modes, keyboard focus/controls, scene animations and the post-operation performance table. Real human Windows/hosted acceptance remains pending.
+
 # Build 0.52.0 acceptance checklist
 
 1. Export a 0.51.0 save; open the updated game, then open **Journal**. Verify existing clears, older detailed records and revealed milestones but no invented past timeline entries. Resume a pre-journal suspended checkpoint, complete it and verify exactly one attempt appears.

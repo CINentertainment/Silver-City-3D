@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.52.0';
+const buildNumber = '0.53.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -33,6 +33,8 @@ let missionDifficulty = briefing?.difficulty ?? 'agent';
 let epiloguePage = null;
 let trainingRecruit = 'rook';
 let trainingBranch = '';
+let workshopDraft = E.copy(E.workshopDefault);
+let workshopPending = null;
 let expeditionTeam = [];
 let pendingBackup = null;
 let presetPreview = '';
@@ -828,7 +830,7 @@ function openJournalArchive(value){
 }
 
 const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
-  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive' };
+  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive' };
 
 function audioControls() {
   return '<div class="row" role="group" aria-label="Audio settings">' +
@@ -877,6 +879,61 @@ function trainingMenu() {
     '</div>';
 }
 
+const workshopLabels={formation:'Enemy formation',count:'Opponent count',deployment:'Squad deployment',objective:'Objective',
+  rounds:'Round limit',supplies:'Supply condition',condition:'Starting health',difficulty:'Difficulty'};
+const workshopOutcomes={cleared:'Arena cleared',survived:'Survival achieved','squad-lost':'Squad lost','time-limit':'Time limit reached'};
+function workshopDescription(config) {
+  return Object.keys(workshopLabels).map(k=>E.workshopChoices[k][config[k]]).join(' · ');
+}
+function workshopMenu() {
+  if(!E.validWorkshop(profile))return '<section class="panel"><h2>Tactical Challenge Workshop</h2><p>Workshop records are invalid. Restore a valid backup to use this desk. Campaign data has not been changed.</p></section>';
+  const w=E.workshopData(profile),mission=E.workshopMission(workshopDraft);
+  const ready=E.roster(profile).filter(r=>profile.units[r.id].deployed);
+  const allowed=ready.length>0&&ready.length<=E.deploymentLimit&&ready.every(r=>!E.expeditionAway(profile,r.id))&&w.total<E.workshopMaxAttempts;
+  const controls=Object.entries(workshopLabels).map(([key,label])=>'<label>'+label+' '+select('workshop-'+key,
+    Object.entries(E.workshopChoices[key]).map(([value,name])=>option(value,name,String(workshopDraft[key]))).join(''),label)+'</label>').join('');
+  const deployment=E.deploymentPositions(profile,mission);
+  const slots=E.workshopSlots.map(slot=>{
+    const saved=w.presets[slot];
+    return '<article class="workshop-slot"><h3>Scenario '+slot+'</h3><p>'+ (saved?workshopDescription(saved):'Empty scenario slot')+'</p><div class="row">'+
+      button('workshop-store',saved?'Replace '+slot:'Save to '+slot,slot)+
+      (saved?button('workshop-load','Load '+slot,slot)+button('workshop-delete','Delete '+slot,slot):'')+'</div></article>';
+  }).join('');
+  const pending=workshopPending?'<div class="notice" role="status">'+(workshopPending.action==='workshop-store'?'Replace':'Delete')+
+    ' Scenario '+workshopPending.slot+'? '+button('workshop-confirm','Confirm')+button('workshop-cancel','Cancel')+'</div>':'';
+  return '<section class="panel workshop-panel"><h2>Tactical Challenge Workshop</h2><p>Build a combat simulation with your current deployed squad. Opponents actively fight; results and presets are separate from story missions. No campaign rewards, unlocks, injuries or supply loss.</p>'+
+    '<div class="workshop-options">'+controls+'</div><p class="objective"><strong>Objective</strong> · '+mission.objective+'</p>'+
+    '<div class="workshop-preview">'+tacticalTable('Squad starting positions',['Recruit','Branch','Tile'],deployment.map(r=>[r.name,profile.units[r.id].branch,coordinate(r.x,r.y)]))+
+    tacticalTable('Simulated opponents',['Opponent','Branch','Base HP','Tile'],mission.enemies.map(e=>[e.name,e.branch,e.hp,coordinate(e.x,e.y)]))+'</div>'+
+    '<p class="muted">Uses a fixed cover arena, current equipped branches, levels, gear and support bonuses. Tactical orders, reserve activations and squad links are unavailable. Simulated enemies use classic live AI. Aborted or refreshed simulations are not recorded.</p>'+
+    (!allowed?'<p class="notice">Deploy at least one available recruit (maximum four), and remain below the practice record limit.</p>':'')+
+    '<div class="row">'+button('workshop-start','Start simulation','',allowed?'class="primary"':'disabled')+button('workshop-default','Reset setup')+button('menu','Review squad','squad')+'</div></section>'+
+    '<section class="panel"><h3>Scenario presets</h3>'+pending+'<div class="workshop-slots">'+slots+'</div></section>'+
+    '<section class="panel"><h3>Practice progression</h3><div class="performance-metrics">'+
+    [['Completed simulations',w.total],['Objectives met',w.wins],['Success rate',percent(w.wins,w.total)]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+    '<p class="muted">Latest '+E.workshopLimit+' completed exercises retained. No rewards, campaign archive entries or competitive ranking.</p>'+
+    (w.recent.length?tacticalTable('Recent simulations',['Scenario conditions','Outcome','Rounds','Standing','Opponents down','Hit rate','HP dealt','HP lost','Supplies'],
+      w.recent.map(r=>[workshopDescription(r.config),workshopOutcomes[r.outcome],r.rounds,r.standing+'/'+r.deployed,r.enemiesDown+'/'+r.config.count,
+        percent(r.metrics.hits,r.metrics.strikes),r.metrics.damageDealt,r.metrics.damageTaken,r.suppliesUsed])):'<p>No completed simulations yet.</p>')+'</section>';
+}
+function workshopControls() {
+  return '<div class="row">'+button('workshop-retry','Restart simulation')+button('workshop-exit','Exit simulation')+'</div>';
+}
+function workshopResults() {
+  const config=state.workshop,summary=E.missionSummary(state),won=state.phase==='victory';
+  return '<section class="panel"><h2>'+(won?'Practice objective complete':'Practice objective not met')+'</h2><p>'+workshopOutcomes[state.workshopOutcome]+' · '+workshopDescription(config)+'</p>'+
+    '<div class="performance-metrics">'+[['Rounds',summary.rounds],['Standing',summary.standing+'/'+summary.deployed],
+      ['Opponents down',state.units.filter(u=>u.side==='enemy'&&u.hp<=0).length+'/'+config.count],['Supplies used',summary.suppliesUsed]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+    '<p class="muted">Simulation only. Campaign progression and original supplies are unchanged.</p>'+combatOutcome()+
+    tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name])))+
+    (message?'<p class="notice" role="status">'+message+'</p>':'')+workshopControls()+'</section>';
+}
+function commitWorkshop(candidate) {
+  if(!candidate)return false;
+  const original=profile;profile=candidate;
+  if(save())return true;
+  profile=original;return false;
+}
 function trainingControls() {
   return '<div class="row">' + button('training-reset', 'Reset drill') +
     button('training-exit', 'Exit practice') + '</div>';
@@ -1078,7 +1135,7 @@ function battleCheckpoint() {
 }
 
 function checkpointActiveBattle() {
-  if (state?.phase !== 'battle' || state.practice) return;
+  if (state?.phase !== 'battle' || state.practice || state.workshop || state.episode==='workshop') return;
   const checkpoint = battleCheckpoint();
   const data = JSON.stringify(checkpoint);
   if (suspendedBattle && data === savedBattleData) return;
@@ -1092,6 +1149,7 @@ function checkpointActiveBattle() {
 }
 
 function suspendBattle() {
+  if(!state||state.workshop||state.episode==='workshop')return;
   const original = suspendedBattle;
   suspendedBattle = battleCheckpoint();
   if (!save()) {
@@ -1131,6 +1189,7 @@ function hub() {
   if (menu === 'journal') return top + journalMenu();
   if (menu === 'challenges') return top + challengeMenu();
   if (menu === 'training') return top + trainingMenu();
+  if (menu === 'workshop') return top + workshopMenu();
   if (menu === 'saves') return top + saveMenu();
   if (menu === 'supplies') return top + supplyMenu();
   const yardLink = E.episodeClears(profile, 'annexcommander') ?
@@ -2249,7 +2308,7 @@ function board(unit) {
     '<span class="field-location">Lower Section · ' + mission.location + '</span></div>' +
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
-    (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
+    (state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
     (['surge','gridcontrol'].includes(state.directive)?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
     (state.directive==='gridcontrol'?'<p class="legend">Lavender ⊥ Grounding Station · ⇄ Phase Switch · × Spent console. Both are walkable floor.</p>':'') +
     '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
@@ -2469,7 +2528,7 @@ function battle() {
     mission.controlZones? 'Stations '+E.controlStatus(state).filter(z=>z.held).length+'/2 occupied · Consecutive round-end holds '+state.controlHeld+'/'+E.controlRequired(state):
     mission.evacuation?(!E.evacuationOpen(state)?'Defeat the Aperture Warden · exits locked':
       'Exit open · Squad evacuated '+E.missionSummary(state).squadBoarded+'/'+E.missionSummary(state).deployed+' · '+(state.evacStart===undefined?'First departure starts the timer':'Exit closes at end of round '+E.evacuationDeadline(state))):'';
-  const objective = glasslineObjective || civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
+  const objective = state.workshop ? mission.objective+' · Opponents remaining '+E.live(state).filter(u=>u.side==='enemy').length : glasslineObjective || civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
     'Activate both breakers' : 'Both breakers online · Reach the control station') +
     ' · ' + Object.entries(junction).map(([id, gate]) => (id === 'A' ? 'Ⅰ ' : 'Ⅱ ') + gate.name + ' gate ' + state.gates[id]).join(' · ') :
     escort ? (state.units.some(actor => actor.civilian) ?
@@ -2492,7 +2551,7 @@ function battle() {
   const info = watched ?? unit;
   return '<section class="panel battle-heading"><div class="row spread"><h2>Round ' + state.round +
     (state.practice ? '' : ' · ' + E.difficulties[E.battleDifficulty(state)].label) + '</h2>' +
-    (state.practice ? trainingControls() : '<div class="row">' +
+    (state.workshop ? workshopControls() : state.practice ? trainingControls() : '<div class="row">' +
       (state.episode === 'rescue' && (rescueTipsDismissed || (E.episodeClears(profile, 'rescue') && !replayRescueTips)) ?
         button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', state.gauntlet?'Abort gauntlet':'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
@@ -2867,6 +2926,7 @@ function fieldEnvironment() {
 }
 
 function results() {
+  if(state.workshop)return workshopResults();
   if (state.practice) return '<section class="panel"><h2>' +
     (state.phase === 'victory' ? 'Drill complete' : 'Drill ended') +
     '</h2><p>Reset to try the same setup again.</p>' + trainingControls() + '</section>';
@@ -2928,8 +2988,15 @@ function render(enemyPlayback = false) {
   }
   if (attackFrames.length) combatReport = attackFrames;
   if (state) recordSquadRadio(state);
-  if (state?.phase === 'victory' && !state.practice && !state.settled) settleVictory();
-  if (state?.phase === 'failure' && !state.practice && !state.settled) {
+  if(state?.workshop&&state.phase!=='battle'&&!state.settled){
+    const candidate=E.settleWorkshop(profile,state);
+    if(candidate){
+      profile=candidate;
+      if(!save())message='Practice result recorded for this session only; browser storage unavailable.';
+    }else message='Practice result could not be recorded. Campaign data was not changed.';
+  }
+  if (state?.phase === 'victory' && !state.practice && !state.workshop && !state.settled) settleVictory();
+  if (state?.phase === 'failure' && !state.practice && !state.workshop && !state.settled) {
     profile = E.archiveFailure(state);
     suspendedBattle = null;
     if (!save()) message = 'This run was archived for this session only.';
@@ -3187,6 +3254,14 @@ game.addEventListener('change', event => {
     render();
     return;
   }
+  if (!state && !suspendedBattle && menu === 'workshop' && operation.startsWith('workshop-')) {
+    const key=operation.slice(9);
+    if(Object.hasOwn(E.workshopChoices,key)&&Object.hasOwn(E.workshopChoices[key],value)){
+      const candidate={...workshopDraft,[key]:['count','rounds'].includes(key)?Number(value):value};
+      if(E.validWorkshopConfig(candidate))workshopDraft=candidate;
+    }
+    workshopPending=null;render();return;
+  }
   if (!state && menu === 'training' && operation === 'training-branch') {
     const recruit = E.roster(profile).find(unit => unit.id === trainingRecruit && !E.expeditionAway(profile, unit.id)) ??
       E.roster(profile).find(unit => !E.expeditionAway(profile, unit.id));
@@ -3319,6 +3394,39 @@ game.addEventListener('click', event => {
     render();
     return;
   }
+  if(!state&&menu==='workshop'&&action.startsWith('workshop-')){
+    const w=E.workshopData(profile);
+    if(!E.validWorkshop(profile)){render();return;}
+    if(action==='workshop-start'){
+      workshopPending=null;
+      state=E.startWorkshop(profile,workshopDraft);
+      if(state){wireAnimations(state);resetControls();hubNotice='';}
+      else hubNotice='Cannot start this simulation with the current squad.';
+    }else if(action==='workshop-default'){workshopDraft=E.copy(E.workshopDefault);workshopPending=null;}
+    else if(action==='workshop-load'&&E.workshopSlots.includes(value)&&w.presets[value]){
+      workshopDraft=E.copy(w.presets[value]);workshopPending=null;hubNotice='Scenario '+value+' loaded.';
+    }else if(action==='workshop-store'&&E.workshopSlots.includes(value)){
+      if(w.presets[value])workshopPending={action,slot:value,config:E.copy(workshopDraft)};
+      else hubNotice=commitWorkshop(E.saveWorkshopPreset(profile,value,workshopDraft))?'Scenario '+value+' saved.':'Could not save scenario.';
+    }else if(action==='workshop-delete'&&E.workshopSlots.includes(value)&&w.presets[value])workshopPending={action,slot:value};
+    else if(action==='workshop-cancel')workshopPending=null;
+    else if(action==='workshop-confirm'&&workshopPending){
+      const {action:pending,slot,config}=workshopPending;
+      const next=pending==='workshop-store'?E.saveWorkshopPreset(profile,slot,config):E.deleteWorkshopPreset(profile,slot);
+      hubNotice=commitWorkshop(next)?'Scenario '+slot+(pending==='workshop-store'?' saved.':' deleted.'):'Could not save scenario change.';
+      workshopPending=null;
+    }
+    render();return;
+  }
+  if(state?.workshop&&['workshop-retry','workshop-exit'].includes(action)){
+    const config=E.copy(state.workshop);
+    clearTimeout(enemyTimer);enemyTimer=null;
+    state=action==='workshop-retry'?E.startWorkshop(profile,config):null;
+    workshopDraft=config;workshopPending=null;menu='workshop';hubNotice='';
+    if(state)wireAnimations(state);
+    resetControls();render();return;
+  }
+  if(state?.workshop&&['deploy','retry','abort','prep','next','suspend-battle','results-journal','results-home','review-loadout','yard-open','readiness-operations'].includes(action))return;
   if (!state && menu === 'journal' && action.startsWith('journal-')) {
     if(action==='journal-section'&&Object.hasOwn(journalSections,value)){
       journalSection=value;journalPage=0;journalDossier='';
@@ -3376,7 +3484,7 @@ game.addEventListener('click', event => {
     render();
     return;
   }
-  if (action === 'suspend-battle' && state?.phase === 'battle' && !state.practice) {
+  if (action === 'suspend-battle' && state?.phase === 'battle' && !state.practice && !state.workshop) {
     suspendBattle();
     render();
     return;
@@ -3569,6 +3677,7 @@ game.addEventListener('click', event => {
       hubNotice = '';
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
+      workshopPending=null;
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;

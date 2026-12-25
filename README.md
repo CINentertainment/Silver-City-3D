@@ -1,6 +1,20 @@
-> **Current build 0.52.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.53.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.53.0 · Tactical Challenge Workshop**
+
+Open **Challenge Workshop** from Field Command, including on a fresh campaign. It is an independent combat simulation mode, not a story mission or an extension of passive Training Grounds drills.
+
+- Choose a Balanced Patrol, Close Pressure or Ranged Screen formation; select two, three or four active simulated opponents. Choose compact or spread squad positions, Recruit/Agent/Veteran/Commander difficulty, equipped supplies / a temporary practice kit / no supplies, and full or 60% starting HP. Inspect both sides' starting positions before deployment.
+- Choose **Clear the arena** (defeat all opponents before the round limit) or **Survive the exercise** (at least one recruit standing after the selected number of full rounds, or eliminate all opponents earlier). The four-, six- and eight-round limits apply to both objectives; losing the entire squad fails either objective. The fixed cover arena and classic live enemy AI use existing combat, status, initiative, terrain, support, guard, forecast and equipment rules. No free-form map or individual-enemy editor; the formation, size and conditions are configurable from the curated choices.
+- Use the current deployed, available squad and copied loadouts, equipment, support, camp HP and existing bond HP bonuses. Temporary medical kits and consumed equipment remain in the simulation. Tactical Orders, Reserve Activations and squad links do not participate in the workshop.
+- Save exact scenario settings to three preset slots, load or explicitly replace/delete them, and retry the same settings. The slots store scenario options, not a frozen squad or random seed. Update the deployed squad separately. Existing passive Training Grounds and reward-bearing Challenge Operations are unchanged.
+- Completed exercises report detailed per-recruit performance through the existing telemetry interface and maintain independent total/success counts and the most recent 12 aggregate summaries. No campaign currency, recruit XP, unlocks, item consumption, injury, bonds, campaign archive/journal entries, camp job or expedition progress. Aborted/restarted/closed unfinished exercises have no record; an active simulation never becomes a campaign checkpoint.
+- Workshop data is an optional validated extension of the existing version-1 save and backup. Three presets and 12 retained aggregate records are bounded, and older saves have no inferred workshop history. Export a backup before updating. Do not use an older build to expect the new desk or its validation. Local simulations are not a competitive anti-cheat system.
+
+Automated qualification: **252/252 game tests** (240 prior plus eight workshop engine and four packaged interface tests); **177/177 Studio Python** and **71/71 Studio DOM** tests on the exact published 1.15.0 tree. In 144 synthetic actual-AI scenarios with 3,792 activations, each terminal record validated and the original profiles were unchanged. A representative full measured archive, 60 journal entries, all three practice presets and 12 practice summaries plus one suspended campaign remained 791,646 UTF-8 bytes under the 1 MiB limit; not a maximum-size proof. Reproducible standalone and web builds, local launcher and loopback HTTP/CSP verification passed. Human Windows visual/keyboard, representative gameplay and hosted acceptance remain pending.
+
 
 **Build 0.52.0 · Campaign Journal and Mission Codex**
 

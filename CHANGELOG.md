@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.53.0 · Tactical Challenge Workshop
+
+- New standalone practice desk using a fixed original simulation arena, active classic enemy AI, three formations and two-to-four opponents, two squad deployment layouts, four difficulties, two objectives with configurable round limits, three supply conditions and optional wounded start.
+- Three validated scenario slots with explicit replace/delete, live per-recruit after-action details, independent completed/success totals and 12 retained summaries; no new progression grant, story canon, campaign archive, injury, economy or save-key changes.
+- Workshop snapshots are never suspended campaign checkpoints. Normal campaign settlement rejects workshop battles; independent settlement changes only the optional workshop record once for a completed exercise.
+- Rebuilt standalone and web editions. All prior campaign, field operation, gauntlet, archive and training behavior retains the existing rules. Source-only release; no new external dependencies.
+
 # Silver City 3D · Build 0.52.0 · Campaign Journal and Mission Codex
 
 - Persistent newest-first cross-operation timeline: 60 compact terminal-attempt summaries, total recorded attempt count, outcomes/difficulty/variant, first clear, rounds, standing squad and supply use. Search, filters, pagination. Optional new save data; no inferred legacy ordering or dates.

@@ -1103,3 +1103,82 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.equal(tampered.run('profile.journal.total'),14);
   });
 }
+
+for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) {
+  test(file+' configures and preserves exact workshop presets, plays isolated measured simulation and reloads',()=>{
+    const original=E.newProfile();
+    const save=new Map([[saveKey,JSON.stringify(original)]]);
+    let game=openGame(file,save);
+    game.click('menu','workshop');
+    assert.match(game.panel.innerHTML,/Tactical Challenge Workshop/);
+    assert.match(game.panel.innerHTML,/No completed simulations yet/);
+    game.change('workshop-formation','ranged');
+    game.change('workshop-count','2');
+    game.change('workshop-objective','survive');
+    game.change('workshop-rounds','4');
+    game.change('workshop-difficulty','recruit');
+    game.change('workshop-supplies','kit');
+    game.change('workshop-condition','wounded');
+    game.change('workshop-deployment','spread');
+    const expected={formation:'ranged',count:2,deployment:'spread',objective:'survive',rounds:4,supplies:'kit',condition:'wounded',difficulty:'recruit'};
+    assert.match(game.panel.innerHTML,/Sim Crossbow 2/);
+    game.click('workshop-store','A');
+    assert.deepEqual(game.checkpoint().workshop.presets.A,expected);
+    game.change('workshop-count','4');
+    game.click('workshop-store','A');
+    assert.match(game.panel.innerHTML,/Replace Scenario A\?/);
+    game.click('workshop-cancel');
+    assert.deepEqual(game.checkpoint().workshop.presets.A,expected);
+    game.click('workshop-load','A');
+    game.change('workshop-count','5'); // rejected by the closed catalog
+    game.click('workshop-start');
+    assert.equal(game.run('state.episode'),'workshop');
+    assert.equal(game.run('state.workshop.count'),2);
+    assert.match(game.panel.innerHTML,/Keep at least one recruit standing for 4 full rounds/);
+    assert.doesNotMatch(game.panel.innerHTML,/Suspend battle/);
+    assert.equal(game.checkpoint().suspended,undefined);
+    // Actual simulated activations, including opposing AI, through completion.
+    game.run(`while(state.phase==='battle'){
+      if(E.active(state).side==='enemy')E.enemyTurn(state,()=>.5);
+      else{E.guard(state);E.finishTurn(state);}
+    } render();`);
+    assert.match(game.panel.innerHTML,/Practice objective (complete|not met)/);
+    assert.match(game.panel.innerHTML,/Recruit combat performance/);
+    const result=game.checkpoint();
+    assert.equal(result.workshop.total,1);assert.equal(result.workshop.recent[0].rounds,4);
+    assert.deepEqual(result.workshop.recent[0].config,expected);
+    const {workshop,...campaign}=result;
+    assert.deepEqual(campaign,original);
+    game.run('render()');assert.equal(game.checkpoint().workshop.total,1);
+    game.click('workshop-exit');
+    assert.match(game.panel.innerHTML,/Recent simulations/);
+    game=openGame(file,game.storage);
+    game.click('menu','workshop');assert.match(game.panel.innerHTML,/Recent simulations/);
+    assert.deepEqual(game.checkpoint().workshop,result.workshop);
+    // Version-1 backup validates the complete new optional record and rejects malformed data.
+    assert.equal(game.run('E.validWorkshop(readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile})))'),true);
+    assert.throws(()=>game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile:{...profile,workshop:{...profile.workshop,total:42}}}))'),/Invalid save data/);
+    game.click('workshop-delete','A');game.click('workshop-confirm');
+    assert.equal(game.checkpoint().workshop.presets.A,undefined);
+    assert.equal(game.checkpoint().workshop.total,1);
+  });
+
+  test(file+' workshop restart/exit is not a campaign checkpoint or completed attempt',()=>{
+    const initial=E.newProfile();
+    const game=openGame(file,new Map([[saveKey,JSON.stringify(initial)]]));
+    game.click('menu','workshop');
+    game.click('workshop-start');
+    const initialHP=game.run('state.units.find(u=>u.id==="rook").hp');
+    game.run('state.units.find(u=>u.id==="rook").hp=1;render()');
+    assert.deepEqual(game.checkpoint(),initial);
+    game.click('workshop-retry');
+    assert.equal(game.run('state.units.find(u=>u.id==="rook").hp'),initialHP);
+    game.click('workshop-exit');
+    assert.deepEqual(game.checkpoint(),initial);
+    game.click('menu','campaign');game.click('deploy');
+    assert.equal(game.checkpoint().suspended.battle.episode,'rescue');
+    assert.equal(game.checkpoint().suspended.battle.workshop,undefined);
+    game.click('abort');
+    assert.equal(game.checkpoint().suspended,undefined);
+  });
+}
