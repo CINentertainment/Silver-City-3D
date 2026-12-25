@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.48.0';
+const buildNumber = '0.49.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -256,7 +256,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    validGlasslineRun(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
+    validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -631,6 +631,7 @@ function archiveMenu() {
       '</p>' + missionMetrics(run.summary, mission) +
       (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
+      gridControlHistory(run.gridControlsUsed,new Map(E.roster(profile).map(u=>[u.id,u.name])))+
       (run.patrol?'<p class="patrol-inline">Patrol formation · '+E.patrolFormations[run.patrol].title+'</p>':'')+
       (run.enemyAI===1?'<p class="patrol-inline">Adaptive enemies</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
@@ -1346,6 +1347,37 @@ function patrolSelector() {
     '<p>'+(fieldPatrol?E.patrolFormations[fieldPatrol].detail:'Choose an alternate formation after clearing a difficulty variant.')+'</p>'+
     '<p class="muted">Same enemy identities and base statistics. Specialist Patrol and Support Detail add hostile abilities on cleared Agent, Veteran and Commander variants. Standard replay rewards; no extra bonus. Formations and Field Directives cannot stack. Open Threat roster to review starts and abilities.</p></section>';
 }
+function gridControlRecon(id) {
+  const info=E.gridControlStatus({episode:id,directive:'gridcontrol',round:1,gridControlsUsed:[]});
+  return '<details class="grid-control-recon"><summary>Grid control recon · two single-use consoles</summary>'+
+    '<p>Pattern A: '+info.active.join(' · ')+'<br>Pattern B: '+info.next.join(' · ')+'</p>'+
+    info.controls.map(c=>'<p><strong>'+c.title+' · '+coordinate(c.x,c.y)+'</strong> — '+c.detail+'</p>').join('')+
+    '<p class="muted">Stand on or adjacent to a console and use Interact. Only one control per round; no switching while grounded. No instant damage; marked tiles hurt either side at activation end.</p></details>';
+}
+function gridControlHUD() {
+  const info=E.gridControlStatus(state);
+  if(!info)return '';
+  return '<div class="grid-control-hud"><p class="grid-control-state">'+
+    (info.grounded?'Grounded through round '+info.groundedThrough:info.flipped?'Phase switched for this round':'Grid energized')+
+    ' · '+info.controls.filter(c=>!c.used).length+'/2 controls remaining</p>'+
+    '<p>Current round: '+(info.active.length?info.active.join(' · '):'No marked tiles')+
+    '</p><p>Next round: '+(info.next.length?info.next.join(' · '):'No marked tiles')+'</p>'+
+    '<div class="grid-control-list">'+info.controls.map(c=>{
+      const actor=E.active(state),action=E.interaction(state,c.x,c.y);
+      const readiness=c.used?'Spent':info.grounded?'Grounded · wait for grid to reactivate':
+        state.gridControlsUsed.some(e=>e.round===state.round)?'Control already used this round':
+        actor?.side!=='ally'||actor.civilian?'Awaiting squad activation':state.turn.acted?'Action spent':
+        action.kind==='grid-control'?'Available to active recruit':action.message??'Select Interact near console';
+      return '<div class="grid-control-readout '+(c.used?'grid-control-spent':'')+'"><strong>'+c.title+' · '+coordinate(c.x,c.y)+'</strong><small>'+
+        readiness+
+        '</small><small>'+c.detail+'</small></div>';
+    }).join('')+'</div></div>';
+}
+function gridControlHistory(entries,names) {
+  if(!Array.isArray(entries))return '';
+  return '<section class="record grid-control-report"><h3>Grid control · '+entries.length+'/2 used</h3>'+
+    (entries.length?'<ul>'+entries.map(e=>'<li>Round '+e.round+' · '+E.gridControlKinds[e.id].title+' · '+(names.get(e.actor)??'Recruit')+'</li>').join('')+'</ul>':'<p>No consoles used.</p>')+'</section>';
+}
 function patrolStartMap(mission) {
   const starts=E.deploymentPositions(profile,mission);
   const cells=mission.map.flatMap((row,y)=>[...row].map((tile,x)=>{
@@ -1438,6 +1470,7 @@ function operationMenu() {
             '</h4><p>' + operation.objective + '</p>' + missionHonorsPanel(operation.id,true) +
             directiveStatus(profile,operation.id) +
             (fieldDirective?'<p class="directive-inline">'+(!directiveReady?'Locked · Clear this difficulty first.':directiveDone?'Directive cleared · standard replay rewards.':'First directive clear · +'+E.directiveReward+' Style Tokens.')+'</p>':'') +
+            (fieldDirective==='gridcontrol'?gridControlRecon(operation.id):'')+
             (fieldPatrol?'<p class="patrol-inline">'+(!patrolReady?(specialistRestricted?'Unavailable · Agent, Veteran or Commander only.':'Locked · Clear this difficulty first.'):E.patrolFormations[fieldPatrol].title+' · Standard replay rewards.')+'</p>':'')+
             '<p class="muted">'+(adaptive?'Adaptive enemies':'Classic enemies')+'</p>'+
             '<details><summary>Threat roster · ' + previewMission.enemies.length + ' enemies</summary>'+(fieldPatrol?patrolStartMap(previewMission):'')+'<ol>' +
@@ -1958,6 +1991,7 @@ function board(unit) {
     const relayPowered = shieldRelay && state.commander.relays.includes(symbol);
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
     const gridSurge = E.gridHazards(state).includes(coordinate(x,y));
+    const gridControl = E.gridControls(state).find(c=>c.x===x&&c.y===y);
     const controlZone = mission.controlZones&&E.controlStatus(state).find(zone=>zone.x===x&&zone.y===y);
     const lockedExit=Boolean(mission.evacuation&&symbol==='X'&&!E.evacuationOpen(state));
     const keyLocked=Boolean(logHere&&mission.cargoKeys&&!mission.cargoKeys.every(key=>state.searched.includes(key)));
@@ -1975,7 +2009,7 @@ function board(unit) {
     const watchedTile = coverage && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
       E.inRange(unit, { x, y }, E.stats(unit).range, state);
     const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
-      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge, controlZone, lockedExit,keyLocked,
+      highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge, gridControl, controlZone, lockedExit,keyLocked,
       elevation: yard ? yard.high ? 0.25 : 0 : symbol === 'W' ? -0.28 : symbol === 'K' || (mission.rescueWindow && symbol === 'P') ? 0.16 : 0, wall: symbol === '#', fire: symbol === '~',
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
       aim: supplyTarget || assistTiles.has(key) ? 'aid' : aim.tiles.has(key) ? (aim.healing ? 'aid' : 'attack') : watchedTile ? 'overwatch' : '',
@@ -1983,12 +2017,12 @@ function board(unit) {
     drawnTiles.push(tile);
     const classes = ['cell', tile.wall && 'wall', tile.water && 'water', tile.fire && 'fire', (tile.vault || tile.power || tile.lift || tile.relay || tile.search || tile.extraction || tile.logHere || tile.booth || tile.tracePanel || gate || breaker || tile.station) && 'vault',
       pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
-      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
-    const label = [terrain, pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
+      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', gridControl && 'grid-control-tile', gridControl?.used && 'grid-control-spent', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
+    const label = [terrain, gridControl ? gridControl.title+' · '+(gridControl.used?'Spent':'Ready') : '', pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
       .filter(Boolean).join(' · ');
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
-      : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
+      : gridControl ? (gridControl.used?'×':gridControl.id==='ground'?'⊥':'⇄') : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
       'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
@@ -2023,7 +2057,8 @@ function board(unit) {
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
     (state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
-    (state.directive==='surge'?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
+    (['surge','gridcontrol'].includes(state.directive)?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
+    (state.directive==='gridcontrol'?'<p class="legend">Lavender ⊥ Grounding Station · ⇄ Phase Switch · × Spent console. Both are walkable floor.</p>':'') +
     '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
     '<p class="legend">Select an enemy or its initiative entry to inspect basic attack range from its current tile.</p></details>';
 }
@@ -2272,7 +2307,7 @@ function battle() {
     (state.gauntlet?'<div class="gauntlet-battle"><strong>'+E.gauntlets[state.gauntlet.id].title+' · Leg '+(state.gauntlet.leg+1)+'/3</strong><span>'+E.gauntletBudget(state)+' shared uses left · Keep all four recruits standing</span></div>':'')+
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
-    (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+'</section>':'') +
+    (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+gridControlHUD()+'</section>':'') +
     (state.patrol?'<section class="patrol-battle"><strong>'+E.patrolFormations[state.patrol].title+'</strong><p>Patrol replay · Standard rewards</p>'+(E.specialistEncounter(state.patrol)?'<p>Inspect hostiles to see their ability, range and live cooldown.</p>':'')+'</section>':'')+
     (escort?.caller ? callerProgress(unit) : state.episode === 'missing' ? annexProgress() : '') + (state.departureStage === 'board' ? boardingRoster() : '') + rescueTip(unit) + board(unit) + positionPlanner(unit) + '</section>' +
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
@@ -2497,6 +2532,12 @@ function preview(unit) {
   }
   if (mode === 'interact') {
     const action = E.interaction(state, x, y);
+    if(action.kind==='grid-control'){
+      const affected=E.live(state).filter(u=>action.marked.includes(coordinate(u.x,u.y)));
+      return '<div class="grid-control-preview"><p>'+action.message+'</p><p>'+
+        (action.marked.length?(affected.length?'Currently on the new marked tiles: '+affected.map(u=>u.name).join(', ')+'.':'No living units are currently on the new marked tiles.'):'All currently marked tiles become safe from grid damage.')+
+        ' Damage is only applied when a unit ends its activation; movement can change these risks.</p></div>'+commit;
+    }
     if (action.kind !== 'pickup') return '<p>' + action.message + '</p>' + (action.kind ? commit : '');
     return '<p>Pick up ' + state.pickup + ' · ' + E.items[state.pickup].description + '.</p>' +
       (unit.items.length < unit.cap ? commit : '<p>Inventory full. Leave it or choose an item to swap.</p>' +
@@ -2659,6 +2700,7 @@ function results() {
     (won && state.newRecord ? '<p class="gain">New ' + (operation ? 'operation' : challenge ? 'challenge' : 'campaign') + ' record</p>' : '') +
     (won && !challenge ? recruitProgression() : '') +
     (state.directive?'<section class="record directive-result"><h3>Field Directive · '+E.fieldDirectives[state.directive].title+'</h3><p>'+(won?state.directiveReward?'First clearance · +'+state.directiveReward+' Style Tokens':'Cleared again · normal operation rewards':'Not cleared · no directive reward')+'</p></section>':'') +
+    gridControlHistory(state.gridControlsUsed,new Map(state.units.map(u=>[u.id,u.name])))+
     (state.patrol?'<section class="record patrol-battle"><h3>Patrol formation · '+E.patrolFormations[state.patrol].title+'</h3><p>'+(won?'Cleared · Standard replay rewards':'Not cleared')+'</p></section>':'')+
     (won && state.alloyReward !== undefined ? '<p class="gain">Field Alloy recovered · +'+state.alloyReward+' · Reserve '+profile.alloy+'</p>' : '') +
     (state.tactical?.used.length ? '<section class="record"><h3>Tactical orders issued</h3><ul class="order-history">'+state.tactical.used.map(order=>'<li>Round '+order.round+' · '+E.tacticalOrders[order.id].title+' · '+(state.units.find(u=>u.id===order.actor)?.name??'Recruit')+'</li>').join('')+'</ul></section>' : '') +

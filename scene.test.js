@@ -347,3 +347,29 @@ test('Glassline environments, locked exits and station markers render at every a
   }
   assert.equal(new Set(signatures).size,3);
 });
+
+test('Grid Control floor consoles and four surge glyphs render with distinct spent state at all angles in both settings',()=>{
+  const scene=loadScene({performance:{now:()=>0}}),p=E.newProfile();
+  p.clears={rescue:1};p.records={'field-sweep-standard':{rounds:12}};
+  const state=E.startOperation(p,'field-sweep-standard',undefined,'gridcontrol');
+  for(const detail of ['performance','enhanced'])for(const angle of scene.angles.keys()){
+    const paths=[],strokes=[],fills=[];const gradient=()=>({addColorStop(){}});
+    const ctx={beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.push([x,y]);},closePath(){},
+      fill(){fills.push(this.fillStyle)},stroke(){strokes.push(this.strokeStyle)},setTransform(){},clearRect(){},fillRect(){},
+      save(){},restore(){},translate(){},scale(){},createRadialGradient:gradient,createLinearGradient:gradient,fillText(){}};
+    const canvas={isConnected:true,getContext:()=>ctx};
+    for(const spent of [false,true]){
+      paths.length=0;strokes.length=0;fills.length=0;
+      const tiles=E.battleMission(state).map.flatMap((row,y)=>[...row].map((symbol,x)=>{
+        const c=E.gridControls(state).find(c=>c.x===x&&c.y===y);
+        return {x,y,wall:symbol==='#',cover:symbol==='C',gridSurge:!spent&&E.gridHazards(state).includes(x+','+y),
+          gridControl:c?{...c,used:spent&&c.id==='ground'}:null};
+      }));
+      scene.paint(canvas,angle,tiles,[],[],new Map(),false,false,false,null,1,{detail});
+      assert.equal(fills.filter(f=>f==='#ffcf73').length,spent?0:4);
+      assert.ok(strokes.includes('#d7b9ff'));
+      assert.equal(strokes.includes('#777386'),spent);
+      assert.ok(paths.every(pair=>pair.every(Number.isFinite)));
+    }
+  }
+});

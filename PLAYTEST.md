@@ -1,3 +1,15 @@
+# Build 0.49.0 acceptance checklist
+
+1. Export a save backup and update both builds. Clear an exact Field Operation difficulty, then select Grid Control. Verify no stacking with other directives/patrols and standard/uncleared cases stay unchanged. Review current 80 clearance total and Grid control recon coordinates.
+2. Deploy and check four amber marks that alternate each round. Move through one without ending there, then end an activation on one with and without Guard; verify no arrival damage and 2/4 HP at activation end, on either side. Inspect matching Position Planner estimate.
+3. Approach the Grounding Station, preview, cancel, then confirm using Interact. Verify action spent, no immediate HP change, all marks suppressed for the rest of this and entire next round, then ordinary polarity resumes. A console cannot be reused or activated while the grid is grounded.
+4. On a separate deployment, use Phase Switch. Preview the opposite pattern and list of units currently on its tiles, including any allies. Confirm and see marks immediately switch, but no immediate damage. Check further activation-end damage; normal round parity resumes. Try the other console in the same round, when blocked by a hostile, from too far away, and after spending an action; all must refuse.
+5. In both standalone and integrated web editions, inspect Grid, Enhanced and Performance across all angles and zooms; verify floor controls are walkable, accessible labels and spent markers match the console state, including occupied tiles. Navigate using keyboard and inspect responsive layout.
+6. Suspend after each control action, reload, verify exact event, current/next pattern and remaining controls, fail/retry to reset, then win and inspect Archive. First directive clear earns the normal +20 Style Tokens, repeats/defeats/abort do not add rewards. Export/import; older standard/Unstable Grid saves remain intact.
+7. Play each of five operation families at the four difficulty levels with normally progressed squads, compare standard and original directives, and confirm the fixed Gauntlet legs, training and campaign retain old rules. Record human balance issues and accessibility observations.
+
+Automated suite passed 209 game tests and 201 paired Studio tests; 20 new seeded victories use prepared synthetic squads, not representative human balance acceptance.
+
 # Build 0.48.0 acceptance checklist
 
 1. Back up your existing save. Open Field Operations and select Specialist Patrol or Support Detail. Recruit and uncleared variants must remain locked; after a standard clear of Agent/Veteran/Commander, the exact variant is eligible. Switch to a Field Directive and verify the formation is cleared, and vice versa.

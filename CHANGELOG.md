@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.49.0 · Grid Control and Environmental Tactics
+
+- Fourth opt-in Field Directive across all 20 cleared operation variants (80 total clearances). Four alternating marked floor tiles, same 4/2 HP end-of-activation grid damage for either side. Original map, statistics, objectives, enemy roster, story and other deployment conditions unchanged.
+- Two single-use walkable console interactions: Grounding Station suppresses current and next round; Phase Switch redirects to the opposite pattern until the round ends. Adjacent or on-tile living unstunned recruit spends normal action, once per round, no use while grounded or while hostile occupies console. No instant damage, new consumable or extra activation.
+- Styled predeployment recon, live current/next pattern, control use/availability, exact interaction preview, Grid and both 3D renderer settings, accessible tile labels, Position Planner and existing hazard-aware AI. Outcome/archive events include actor and round. Strict checkpoint/archive event validation and retry reset; unchanged save key and backup format.
+- Both editions rebuilt deterministically. 209/209 game tests, 20 legal-action new variants (22 controls), exact 0.48.0 legacy parity on 150 cases and 3,229 state transitions, 201 paired Studio tests and isolated loopback integration. Manual Windows visual, input and gameplay acceptance pending.
+
 # Silver City 3D · Build 0.48.0 · Specialist Patrols and Support Encounters
 
 - Two optional variants across five Field Operations and Agent/Veteran/Commander (30 additional encounters). Specialist Patrol uses original starts and role abilities; Support Detail uses Staggered Watch positions with the final enemy as a Field Medic. Both require an existing exact-difficulty clear; no Recruit variant and no stacking with Field Directives or gauntlets.

@@ -891,3 +891,80 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory['field-supply-standard'][0].patrol"),'support');
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' Grid Control deployment recon, accessible tiles, explicit commit, reload, results, archive and backup',()=>{
+    const p=E.newProfile(),id='field-sweep-standard';
+    p.clears={rescue:1};p.records={[id]:{rounds:12,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','operations');game.change('field-directive','gridcontrol');
+    assert.match(game.panel.innerHTML,/Grid control recon/);
+    assert.match(game.panel.innerHTML,/Grounding Station/);assert.match(game.panel.innerHTML,/Phase Switch/);
+    assert.throws(()=>game.click('operation-deploy','field-sweep-recruit'));
+    game.click('operation-deploy',id);
+    assert.match(game.panel.innerHTML,/2\/2 controls remaining/);
+    assert.match(game.panel.innerHTML,/Current round: 3,3/);
+    assert.match(game.panel.innerHTML,/Next round: 4,2/);
+    assert.match(game.panel.innerHTML,/grid-control-tile/);
+    assert.match(game.panel.innerHTML,/aria-label="[^"]*Grounding Station · Ready[^"]*3,1/);
+    game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:2,y:1});state.turn={moved:false,acted:false,reposition:false};render();");
+    game.click('mode','interact');game.click('tile','3,1');
+    assert.match(game.panel.innerHTML,/Costs this action/);
+    assert.match(game.panel.innerHTML,/No marked tiles until round 3/);
+    assert.equal(game.checkpoint().suspended.battle.gridControlsUsed.length,0);
+    game.click('commit');
+    assert.match(game.panel.innerHTML,/Grounded through round 2/);
+    assert.match(game.panel.innerHTML,/1\/2 controls remaining/);
+    let checkpoint=game.checkpoint();
+    assert.equal(checkpoint.suspended.battle.gridControlsUsed[0].actor,'rook');
+    assert.equal(checkpoint.suspended.battle.turn.acted,true);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/Grounded through round 2/);
+    assert.equal(game.run('E.gridHazards(state).length'),0);
+    assert.match(game.panel.innerHTML,/Grounding Station · Spent/);
+    game.run("state.phase='victory';render();");
+    assert.match(game.panel.innerHTML,/First clearance · \+20 Style Tokens/);
+    assert.match(game.panel.innerHTML,/Grid control · 1\/2 used/);
+    assert.match(game.panel.innerHTML,/Round 1 · Grounding Station · Rook/);
+    assert.deepEqual(game.checkpoint().directiveClears[id],['gridcontrol']);
+    assert.equal(game.checkpoint().runHistory[id][0].summary.gridControlsUsed,1);
+    game.click('prep');game.change('field-directive','gridcontrol');game.click('operation-deploy',id);
+    assert.match(game.panel.innerHTML,/2\/2 controls remaining/);
+    game.run("state.phase='failure';render();");
+    assert.match(game.panel.innerHTML,/Not cleared · no directive reward/);
+    game.click('retry');assert.equal(game.checkpoint().suspended.battle.gridControlsUsed.length,0);
+    game.click('abort');game.click('menu','archive');game.change('archive-mission',id);
+    assert.match(game.panel.innerHTML,/Grid control · 1\/2 used/);
+    assert.match(game.panel.innerHTML,/Round 1 · Grounding Station · Rook/);
+    assert.equal(game.run("readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile})).runHistory['field-sweep-standard'].some(r=>r.summary.gridControlsUsed===1)"),true);
+    for(const mutation of [
+      "delete profile.runHistory['field-sweep-standard'][1].gridControlsUsed",
+      "profile.runHistory['field-sweep-standard'][1].gridControlsUsed[0].actor='bay-guard'",
+      "profile.runHistory['field-sweep-standard'][1].summary.gridControlsUsed=2"
+    ])assert.throws(()=>game.run("(()=>{const orig=E.copy(profile);try{"+mutation+";readBackup(JSON.stringify({format:'silver-city-3d-save',version:1,profile}));}finally{profile=orig;}})()"),/Invalid save data/);
+  });
+}
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' Phase Switch previews affected hostiles and redirects without immediate damage, locks other control for round',()=>{
+    const p=E.newProfile(),id='field-sweep-standard';
+    p.clears={rescue:1};p.records={[id]:{rounds:12,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','operations');game.change('field-directive','gridcontrol');game.click('operation-deploy',id);
+    game.run("state.index=state.order.indexOf('rook');Object.assign(E.active(state),{x:8,y:6});Object.assign(state.units.find(u=>u.id==='bay-guard'),{x:4,y:2});state.turn={moved:false,acted:false,reposition:false};render();");
+    game.click('mode','interact');game.click('tile','8,6');
+    const hp=game.run("state.units.find(u=>u.id==='bay-guard').hp");
+    assert.match(game.panel.innerHTML,/New marked tiles: 4,2 \/ 4,3 \/ 7,5 \/ 8,5/);
+    assert.match(game.panel.innerHTML,/Currently on the new marked tiles: Bay Guard/);
+    assert.equal(game.checkpoint().suspended.battle.gridControlsUsed.length,0);
+    game.click('commit');
+    assert.match(game.panel.innerHTML,/Phase switched for this round/);
+    assert.match(game.panel.innerHTML,/Control already used this round/);
+    assert.match(game.panel.innerHTML,/Current round: 4,2 · 4,3 · 7,5 · 8,5/);
+    assert.equal(game.run("state.units.find(u=>u.id==='bay-guard').hp"),hp);
+    game=openGame(file,game.storage);game.click('resume-battle');
+    assert.match(game.panel.innerHTML,/Phase switched for this round/);
+    assert.equal(game.run("E.gridHazards(state).join(' ')"),'4,2 4,3 7,5 8,5');
+    assert.equal(game.checkpoint().suspended.battle.gridControlsUsed[0].id,'phase');
+  });
+}

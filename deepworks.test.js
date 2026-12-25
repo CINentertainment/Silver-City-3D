@@ -244,7 +244,7 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false,patrol=''){
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false,patrol='',withGrid=false){
   const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive,patrol):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
@@ -260,6 +260,21 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
       }
     }
     let positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
+    if(withGrid){
+      const available=E.gridControls(state).filter(c=>!c.used&&E.unitAt(state,c.x,c.y)?.side!=='enemy'&&
+        !E.gridControlStatus(state).grounded&&!state.gridControlsUsed.some(e=>e.round===state.round));
+      const options=available.flatMap(c=>positions.filter(pos=>E.distance(pos,c)<=1).map(pos=>({c,pos})));
+      const chosen=options.find(o=>o.c.id==='ground')??options.find(o=>o.c.id==='phase'&&E.distance(actor,o.pos)===0);
+      if(chosen){
+        if(E.distance(actor,chosen.pos)){assert.ok(E.move(state,chosen.pos.x,chosen.pos.y,rng));moves++;}
+        if(state.phase==='battle'&&E.interaction(state,chosen.c.x,chosen.c.y).kind==='grid-control'){
+          assert.ok(E.interact(state,chosen.c.x,chosen.c.y));assert.ok(E.validTacticalState(state));
+          E.finishTurn(state);continue;
+        }
+      }
+      if(state.phase!=='battle')continue;
+      positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
+    }
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
@@ -408,7 +423,7 @@ test('Field Directives: standard Sweep followed by each replay condition using l
     if(directive){assert.ok(E.directivesFor(p,id).includes(directive));assert.equal(state.directiveReward,20);assert.equal(p.styleTokens-before,20);}
     console.log('Field Directive legal-action run:',directive||'standard','rounds',state.round,'moves',moves,'attacks',attacks);
   }
-  assert.equal(E.directiveCount(p),3);
+  assert.equal(E.directiveCount(p),Object.keys(E.fieldDirectives).length);
 });
 
 
@@ -504,4 +519,22 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
       console.log('Alternate patrol legal-action:',operation.id,patrol,'rounds',state.round,'standing',E.missionSummary(state).standing,'moves',moves,'attacks',attacks);
     }
   }
+});
+
+test('All 20 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+  let seed=26000, uses=0,phaseUses=0;
+  for(const op of Object.values(E.operations)){
+    const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
+    p.records={[op.id]:{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    const {state,moves,attacks,interactions}=playTrial(p,op.id,op.difficulty,seed++,false,'gridcontrol',false,false,false,'',true);
+    assert.equal(state.phase,'victory',JSON.stringify({id:op.id,round:state.round,log:state.log.slice(0,15)}));
+    assert.ok(moves+attacks>0);assert.ok(E.validTacticalState(state));
+    if(op.sweep||op.stationLog)assert.ok(interactions>0);
+    const result=E.settle(state);assert.ok(result);
+    const run=result.runHistory[op.id][0];
+    assert.ok(E.validGridArchive(run,op.id));assert.equal(run.directiveReward,20);assert.equal(run.firstClear,false);
+    uses+=run.gridControlsUsed.length;phaseUses+=run.gridControlsUsed.filter(e=>e.id==='phase').length;
+    console.log('Grid Control legal-action:',op.id,'rounds',state.round,'standing',run.summary.standing,'controls',run.gridControlsUsed.map(e=>e.id).join(',')||'none');
+  }
+  assert.ok(uses>=20);assert.ok(phaseUses>0);
 });

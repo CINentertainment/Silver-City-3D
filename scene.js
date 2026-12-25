@@ -1920,6 +1920,20 @@ const Scene = (() => {
           const poly=bolt.map(([dx,dy])=>project(x+dx,y+dy,elevation+.026));
           outline(poly,'#ffcf73','#fff1bd',1.4);
         }
+        if (tile.gridControl) {
+          // Low-profile floor console: no geometry obstruction, and glyph differs by function.
+          const color=tile.gridControl.used?'#777386':'#d7b9ff';
+          const points=[[.14,.14],[.86,.14],[.86,.86],[.14,.86]].map(([dx,dy])=>project(x+dx,y+dy,elevation+.029));
+          outline(points,'#322941',color,2.4);
+          const paths=tile.gridControl.used?[[[.24,.24],[.76,.76]],[[.76,.24],[.24,.76]]]:
+            tile.gridControl.id==='ground'?[[[.50,.24],[.50,.71]],[[.27,.71],[.73,.71]]]:
+            [[[.26,.38],[.74,.38],[.58,.23]],[[.74,.62],[.26,.62],[.42,.77]]];
+          for(const path of paths){
+            ctx.beginPath();
+            path.forEach(([dx,dy],i)=>{const point=project(x+dx,y+dy,elevation+.031);if(i)ctx.lineTo(...point.slice(0,2));else ctx.moveTo(...point.slice(0,2));});
+            ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+          }
+        }
         if (environment?.site === 'annexcommander' || environment?.site === 'deepworks-sentinel') {
           if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, box, plate, enhanced);
           if (tile.shieldRelay) {

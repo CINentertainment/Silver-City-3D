@@ -1,6 +1,23 @@
-> **Current build 0.48.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.49.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.49.0 · Grid Control and Environmental Tactics**
+
+After clearing the exact Recruit, Agent, Veteran or Commander Field Operation variant, select **Grid Control** under Field Directives. This is a distinct fourth optional directive for all five existing operation families, adding 20 replay conditions and bringing the total to 80 directive clearances. No new map, story, enemy, gear, ability, or objective is required. Read Grid control recon before deploying for the two hazard patterns and console coordinates.
+
+Four marked floor tiles alternate each round. Both sides take 4 HP grid damage at activation end (2 with Guard), after Burn/Poison. Passing over a tile, toggling a console, or changing patterns causes no immediate damage. Two single-use walkable controls present a tactical choice:
+
+| Control | Effect | Duration |
+| --- | --- | --- |
+| Grounding Station | Suppress all marked grid tiles, for allies and hostiles | Rest of current round **and** next full round |
+| Phase Switch | Redirect the hazard to the opposite pattern; previously marked tiles clear | Rest of current round only |
+
+Use **Interact** while standing on or adjacent to the chosen console with a living, unstunned combat recruit. Preview the new marked tiles and units currently standing on them; confirm to spend the usual action (not a consumable, Tactical Order or extra activation). Only one control per round, neither can be used twice, and both are unavailable while the grid is grounded. A hostile occupying the console blocks the interaction. Grounding can keep an enemy safe, and redirecting the grid can expose your own squad; neither action guarantees damage or a successful attack. The next-round readout assumes no new control action.
+
+Recon and combat HUD show console status, current/next marked coordinates, action readiness and remaining uses. Both Enhanced and Performance 3D settings and Grid view have distinct lavender control symbols and amber hazard glyphs; tile labels and the field log communicate state without relying on color. Position Planner and adaptive enemy movement use the live hazard calculation. Results and Archive record each console used, actor and round. The checkpoint persists the exact event sequence and derives current suppression/polarity; malformed, repeated, impossible-round or wrong-actor entries fail validation. On retry, both controls reset; the original three directives, normal campaign/operations, Patrol formations, fixed Gauntlets, training and challenges are unchanged. Grid Control is mutually exclusive with other deployment modifiers, and earns the existing one-time 20 Style Tokens per exact variant plus ordinary replay rewards (no extra bonus on repeats). The save key and backup format remain unchanged; back up first and do not downgrade after saving new progress.
+
+Automated verification: 209/209 game tests, including 20 seeded legal-action Grid Control clears with prepared synthetic squads (22 console actions, all four squad members standing in each), both game editions, canvas geometry, and 150 original 0.48.0 cases/3,229 exact state transitions. Paired CIN Studios 1.11.0 backend and UI suites passed 147/147 and 54/54. Live integration and deterministic builds verified; manual Windows visuals, keyboard/accessibility and representative player balance acceptance remain pending.
 
 **Build 0.48.0 · Specialist Patrols and Support Encounters**
 

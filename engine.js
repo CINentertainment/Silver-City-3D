@@ -1133,7 +1133,8 @@
   const fieldDirectives = {
     reinforced: {title:'Reinforced Patrol',detail:'An extra sentry begins on the far side of the field. Defeat it or complete the normal operation objective.'},
     sealed: {title:'Sealed Supply Kits',detail:'Carried consumables and Relay Patches cannot be used. Spirit aid, Guard, handoffs, technician repair and Tactical Orders remain available.'},
-    surge: {title:'Unstable Grid',detail:'Three amber floor tiles alternate each round. Ending any activation on a marked tile deals 4 HP damage (2 with Guard) to either side.'}
+    surge: {title:'Unstable Grid',detail:'Three amber floor tiles alternate each round. Ending any activation on a marked tile deals 4 HP damage (2 with Guard) to either side.'},
+    gridcontrol: {title:'Grid Control',detail:'Four marked tiles alternate each round, dealing 4 HP at activation end (2 with Guard) to either side. Two single-use controls can ground or redirect the field.'}
   };
   const directiveReward = 20;
   // Explicit original placements are on clear floor, never on objective or deployment tiles.
@@ -1145,6 +1146,79 @@
     crossing:[['5,3','7,3','5,4'],['4,3','7,4','6,5']],
     cache:[['4,3','5,2','8,3'],['5,3','5,4','7,5']]
   };
+  // Separate optional environment overlay: walkable floor, no new map/objective symbols.
+  const gridControlLayouts = {
+    supply:{ground:[3,1],phase:[9,5],extra:['4,3','8,5']},
+    relay:{ground:[3,1],phase:[6,6],extra:['6,2','6,5']},
+    sweep:{ground:[3,1],phase:[8,6],extra:['7,3','8,5']},
+    crossing:{ground:[4,1],phase:[7,5],extra:['6,3','8,4']},
+    cache:{ground:[3,2],phase:[9,4],extra:['6,2','6,6']}
+  };
+  const gridControlKinds = {
+    ground:{title:'Grounding Station',detail:'Suppress all grid surges for the rest of this round and the entire next round.'},
+    phase:{title:'Phase Switch',detail:'Shift the grid to the opposite tile pattern for the rest of this round.'}
+  };
+  const gridControlLayout = id => Object.hasOwn(operations,id) ? gridControlLayouts[operations[id].group] : null;
+  function gridControls(state) {
+    const layout=state.directive==='gridcontrol'&&gridControlLayout(state.episode);
+    if(!layout)return [];
+    return Object.entries(gridControlKinds).map(([id,info])=>{
+      const [x,y]=layout[id];
+      return {id,x,y,...info,used:Boolean(state.gridControlsUsed?.some(e=>e.id===id))};
+    });
+  }
+  function gridControlPattern(id,round,flipped=false) {
+    const layout=gridControlLayout(id);
+    if(!layout||!Number.isSafeInteger(round)||round<1)return [];
+    const pattern=((round-1)%2+Number(flipped))%2;
+    return [...surgePatterns[operations[id].group][pattern],layout.extra[pattern]];
+  }
+  function gridGroundedThrough(state) {
+    const entry=state.gridControlsUsed?.find(e=>e.id==='ground');
+    return entry ? entry.round+1 : 0;
+  }
+  function gridControlStatus(state) {
+    if(state.directive!=='gridcontrol')return null;
+    const grounded=gridGroundedThrough(state),last=state.gridControlsUsed?.at(-1);
+    const flipped=last?.id==='phase'&&last.round===state.round;
+    return {grounded:grounded>=state.round,groundedThrough:grounded,
+      flipped,active:gridHazards(state),
+      next:grounded>=state.round+1?[]:gridControlPattern(state.episode,state.round+1),
+      controls:gridControls(state)};
+  }
+  function validGridEvents(events,round,actors) {
+    if(!Array.isArray(events)||events.length>2||!Number.isSafeInteger(round)||round<1)return false;
+    let previous=0,grounded=0;const used=new Set();
+    for(const e of events){
+      if(!layoutObject(e)||Object.keys(e).sort().join(',')!=='actor,id,round'||
+        !Object.hasOwn(gridControlKinds,e.id)||used.has(e.id)||!actors.includes(e.actor)||
+        !Number.isSafeInteger(e.round)||e.round<=previous||e.round>round||e.round<=grounded)return false;
+      previous=e.round;used.add(e.id);if(e.id==='ground')grounded=e.round+1;
+    }
+    return true;
+  }
+  function validGridState(state) {
+    if(state.directive!=='gridcontrol')return state.gridControlsUsed===undefined;
+    if(!gridControlLayout(state.episode)||state.gauntlet!==undefined||!Array.isArray(state.units)||
+      !Array.isArray(state.order)||!Array.isArray(state.formation)||!validGridEvents(state.gridControlsUsed,state.round,
+        state.units.filter(u=>u.side==='ally'&&!u.civilian&&state.formation.includes(u.id)&&
+          state.snapshot?.units?.[u.id]?.deployed===true).map(u=>u.id)))return false;
+    if(state.phase==='battle'){
+      const last=state.gridControlsUsed.at(-1);
+      if(last?.round===state.round){
+        const index=state.order.indexOf(last.actor);
+        if(index<0||index>state.index||(index===state.index&&state.turn?.acted!==true))return false;
+      }
+    }
+    return true;
+  }
+  function validGridArchive(run,id) {
+    if(run.directive!=='gridcontrol')return run.gridControlsUsed===undefined&&run.summary?.gridControlsUsed===undefined;
+    return Boolean(gridControlLayout(id))&&run.gauntlet===undefined&&run.firstClear===false&&Array.isArray(run.squad)&&
+      run.summary?.deployed===run.squad.length&&new Set(run.squad.map(u=>u.id)).size===run.squad.length&&
+      Array.isArray(run.gridControlsUsed)&&run.summary?.gridControlsUsed===run.gridControlsUsed.length&&
+      validGridEvents(run.gridControlsUsed,run.summary.rounds,run.squad.map(u=>u.id));
+  }
   function directiveUnlocked(profile,id,directive) {
     return typeof directive==='string'&&Object.hasOwn(fieldDirectives,directive)&&operationUnlocked(profile,id)&&Boolean(profile.records?.[id]);
   }
@@ -1233,6 +1307,11 @@
       (adaptiveEligible(id,difficulty)?run.enemyAI===1:run.enemyAI===undefined));
   }
   function gridHazards(state) {
+    if(state.directive==='gridcontrol'){
+      if(gridGroundedThrough(state)>=state.round)return [];
+      const flipped=state.gridControlsUsed?.some(e=>e.id==='phase'&&e.round===state.round);
+      return gridControlPattern(state.episode,state.round,Boolean(flipped));
+    }
     if(state.directive!=='surge'||!Object.hasOwn(operations,state.episode)||state.round<1)return [];
     return surgePatterns[operations[state.episode].group][(state.round-1)%2].slice();
   }
@@ -1241,6 +1320,7 @@
     return gridHazards(state).includes(point(unit.x,unit.y))?(unit.guard?2:4):0;
   }
   function validDirectiveState(state) {
+    if(!validGridState(state))return false;
     const sentries=Array.isArray(state.units)?state.units.filter(u=>u.id==='directive-sentry'):[];
     if(state.directive===undefined)return sentries.length===0;
     if(!state.snapshot||!state.tactical||state.practice||!validDirectives(state.snapshot)||
@@ -2334,6 +2414,7 @@
       departureStage: mission.departure ? 'controls' : null
     };
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
+    if(directive==='gridcontrol')state.gridControlsUsed=[];
     if (patrol) {state.patrol=patrol;addLog(state,'Patrol formation · '+patrolFormations[patrol].title+'.');}
     if (!practice&&adaptiveEligible(episode,difficulty)) state.enemyAI=1;
     if (!practice && honorEligible(episode)) {
@@ -2464,6 +2545,7 @@
     }
     state.round++;
     if(state.directive==='surge')addLog(state,'Unstable Grid · marked tiles: '+gridHazards(state).join(' / ')+'.');
+    if(state.directive==='gridcontrol')addLog(state,gridGroundedThrough(state)>=state.round?'Grid Control · grounded through round '+gridGroundedThrough(state)+'.':'Grid Control · marked tiles: '+gridHazards(state).join(' / ')+'.');
     closeLockdownShutters(state, mission);
     deployReinforcements(state, mission);
     state.index = 0;
@@ -2986,6 +3068,18 @@
     const unit = active(state);
     if (state.phase !== 'battle' || state.turn.acted || unit.side !== 'ally' || unit.civilian) return {};
     const distanceToTile = distance(unit, { x, y });
+    const control=gridControls(state).find(c=>c.x===x&&c.y===y);
+    if(control){
+      if(unit.hp<=0||unit.extracted||unit.status.stun)return {message:'A living, unstunned squad recruit must operate the control.'};
+      if(control.used)return {message:control.title+' already spent.'};
+      if(distanceToTile>1)return {message:'Move adjacent to '+control.title+' (or onto its tile).'};
+      if(unitAt(state,x,y)?.side==='enemy')return {message:'Clear the hostile off the control first.'};
+      if(gridGroundedThrough(state)>=state.round)return {message:'The grid is already grounded.'};
+      if(state.gridControlsUsed.some(e=>e.round===state.round))return {message:'Only one grid control can be used per round.'};
+      const marked=control.id==='ground'?[]:gridControlPattern(state.episode,state.round,true);
+      return {kind:'grid-control',control:control.id,marked,
+        message:control.title+' · '+control.detail+' Costs this action. '+(marked.length?'New marked tiles: '+marked.join(' / ')+'.':'No marked tiles until round '+(state.round+2)+'.')};
+    }
     const symbol = tile(x, y, state.episode);
     const shieldRelay = missionFor(state.episode).commander?.relays[symbol];
     if (shieldRelay) {
@@ -3094,8 +3188,15 @@
 
   function interact(state, x, y, swap) {
     const unit = active(state);
-    const { kind, crewSpaces, gate } = interaction(state, x, y);
+    const { kind, crewSpaces, gate, control } = interaction(state, x, y);
     if (!kind) return false;
+    if(kind==='grid-control'){
+      state.gridControlsUsed.push({id:control,round:state.round,actor:unit.id});
+      state.turn.acted=true;
+      addLog(state,unit.name+' uses '+gridControlKinds[control].title+'. '+(control==='ground'?
+        'Grid grounded through round '+gridGroundedThrough(state)+'.':'New marked tiles: '+gridHazards(state).join(' / ')+'.'));
+      return true;
+    }
     if (kind === 'disable-shield') {
       const symbol = tile(x, y, state.episode);
       state.commander.relays = state.commander.relays.filter(relay => relay !== symbol);
@@ -3576,6 +3677,7 @@
       ...(state.tactical ? {ordersUsed:state.tactical.used.length} : {}),
       ...(state.links ? {linksUsed:state.links.used.length} : {}),
       ...(state.reserve ? {reservesUsed:state.reserve.used.length} : {}),
+      ...(state.directive==='gridcontrol'?{gridControlsUsed:state.gridControlsUsed.length}:{}),
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
@@ -3617,6 +3719,7 @@
       ...(state.links ? {links:copy(state.links.used)} : {}),
       ...(state.reserve ? {reserves:copy(state.reserve.used)} : {}),
       ...(state.directive ? {directive:state.directive,directiveReward:state.directiveReward??0} : {}),
+      ...(state.directive==='gridcontrol'?{gridControlsUsed:copy(state.gridControlsUsed)}:{}),
       ...(state.enemyAI===1 ? {enemyAI:1} : {}),
       ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
@@ -3771,7 +3874,7 @@
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;
