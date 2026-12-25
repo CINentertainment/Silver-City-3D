@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.56.0 · Advanced Tactical Academy
+
+- Preserves all six foundational lessons and expands the Academy to twelve progressive exercises: Coordinated Advance, Squad Support, Reserve Activation, Cover Exchange, Linked Assault and a four-stage Advanced Command Qualification.
+- Uses real action cost, temporary simulated charges and bonds, bounded per-lesson results, explicit progress checks and an Academy-only Command qualified certificate. Live stage-specific controls, order/link/reserve results, prior pass retention and portable backup progress.
+- No campaign permission or reward, roster modifications, stock, injury, workshop or campaign record changes. No active training suspension; no new save key or dependencies. Both editions deterministic.
+- 281 game, 198 Studio backend and 83 Studio interface tests passed (562 combined); 72/72 seeded advanced lessons, 566 activations, 325 legacy scenarios, 11,342 exact transitions and 165 identical settlements. Local launch/HTTP/CSP and independent showcase workflow verified; manual Windows/hosted and representative human play pending.
+
 # Silver City 3D · Build 0.55.0 · Tactical Academy
 
 - Six progressive guided lessons with fixed Recruit-difficulty scenarios, standard four-recruit training squad, real classic enemy AI, round limits, live objective checklists, contextual hints and measured terminal feedback.

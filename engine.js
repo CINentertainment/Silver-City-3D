@@ -1622,10 +1622,44 @@
     supplies:{title:'Field Recovery',objective:'Restore actual HP using a practice medical item.',hint:'The simulation squad starts wounded. Choose Use item, select Medkit, and target the active recruit or an adjacent wounded ally.',checks:['Positive HP restored by an item'],config:{formation:'pressure',count:2,rounds:4,supplies:'kit',condition:'wounded'}},
     counters:{title:'Reactive Defense',objective:'Resolve at least one allied counterattack.',hint:'Use a close-range recruit and inspect counter eligibility in the forecast. Let an opponent attack within the recruit’s return range. A counter attempt counts, even if it misses.',checks:['Allied counterattack resolved'],config:{formation:'pressure',count:2,rounds:6}},
     teamwork:{title:'Squad Coordination',objective:'Deal actual HP damage with two different recruits while keeping at least two standing.',hint:'Use different weapon ranges, avoid blocking allies with your movement, and coordinate each recruit’s activation. Counter damage also counts.',checks:['Two recruits dealt damage','At least two recruits standing'],config:{formation:'pressure',count:3,rounds:6}},
-    capstone:{title:'Academy Field Exercise',objective:'Clear three simulated opponents within eight rounds with at least two recruits standing.',hint:'Combine cover, forecasts, coordinated attacks and simulated medical supplies. There is no campaign reward; protect the squad and complete the objective.',checks:['All opponents defeated','At least two recruits standing'],config:{formation:'balanced',count:3,rounds:8,supplies:'kit'}}
+    capstone:{title:'Academy Field Exercise',objective:'Clear three simulated opponents within eight rounds with at least two recruits standing.',hint:'Combine cover, forecasts, coordinated attacks and simulated medical supplies. There is no campaign reward; protect the squad and complete the objective.',checks:['All opponents defeated','At least two recruits standing'],config:{formation:'balanced',count:3,rounds:8,supplies:'kit'}},
+    advance:{title:'Command · Coordinated Advance',objective:'Complete a normal move, issue Coordinated Advance, then take the additional legal movement.',hint:'Move normally, open Tactical orders, select Coordinated Advance, then confirm a second route up to two tiles. Issuing the order alone is not enough.',checks:['Completed additional order movement'],config:{formation:'pressure',count:2,rounds:4}},
+    support:{title:'Command · Squad Support',objective:'Issue Brace Order and Emergency Aid in separate rounds.',hint:'Two temporary orders are available. Brace a recruit with no Guard, then use Emergency Aid on a wounded ally in a later round (or reverse the order).',checks:['Brace Order issued','Emergency Aid issued'],config:{formation:'pressure',count:2,rounds:6,condition:'wounded'}},
+    reserve:{title:'Initiative · Reserve Activation',objective:'Defer an activation, then act and end the deferred recruit’s turn in the same round.',hint:'Before moving or acting, choose a later combatant under Reserve Activation. When the reserved recruit returns, perform an action and select End activation.',checks:['Reserve Activation issued','Deferred recruit completed an action and activation'],config:{formation:'pressure',count:2,rounds:4}},
+    exchange:{title:'Squad Links · Cover Exchange',objective:'Complete a legal Cover Exchange with an adjacent bonded recruit.',hint:'The simulation grants temporary squad bonds. Before moving, select Cover Exchange and an adjacent eligible partner. Confirm the swap.',checks:['Cover Exchange resolved'],config:{formation:'pressure',count:2,rounds:4}},
+    assault:{title:'Squad Links · Linked Assault',objective:'Resolve a legal Linked Assault against a shared hostile target.',hint:'Choose a target within both recruits’ basic attack range and a bonded partner within three tiles. The opening exchange and follow-up outcome count even if a strike misses.',checks:['Linked Assault resolved'],config:{formation:'pressure',count:3,rounds:6}},
+    commander:{title:'Advanced Command Qualification',objective:'Complete the command, initiative and coordination stages in sequence, then clear four opponents with at least two recruits standing.',hint:'Stage 1: issue Brace or Emergency Aid. Stage 2: reserve a recruit and complete the deferred activation. Stage 3: resolve either Squad Link. Stage 4: clear the arena. Each stage unlocks the next; do not clear the arena early.',checks:['Command order issued','Deferred activation completed','Squad Link resolved','All opponents defeated','At least two recruits standing'],config:{formation:'balanced',count:4,rounds:8,supplies:'kit'}}
   });
   for(const lesson of Object.values(academyLessons)){Object.freeze(lesson.config);Object.freeze(lesson.checks);Object.freeze(lesson);}
   const academyOrder=Object.freeze(Object.keys(academyLessons));
+  const academyBasicOrder=Object.freeze(academyOrder.slice(0,6));
+  const academyAdvancedOrder=Object.freeze(academyOrder.slice(6));
+  const academyPermissions=Object.freeze({
+    advance:{orders:1,reserves:0,links:0,orderIds:['advance'],linkIds:[]},
+    support:{orders:2,reserves:0,links:0,orderIds:['brace','aid'],linkIds:[]},
+    reserve:{orders:0,reserves:1,links:0,orderIds:[],linkIds:[]},
+    exchange:{orders:0,reserves:0,links:1,orderIds:[],linkIds:['exchange']},
+    assault:{orders:0,reserves:0,links:1,orderIds:[],linkIds:['assault']},
+    commander:{orders:1,reserves:1,links:1,orderIds:['brace','aid'],linkIds:['exchange','assault']}
+  });
+  for(const permission of Object.values(academyPermissions)){Object.freeze(permission.orderIds);Object.freeze(permission.linkIds);Object.freeze(permission);}
+  function academyPermission(id){return Object.hasOwn(academyPermissions,id)?academyPermissions[id]:null;}
+  function academyStage(state){
+    if(state.academy?.lesson!=='commander')return 0;
+    if(!state.tactical?.used.length)return 1;
+    if(!state.academy.reserveCompleted)return 2;
+    if(!state.links?.used.length)return 3;
+    return 4;
+  }
+  function academyAllows(state,kind,id){
+    const p=academyPermission(state.academy?.lesson);
+    if(state.episode!=='workshop'||!state.workshop||!p)return false;
+    if(state.academy.lesson==='commander'&&academyStage(state)!==({orders:1,reserves:2,links:3}[kind]))return false;
+    if(kind==='orders')return p.orders>0&&p.orderIds.includes(id)&&
+      (state.academy.lesson!=='support'||!state.tactical?.used.some(e=>e.id===id));
+    if(kind==='links')return p.links>0&&p.linkIds.includes(id);
+    return kind==='reserves'&&p.reserves>0;
+  }
   const academyMaxAttempts=1000000;
   function academyConfig(id){
     if(!Object.hasOwn(academyLessons,id))return null;
@@ -1669,6 +1703,9 @@
     const standard=newProfile();
     // Only previous academy records travel into the standardized simulation, not campaign records.
     standard.academy=copy(academyData(profile));
+    // Temporary bonds only: no fake campaign clears, command facilities or permanent recruits.
+    if(academyPermission(id)?.links)for(let i=0;i<recruits.length;i++)for(let j=i+1;j<recruits.length;j++)
+      standard.bonds[bondKey(recruits[i].id,recruits[j].id)]=bondClearTarget;
     return createBattle(standard,'workshop',undefined,undefined,'recruit',undefined,undefined,academyConfig(id),id);
   }
   function academyStatus(state){
@@ -1679,8 +1716,14 @@
     const enemies=live(state).filter(u=>u.side==='enemy').length;
     const met={cover:[flags.coverGuard],actions:[flags.moveAttack],supplies:[flags.medical],
       counters:[rows.some(r=>r.counterStrikes>0)],teamwork:[rows.filter(r=>r.damageDealt>0).length>=2,standing>=2],
-      capstone:[enemies===0,standing>=2]}[id];
-    return {lesson:id,standing,enemies,met,complete:met.every(Boolean),checks:academyLessons[id].checks};
+      capstone:[enemies===0,standing>=2],
+      advance:[Boolean(flags.advanceCompleted)],
+      support:[Boolean(state.tactical?.used.some(e=>e.id==='brace')),Boolean(state.tactical?.used.some(e=>e.id==='aid'))],
+      reserve:[Boolean(state.reserve?.used.length),Boolean(flags.reserveCompleted)],
+      exchange:[Boolean(state.links?.used.some(e=>e.id==='exchange'&&e.outcome==='exchanged'))],
+      assault:[Boolean(state.links?.used.some(e=>e.id==='assault'&&Object.hasOwn(linkOutcomes,e.outcome)&&e.outcome!=='exchanged'))],
+      commander:[Boolean(state.tactical?.used.length),Boolean(flags.reserveCompleted),Boolean(state.links?.used.length),enemies===0,standing>=2]}[id];
+    return {lesson:id,standing,enemies,met,complete:met.every(Boolean),checks:academyLessons[id].checks,...(id==='commander'?{stage:academyStage(state)}:{})};
   }
   function academyOutcome(state,roundComplete=false){
     const s=academyStatus(state);
@@ -1701,7 +1744,7 @@
   }
   function validAcademyState(state){
     const a=state?.academy,id=a?.lesson;
-    if(!layoutObject(a)||Object.keys(a).length!==4||!Object.hasOwn(academyLessons,id)||
+    if(!layoutObject(a)||Object.keys(a).length!==(academyPermission(id)?6:4)||!Object.hasOwn(academyLessons,id)||
       !['coverGuard','moveAttack','medical'].every(k=>typeof a[k]==='boolean')||
       state.episode!=='workshop'||state.practice||state.workshopOutcome!==undefined||
       !validWorkshopConfig(state.workshop)||Object.keys(workshopDefault).some(k=>state.workshop[k]!==academyConfig(id)[k])||
@@ -1712,12 +1755,42 @@
       state.units.filter(u=>u.side==='enemy').length!==state.workshop.count||
       !academyMission(id).enemies.every(e=>state.units.filter(u=>u.side==='enemy'&&u.id===e.id).length===1))return false;
     const rows=Object.values(state.combatTelemetry.recruits);
+    if(!validAcademyCommand(state))return false;
     if(a.coverGuard&&!rows.some(r=>r.guards>0&&r.tilesMoved>0)||
       a.moveAttack&&!rows.some(r=>r.strikes>0&&r.tilesMoved>0)||
       a.medical&&!rows.some(r=>r.healing>0&&r.supplies>0))return false;
     if(state.phase==='battle')return state.academyOutcome===undefined&&academyOutcome(state)===null;
     const outcome=academyOutcome(state,state.academyOutcome==='time-limit');
     return outcome===state.academyOutcome&&outcome!==null&&state.phase===(outcome==='complete'?'victory':'failure');
+  }
+  function validAcademyCommand(state){
+    const p=academyPermission(state.academy.lesson),a=state.academy;
+    if(!p)return state.tactical===undefined&&state.reserve===undefined&&state.links===undefined&&state.turn?.advanceLimit===undefined;
+    if(typeof a.advanceCompleted!=='boolean'||typeof a.reserveCompleted!=='boolean')return false;
+    const ids=recruits.map(r=>r.id),targets=state.units.filter(u=>u.side==='enemy').map(u=>u.id),round=state.round;
+    const exact=(data,cap)=>cap?layoutObject(data)&&Object.keys(data).length===2&&data.capacity===cap&&Array.isArray(data.used)&&data.used.length<=cap:data===undefined;
+    if(!exact(state.tactical,p.orders)||!exact(state.reserve,p.reserves)||!exact(state.links,p.links))return false;
+    const orders=state.tactical?.used??[],reserves=state.reserve?.used??[],links=state.links?.used??[];
+    if(!orders.every(e=>layoutObject(e)&&Object.keys(e).length===4&&p.orderIds.includes(e.id)&&
+      Number.isSafeInteger(e.round)&&e.round>=1&&e.round<=round&&ids.includes(e.actor)&&ids.includes(e.target)&&
+      (e.id!=='advance'||e.target===e.actor))||new Set(orders.map(e=>e.round)).size!==orders.length||
+      new Set(orders.map(e=>e.id)).size!==orders.length)return false;
+    if(!validReserveEvents(reserves,p.reserves,round,ids,[...ids,...targets])||
+      (reserves.length&&!validReserveQueue(state,reserves)))return false;
+    if(!validLinkEvents(state.snapshot,ids,round,links,p.links,targets)||!links.every(e=>p.linkIds.includes(e.id)))return false;
+    // Require the same temporary bonds, and action-level telemetry corroboration.
+    const expected={};if(p.links)for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)expected[bondKey(ids[i],ids[j])]=bondClearTarget;
+    if(JSON.stringify(state.snapshot.bonds)!==JSON.stringify(expected))return false;
+    for(const id of ids){const row=state.combatTelemetry.recruits[id];
+      if(row.orders!==orders.filter(e=>e.actor===id).length||row.reserves!==reserves.filter(e=>e.actor===id).length||
+        row.links!==links.filter(e=>e.actor===id).length)return false;}
+    if(a.advanceCompleted&&(!orders.some(e=>e.id==='advance'&&state.combatTelemetry.recruits[e.actor].tilesMoved>=2)))return false;
+    if(a.reserveCompleted&&(!reserves.length||!state.units.some(u=>u.id===reserves[0].actor&&(u.activations??0)>0)))return false;
+    if(state.turn?.advanceLimit!==undefined){const last=orders.at(-1);
+      if(state.turn.advanceLimit!==2||state.turn.acted!==true||state.turn.reposition!==true||last?.id!=='advance'||last.round!==round||last.actor!==active(state)?.id)return false;}
+    if(a.lesson==='commander'&&(reserves.length&&(!orders.length||reserves[0].round<orders[0].round)||
+        links.length&&(!a.reserveCompleted||links[0].round<reserves[0].round)))return false;
+    return true;
   }
   function settleAcademy(profile,state){
     if(!state||state.settled||!['victory','failure'].includes(state.phase)||!validAcademyState(state)||
@@ -2466,7 +2539,7 @@
     const actor = active(state);
     if (state.phase !== 'battle' || !actor || actor.side !== 'ally' || actor.civilian || actor.hp <= 0 ||
         actor.extracted || actor.status.stun || state.turn.acted) return 'Action unavailable this activation.';
-    if (state.practice || !honorEligible(state.episode) || !ordersRemaining(state)) return 'No tactical orders remain.';
+    if (state.practice || (!honorEligible(state.episode)&&!academyAllows(state,'orders',id)) || !ordersRemaining(state)) return 'No tactical orders remain.';
     if (state.tactical.used.some(order=>order.round===state.round)) return 'One tactical order per round.';
     if (id==='advance') {
       if (target !== actor || !state.turn.moved || actor.status.root) return 'Move first; Root prevents the additional movement.';
@@ -2510,6 +2583,7 @@
       addLog(state,actor.name+' sends emergency aid to '+target.name+': '+healing+' HP'+(cleared.length?', clears '+cleared.join(' and '):'')+'.');
       state.onAid?.(actor,target,{name:tacticalOrders[id].title,healing,heal:true,aidLabel:cleared.length?'CLEARS '+cleared.join(' / '):'AID'});
     }
+    if(state.academy&&id!=='advance')academyEnd(state);
     return true;
   }
   // Bond maneuvers are optional combat actions, independent of Command Post orders and consumables.
@@ -2535,6 +2609,7 @@
     if(!Object.hasOwn(linkManeuvers,id))return 'Unknown maneuver.';
     if(state.phase!=='battle'||!actor||actor.side!=='ally'||actor.civilian||actor.hp<=0||actor.extracted||
         actor.status.stun||state.turn.acted)return 'Action unavailable this activation.';
+    if(state.academy&&!academyAllows(state,'links',id))return 'Complete the preceding training stage first.';
     if(!linksRemaining(state))return 'No squad links remain.';
     if(state.links.used.some(use=>use.round===state.round))return 'A squad link was used this round.';
     if(!partner||!state.units.includes(partner)||partner===actor||partner.side!=='ally'||partner.civilian||
@@ -2583,6 +2658,7 @@
     state.onMove?.(actor,[first,second]);state.onMove?.(partner,[second,first]);
     Object.assign(actor,second);Object.assign(partner,first);
     addLog(state,actor.name+' and '+partner.name+' exchange cover positions.');
+    if(state.academy)academyEnd(state);
     return true;
   }
   function validLinkEvents(profile,ids,round,events,capacity,targets) {
@@ -2632,7 +2708,7 @@
         !Number.isSafeInteger(actor.activations)||actor.activations<1||
         state.turn?.moved!==false||state.turn?.acted!==false||state.turn?.reposition!==false)
       return 'Reserve before moving or acting, with a living, unstunned combat recruit.';
-    if(state.practice||!honorEligible(state.episode)||!reservesRemaining(state))return 'No Reserve Activations remain.';
+    if(state.practice||(!honorEligible(state.episode)&&!academyAllows(state,'reserves'))||!reservesRemaining(state))return 'No Reserve Activations remain.';
     if(state.reserve.used.some(entry=>entry.round===state.round))return 'A Reserve Activation was used this round.';
     if(!after||!state.units.includes(after)||after===actor||after.civilian||after.hp<=0||after.extracted||after.status.stun||
         state.order.indexOf(after.id)<=state.index)
@@ -2673,7 +2749,10 @@
     if(new Set(actors).size!==actors.length||!actors.every(id=>state.snapshot.units[id]?.deployed)||
         r.capacity!==reserveCapacity(state.snapshot,state.episode)||
         !validReserveEvents(r.used,r.capacity,state.round,actors,targets))return false;
-    const current=r.used.find(e=>e.round===state.round);
+    return validReserveQueue(state,r.used);
+  }
+  function validReserveQueue(state,events){
+    const current=events.find(e=>e.round===state.round);
     if(!current)return true;
     // Reconstruct initiative from the saved round-start speeds. Only the
     // selected recruit may be shifted; dead/extracted units remain in the queue.
@@ -2902,7 +2981,13 @@
       departureStage: mission.departure ? 'controls' : null
     };
     if(workshop)state.workshop=copy(workshop);
-    if(academy)state.academy={lesson:academy,coverGuard:false,moveAttack:false,medical:false};
+    if(academy){
+      const p=academyPermission(academy);
+      state.academy={lesson:academy,coverGuard:false,moveAttack:false,medical:false,...(p?{advanceCompleted:false,reserveCompleted:false}:{})};
+      if(p?.orders)state.tactical={capacity:p.orders,used:[]};
+      if(p?.reserves)state.reserve={capacity:p.reserves,used:[]};
+      if(p?.links)state.links={capacity:p.links,used:[]};
+    }
     if(mission.escalation)state.escalationEvents=[];
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
     if(directive==='gridcontrol')state.gridControlsUsed=[];
@@ -3157,6 +3242,8 @@
       unit.extracted = true;
       addLog(state, unit.name + ' reaches extraction.');
     }
+    if(state.academy&&academyPermission(state.academy.lesson)?.reserves&&!skipped&&unit.hp>0&&state.turn.acted&&
+      state.reserve.used.some(e=>e.round===state.round&&e.actor===unit.id))state.academy.reserveCompleted=true;
     if (checkFailure(state)) return;
     state.index++;
     if (!skipped) beginTurn(state);
@@ -3306,6 +3393,9 @@
     trackCombat(state,unit,'tilesMoved',path.length-1);
     Object.assign(unit, { x, y });
     state.turn.moved = true;
+    if(state.academy&&state.turn.advanceLimit===2&&state.tactical?.used.some(e=>e.id==='advance'&&e.round===state.round&&e.actor===unit.id)){
+      state.academy.advanceCompleted=true;academyEnd(state);
+    }
     if (tile(x, y, state.episode) === '~') applyStatus(unit, 'burn', 2);
     if (unit.side === 'enemy') {
       for (const watcher of live(state)) {
@@ -4659,7 +4749,7 @@
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
-    start, startTraining, drills, academyLessons, academyOrder, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
+    start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
   if (typeof module === 'object') module.exports = api;
   else root.Silver = api;

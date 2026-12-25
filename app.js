@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.55.0';
+const buildNumber = '0.56.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -872,7 +872,7 @@ const academyOutcomes={complete:'Lesson complete','time-limit':'Round limit reac
 function academyMenu(){
   if(!E.validAcademy(profile))return '<section class="panel"><h2>Tactical Academy</h2><p>Academy records are invalid. Restore a valid backup to resume lessons. Campaign records remain unchanged.</p></section>';
   const data=E.academyData(profile),complete=E.academyCompleted(profile),next=E.academyOrder.find(id=>!data.lessons[id]?.passes);
-  const lessons=E.academyOrder.map(id=>{
+  const lessonCards=order=>order.map(id=>{
     const lesson=E.academyLessons[id],r=data.lessons[id],unlocked=E.academyUnlocked(profile,id);
     const available=unlocked&&(r?.attempts??0)<E.academyMaxAttempts;
     return '<article class="academy-lesson'+(id===next?' academy-next':'')+'"><div class="row spread"><h3>'+lesson.title+'</h3><span class="tag">'+(r?.passes?'Complete':unlocked?'Available':'Locked')+'</span></div>'+
@@ -881,12 +881,13 @@ function academyMenu(){
       (!unlocked?'<p class="muted">Pass the preceding lesson to unlock.</p>':'')+
       button('academy-start',r?.passes?'Replay lesson':'Start lesson',id,available?(id===next?'class="primary"':''):'disabled')+'</article>';
   }).join('');
-  return '<section class="panel academy-panel"><div class="row spread"><div><h2>Tactical Academy</h2><p>Interactive lessons use a standard four-recruit simulation squad. Pass each objective to unlock the next lesson.</p></div><span class="academy-progress"><strong>'+complete+' / '+E.academyOrder.length+'</strong> lessons passed</span></div>'+
+  return '<section class="panel academy-panel"><div class="row spread"><div><h2>Tactical Academy</h2><p>Interactive lessons use a standard four-recruit simulation squad. Complete fundamentals to unlock the Advanced Command curriculum. Training permissions never carry into the campaign.</p></div><span class="academy-progress"><strong>'+complete+' / '+E.academyOrder.length+'</strong> lessons passed</span></div>'+
     '<progress aria-label="Academy lessons completed" max="'+E.academyOrder.length+'" value="'+complete+'"></progress>'+
     '<p class="muted">No campaign rewards, injuries, items, unlocks or Workshop history are affected. Restart or exit any lesson without recording an unfinished attempt.</p>'+
     '<div class="row">'+(next?button('academy-start','Continue Academy',next,(data.lessons[next]?.attempts??0)<E.academyMaxAttempts?'class="primary"':'disabled'):button('menu','Practice in Challenge Workshop','workshop','class="primary"'))+
     button('menu','Open Challenge Workshop','workshop')+button('menu','Training Grounds','training')+'</div></section>'+
-    '<section class="academy-lessons" aria-label="Academy lessons">'+lessons+'</section>';
+    '<section class="academy-tier"><div class="row spread"><h2>Foundations</h2><span class="tag">'+E.academyBasicOrder.filter(id=>data.lessons[id]?.passes).length+' / '+E.academyBasicOrder.length+'</span></div><div class="academy-lessons">'+lessonCards(E.academyBasicOrder)+'</div></section>'+
+    '<section class="academy-tier"><div class="row spread"><h2>Advanced Command</h2><span class="tag">'+(data.lessons.commander?.passes?'Command qualified':E.academyAdvancedOrder.filter(id=>data.lessons[id]?.passes).length+' / '+E.academyAdvancedOrder.length)+'</span></div><p class="muted">Temporary Tactical Orders, Reserve Activations and Squad Links. Pass the staged qualification to earn the Academy-only command certificate.</p><div class="academy-lessons">'+lessonCards(E.academyAdvancedOrder)+'</div></section>';
 }
 function academyControls(){
   return '<div class="row">'+button('academy-retry','Restart lesson')+button('academy-exit','Exit to Academy')+'</div>';
@@ -894,17 +895,19 @@ function academyControls(){
 function academyChecklist(){
   const info=E.academyStatus(state),lesson=E.academyLessons[info.lesson];
   return '<section class="academy-guide" aria-label="Live lesson objectives"><div class="row spread"><strong>'+lesson.title+'</strong><span>Round '+state.round+'/'+state.workshop.rounds+'</span></div>'+
-    '<p>'+lesson.hint+'</p><ul>'+info.checks.map((label,i)=>'<li class="'+(info.met[i]?'academy-met':'academy-pending')+'">'+(info.met[i]?'Met · ':'Pending · ')+label+'</li>').join('')+'</ul></section>';
+    (info.stage?'<div class="academy-stage" role="status"><strong>Stage '+info.stage+' / 4 · '+['','Command','Initiative','Coordination','Clearance'][info.stage]+'</strong><progress aria-label="Qualification stage" max="4" value="'+info.stage+'"></progress></div>':'')+'<p>'+lesson.hint+'</p><ul>'+info.checks.map((label,i)=>'<li class="'+(info.met[i]?'academy-met':'academy-pending')+'">'+(info.met[i]?'Met · ':'Pending · ')+label+'</li>').join('')+'</ul></section>';
 }
 function academyResults(){
   const info=E.academyStatus(state),id=info.lesson,won=state.phase==='victory',next=E.academyOrder[E.academyOrder.indexOf(id)+1];
-  return '<section class="panel academy-panel"><h2>'+academyOutcomes[state.academyOutcome]+'</h2><p>'+E.academyLessons[id].title+' · '+(won?'Objective achieved.': 'Review the unmet objectives and retry.')+'</p>'+
+  return '<section class="panel academy-panel"><h2>'+academyOutcomes[state.academyOutcome]+'</h2><p>'+E.academyLessons[id].title+' · '+(won?(id==='commander'?'Command qualified · Academy certificate earned.':'Objective achieved.'): 'Review the unmet objectives and retry.')+'</p>'+
     academyChecklist()+'<div class="performance-metrics">'+[['Rounds',state.round],['Standing',info.standing+'/4'],['Opponents down',state.workshop.count-info.enemies+'/'+state.workshop.count]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
     (message?'<p class="notice" role="status">'+message+'</p>':'')+
     '<p class="muted">Academy records only. Your campaign stock, recruits and rewards remain unchanged.</p>'+combatOutcome()+
     tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name])))+
+    (state.tactical?.used.length?'<section class="record"><h3>Training orders issued</h3><ul>'+state.tactical.used.map(e=>'<li>Round '+e.round+' · '+E.tacticalOrders[e.id].title+'</li>').join('')+'</ul></section>':'')+
+    linkHistory(state.links?.used,new Map(state.units.map(u=>[u.id,u.name])))+reserveHistory(state.reserve?.used,new Map(state.units.map(u=>[u.id,u.name])))+
     '<div class="row">'+(won&&next&&E.academyUnlocked(profile,next)?button('academy-next','Next lesson',next,'class="primary"'):'')+
-    (won&&!next?button('academy-workshop','Practice capstone in Workshop','','class="primary"'):'')+'</div>'+academyControls()+'</section>';
+    (won&&(id==='capstone'||id==='commander')?button('academy-workshop','Practice basic capstone in Workshop','','class="primary"'):'')+'</div>'+academyControls()+'</section>';
 }
 
 function trainingMenu() {
@@ -2693,7 +2696,7 @@ function activationStatus(unit) {
 }
 
 function tacticalOrderPanel(unit) {
-  if (!state.tactical || !state.tactical.capacity) return '';
+  if (!state.tactical || !state.tactical.capacity || (state.academy?.lesson==='commander'&&E.academyStage(state)!==1)) return '';
   const left=E.ordersRemaining(state);
   const spent=state.tactical.used.some(order=>order.round===state.round);
   return '<section class="tactical-orders"><div class="row spread"><h3>Tactical orders</h3><span class="order-balance">'+left+' / '+state.tactical.capacity+'</span></div>'+
@@ -2704,7 +2707,7 @@ function tacticalOrderPanel(unit) {
     }).join('')+'</div></section>';
 }
 function squadLinkPanel(unit) {
-  if(!state.links?.capacity)return '';
+  if(!state.links?.capacity||(state.academy?.lesson==='commander'&&E.academyStage(state)!==3))return '';
   const remaining=E.linksRemaining(state), usedRound=state.links.used.some(entry=>entry.round===state.round);
   const assault=E.live(state).some(target=>E.linkPartners(state,'assault',target).length);
   const exchange=E.linkPartners(state,'exchange').length>0;
@@ -2717,7 +2720,7 @@ function squadLinkPanel(unit) {
       '<small>'+maneuver.detail+'</small></div>').join('')+'</div></section>';
 }
 function reservePanel(unit) {
-  if(!state.reserve?.capacity)return '';
+  if(!state.reserve?.capacity||(state.academy?.lesson==='commander'&&E.academyStage(state)!==2))return '';
   const remaining=E.reservesRemaining(state);
   const usedRound=state.reserve.used.some(entry=>entry.round===state.round);
   const targets=E.reserveTargets(state);
@@ -3494,7 +3497,7 @@ game.addEventListener('click', event => {
   if(state?.academy&&['academy-retry','academy-exit','academy-next','academy-workshop'].includes(action)){
     const id=state.academy.lesson,finished=state.phase==='victory';
     if(action==='academy-next'&&(!finished||E.academyOrder[E.academyOrder.indexOf(id)+1]!==value||!E.academyUnlocked(profile,value)))return;
-    if(action==='academy-workshop'&&(!finished||id!==E.academyOrder.at(-1)))return;
+    if(action==='academy-workshop'&&(!finished||!['capstone','commander'].includes(id)))return;
     clearTimeout(enemyTimer);enemyTimer=null;
     state=action==='academy-retry'?E.startAcademy(profile,id):action==='academy-next'?E.startAcademy(profile,value):null;
     if(action==='academy-workshop'){workshopDraft=E.academyConfig('capstone');workshopPending=null;}

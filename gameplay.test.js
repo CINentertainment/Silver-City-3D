@@ -1230,7 +1230,7 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     const baseline=E.newProfile();const storage=new Map([[saveKey,JSON.stringify(baseline)]]);
     let game=openGame(file,storage);
     game.click('menu','workshop');game.click('menu','academy');
-    assert.match(game.panel.innerHTML,/0 \/ 6/);assert.match(game.panel.innerHTML,/Pass the preceding lesson/);
+    assert.match(game.panel.innerHTML,/0 \/ 12/);assert.match(game.panel.innerHTML,/Pass the preceding lesson/);
     const locked=[...game.panel.innerHTML.matchAll(/<button[^>]*>/g)].find(([tag])=>tag.includes('data-action="academy-start"')&&tag.includes('data-value="capstone"'));
     assert.ok(locked&&locked[0].includes('disabled'));
     game.run('Math.random=()=>0.5');game.click('academy-start','cover');
@@ -1253,7 +1253,7 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     game.click('academy-exit');assert.equal(game.run('state'),null);
     assert.deepEqual(game.checkpoint(),saved);
     game=openGame(file,storage);game.click('menu','academy');
-    assert.match(game.panel.innerHTML,/1 \/ 6/);assert.match(game.panel.innerHTML,/Replay lesson/);
+    assert.match(game.panel.innerHTML,/1 \/ 12/);assert.match(game.panel.innerHTML,/Replay lesson/);
     const roundTrip=game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile}))');
     assert.deepEqual(JSON.parse(JSON.stringify(roundTrip.academy)),academy);
     assert.throws(()=>game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile:{...profile,academy:{version:1,lessons:{capstone:{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:"complete",met:[true,true]}}}}}}))'),/Invalid save data/);
@@ -1261,7 +1261,7 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
 
   test(file+' Academy capstone offers equivalent free-form Workshop settings without overwriting scenario presets',()=>{
     const baseline=E.newProfile();
-    baseline.academy={version:1,lessons:Object.fromEntries(E.academyOrder.slice(0,-1).map(id=>[id,{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:'complete',met:E.academyLessons[id].checks.map(()=>true)}}]))};
+    baseline.academy={version:1,lessons:Object.fromEntries(E.academyBasicOrder.slice(0,-1).map(id=>[id,{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:'complete',met:E.academyLessons[id].checks.map(()=>true)}}]))};
     const p=E.saveWorkshopPreset(baseline,'A',E.workshopDefault);
     let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
     game.click('menu','academy');game.click('academy-start','capstone');
@@ -1280,5 +1280,64 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     assert.deepEqual(JSON.parse(game.run('JSON.stringify(workshopDraft)')),E.academyConfig('capstone'));
     assert.deepEqual(game.checkpoint().workshop,p.workshop);
     assert.equal(game.checkpoint().academy.lessons.capstone.attempts,1);
+  });
+}
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  const prepared=before=>{
+    const p=E.newProfile();
+    p.academy={version:1,lessons:Object.fromEntries(E.academyOrder.slice(0,E.academyOrder.indexOf(before)).map(id=>[id,{attempts:1,passes:1,bestRounds:1,last:{rounds:1,outcome:'complete',met:E.academyLessons[id].checks.map(()=>true)}}]))};
+    return p;
+  };
+  test(file+' advanced movement lesson uses styled order and move controls, then saves only Academy progress',()=>{
+    const p=prepared('advance'),game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','academy');assert.match(game.panel.innerHTML,/Advanced Command/);
+    assert.match(game.panel.innerHTML,/6 \/ 12/);
+    game.click('academy-start','advance');game.drainEnemyTurns();
+    assert.match(game.panel.innerHTML,/Tactical orders/);assert.doesNotMatch(game.panel.innerHTML,/aria-label="Reserve Activation"/);
+    const tile=()=>game.run('E.reachable(state,E.active(state))[0].x+","+E.reachable(state,E.active(state))[0].y');
+    game.click('tile',tile());game.click('confirm-move');game.click('mode','order-advance');game.click('order-advance');
+    assert.equal(game.run('state.phase'),'battle');assert.match(game.panel.innerHTML,/Pending · Completed additional order movement/);
+    game.click('tile',tile());game.click('confirm-move');
+    assert.match(game.panel.innerHTML,/Lesson complete/);assert.match(game.panel.innerHTML,/Training orders issued/);
+    assert.equal(game.checkpoint().academy.lessons.advance.passes,1);
+    const saved=game.checkpoint();delete saved.academy;const expected=E.copy(p);delete expected.academy;assert.deepEqual(saved,expected);
+    game.click('academy-next','support');game.click('academy-exit');
+    const reloaded=openGame(file,game.storage);reloaded.click('menu','academy');assert.match(reloaded.panel.innerHTML,/7 \/ 12/);
+  });
+
+  test(file+' command qualification stages, reserve control, link and certificate use isolated real actions',()=>{
+    const p=prepared('commander'),game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+    game.click('menu','academy');game.click('academy-start','commander');game.drainEnemyTurns();
+    assert.match(game.panel.innerHTML,/Stage 1 \/ 4 · Command/);
+    assert.doesNotMatch(game.panel.innerHTML,/aria-label="Reserve Activation"|aria-label="Squad link maneuvers"/);
+    game.click('mode','order-brace');let tile=game.run('E.active(state).x+","+E.active(state).y');game.click('tile',tile);game.click('commit');
+    assert.match(game.panel.innerHTML,/Stage 2 \/ 4 · Initiative/);assert.doesNotMatch(game.panel.innerHTML,/aria-label="Squad link maneuvers"/);
+    game.click('end');game.drainEnemyTurns();const actor=game.run('E.active(state).id');
+    const after=game.run('E.reserveTargets(state)[0].id');game.click('reserve-activation',after);
+    assert.equal(game.run('state.reserve.used[0].actor'),actor);game.drainEnemyTurns();
+    for(let i=0;i<12&&game.run('E.active(state).id')!==actor;i++){game.click('guard');game.click('end');game.drainEnemyTurns();}
+    assert.equal(game.run('E.active(state).id'),actor);
+    game.click('guard');game.click('end');game.drainEnemyTurns();assert.match(game.panel.innerHTML,/Stage 3 \/ 4 · Coordination/);
+    // Choose a legal adjacent partner on the real arena grid. If needed, advance
+    // until a recruit with a legal exchange is available; do not alter stage flags.
+    for(let i=0;i<12&&!game.run('E.linkPartners(state,"exchange").length');i++){game.click('guard');game.click('end');game.drainEnemyTurns();}
+    tile=game.run('E.linkPartners(state,"exchange")[0].x+","+E.linkPartners(state,"exchange")[0].y');
+    game.click('mode','link-exchange');game.click('tile',tile);game.click('commit');
+    assert.match(game.panel.innerHTML,/Stage 4 \/ 4 · Clearance/);
+    assert.doesNotMatch(game.panel.innerHTML,/aria-label="Squad link maneuvers"/);
+    // Controlled final strike fixture; actual damage resolves objective.
+    game.run(`const finalFoe=state.units.filter(u=>u.side==='enemy').at(-1);
+      for(const u of state.units.filter(u=>u.side==='enemy'&&u!==finalFoe))u.hp=0;
+      Object.assign(finalFoe,{x:8,y:2,hp:1});const trainee=state.units.find(u=>u.id==='rook');Object.assign(trainee,{x:7,y:2});
+      // Finish the current round before setting the final-strike fixture, preserving reserve queue validation.
+      if(state.round===state.reserve.used[0].round){while(state.round===state.reserve.used[0].round&&state.phase==='battle')E.finishTurn(state);}
+      state.index=state.order.indexOf('rook');state.turn={moved:false,acted:false,reposition:false};
+      E.attack(state,finalFoe,'',()=>0);render();`);
+    assert.match(game.panel.innerHTML,/Command qualified · Academy certificate earned/);
+    assert.equal(game.checkpoint().academy.lessons.commander.passes,1);
+    assert.equal(game.checkpoint().suspended,undefined);
+    const actual=game.checkpoint();delete actual.academy;const expected=E.copy(p);delete expected.academy;assert.deepEqual(actual,expected);
+    game.click('academy-exit');assert.match(game.panel.innerHTML,/Command qualified/);
   });
 }

@@ -1,6 +1,27 @@
-> **Current build 0.55.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.56.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.56.0 · Advanced Tactical Academy**
+
+The existing six Foundations lessons remain intact. Pass the original Academy Field Exercise to unlock six additional guided exercises. Every exercise uses a fixed four-recruit training squad, Recruit difficulty, authored simulation positions, and the same live combat engine. No real or campaign-earned Command Post, bond, supplies, squad roster, or reserve permissions are required. The advanced lessons grant only the abilities and temporary charges needed for the exercise.
+
+| Advanced lesson | Pass condition |
+|---|---|
+| Command · Coordinated Advance | Complete a normal move, issue Coordinated Advance and actually perform the additional legal move. |
+| Command · Squad Support | Issue Brace Order and Emergency Aid in separate rounds. |
+| Initiative · Reserve Activation | Reserve before moving/acting, then have the deferred recruit act and end that activation in the same round. |
+| Squad Links · Cover Exchange | Resolve a legal exchange with an adjacent temporarily bonded recruit. |
+| Squad Links · Linked Assault | Resolve a legal shared-target maneuver. Opening miss, target-down and all resolved follow-up outcomes count; qualifying depends on correct action selection, not random hit success. |
+| Advanced Command Qualification | Stage 1: issue Brace or Emergency Aid. Stage 2: complete a deferred activation. Stage 3: resolve a Squad Link. Stage 4: clear four opponents by round eight, retaining at least two recruits standing. |
+
+The final exercise unlocks command, initiative and coordination permissions in that order. The live stage tracker and normal action previews explain progress. Completing the final stage earns an Academy-only **Command qualified** certificate derived from the saved successful attempt. Each lesson retains attempt count, pass count, best successful rounds and last outcome/checklist. Retrying or failing a previously passed lesson never revokes the certificate. The original save key and optional version-1 Academy extension remain unchanged; older profiles automatically retain their six foundational records without invented advanced completions.
+
+Training is not a campaign unlock. Temporary abilities and bonds disappear at simulation exit; the standard supply limits, same-round rules and real action cost remain intact. No currency, XP, permanent items, roster changes, campaign injury, archive, journal or Workshop progress. Abandoned exercises are not recorded, and active training cannot be suspended. The basic capstone still transfers its configuration to a free-form Workshop draft; ordinary Workshop does not grant these temporary abilities and saved presets remain unchanged. This local record is not competitive anti-cheat certification.
+
+**Qualification:** 281/281 game tests; 198/198 published CIN Studios 1.18.0 backend and 83/83 interface, 562/562 total. Twelve seeded advanced curricula (72/72 lessons, 566 activations), plus all original six-lesson curricula. Against authenticated published 0.55.0 source, 325 legacy deployment configurations, 11,342 identical battle transitions and 165 exact settlements. Representative synthetic full archive and 12 Academy results with suspended escalation battle: 855,676 UTF-8 bytes (not a maximum proof). Both HTML builds deterministic; paired local HTTP/CSP, launcher and showcase privacy smoke passed. Windows visual/keyboard, representative human balance/playtesting and live hosted verification remain pending.
+
+---
 
 **Build 0.55.0 · Tactical Academy**
 
@@ -17,7 +38,7 @@ Open **Tactical Academy** from the main menu, Training Grounds or Challenge Work
 
 Each lesson shows an objective, contextual hints, a round limit and live objective checks. Pass a lesson to unlock the next; already passed lessons can be replayed. Failing a lesson retains the prior unlocks and best successful round count. Clearing the enemies before meeting a non-clear objective does not confer a pass; squad defeat takes precedence. In-progress or aborted training is not persisted, and Restart lesson or Exit to Academy never settles unfinished exercises. The end-of-lesson screen shows the exact objective evidence, rounds, standing squad and existing combat measurements. After passing the capstone, **Practice capstone in Workshop** transfers its scenario settings into the free-form Workshop editor (the Workshop uses your current deployed squad); saved scenario slots are not overwritten.
 
-Academy records track completed attempts, successful attempts, best passing rounds and the last measured objective outcome per lesson. They use the existing local/portable save format as an optional validated extension; older profiles have no inferred completion. Back up before upgrading. No campaign rewards, story progression, XP, items, credits, injuries, mission archive, Workshop records or competitive rankings are changed by an Academy attempt. Academy and free-form Workshop battles cannot use campaign suspend/resume, Tactical Orders, Reserve Activations or Squad Links. The lesson curriculum teaches normal movement, attack, defensive reactions, healing and squad-level coordination, not those separate campaign-only commands.
+Academy records track completed attempts, successful attempts, best passing rounds and the last measured objective outcome per lesson. They use the existing local/portable save format as an optional validated extension; older profiles have no inferred completion. Back up before upgrading. No campaign rewards, story progression, XP, items, credits, injuries, mission archive, Workshop records or competitive rankings are changed by an Academy attempt. The six foundational Academy lessons and free-form Workshop cannot use Tactical Orders, Reserve Activations or Squad Links. Advanced Academy exercises use only their explicitly enabled temporary command permissions. Neither simulation mode can use campaign suspend/resume.
 
 Qualification: **273/273 game tests**, **192/192 Studio backend**, **80/80 Studio interface** on published Studio 1.17.0, **545/545 combined**. Twelve seeded curricula completed all six lessons (72/72 objectives, 333 activations), with legal player actions and real enemy AI. Against 0.54.0, 319 ordinary deployment configurations, 11,296 exact battle transitions and 159 exact settlements matched. Representative archive including full Academy records and suspended escalation battle: 854,350 UTF-8 bytes below 1 MiB (not a maximum-size proof). Both editions and isolated Studio launcher/live HTTP integration passed; actual Windows visual/keyboard, representative human play and hosted acceptance remain pending.
 

@@ -66,7 +66,7 @@ test('All six lessons pass in twelve seeded live-combat curricula; unlock in ord
  for(let seed=1;seed<=12;seed++){
   let p=E.newProfile();p.credits+=9;p.units.rook.items=['Medkit'];p=E.saveWorkshopPreset(p,'A',E.workshopDefault);
   const original=E.copy(p);
-  for(const [i,id] of E.academyOrder.entries()){
+  for(const [i,id] of E.academyBasicOrder.entries()){
    assert.equal(E.academyCompleted(p),i);assert.ok(E.academyUnlocked(p,id));
    const {s}=play(p,id,seed);
    assert.equal(s.phase,'victory',id);assert.ok(E.academyStatus(s).met.every(Boolean));

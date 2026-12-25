@@ -1,3 +1,16 @@
+# Build 0.56.0 acceptance checklist
+
+**Advanced Tactical Academy**
+
+- Import or open an existing six-foundation completion. Confirm the first advanced lesson is available and the prior six passes, best rounds and attempts are intact. A clean save still unlocks only Cover & Guard initially.
+- Coordinated Advance: use a normal legal move, issue the order, and confirm the extra movement. Verify the charge alone does not pass. Test Root and invalid/blocked routes; no campaign command facility is required or granted.
+- Squad Support: issue Brace and Aid across two separate rounds. Try both orders; a duplicate cannot satisfy the second check. Inspect order charge balance and hit-point impact.
+- Reserve Activation: reserve before acting, check the initiative order, perform a legal action upon the deferred activation, and end that activation. Issuing the reserve alone does not pass; a recruit who falls before finishing cannot qualify.
+- Cover Exchange and Linked Assault: inspect temporary bonds, partner eligibility, action cost, shared attack range, forecast and recorded outcome. A legal primary miss is still a resolved maneuver; a blocked or unavailable link is not. No permanent squad bond is awarded.
+- Advanced Command Qualification: confirm only the current stage's temporary command controls are available (order → deferred activation → link → clearance). Clear four simulated opponents before the round limit and keep two recruits standing. Attempt premature clearance and squad defeat to verify failure, not qualification. Verify the certificate remains after a failed replay, refresh and portable backup.
+- Verify campaign stock, economy, roster, XP, archive, mission honors, journal, camp, expedition, bonds and Workshop presets/results are byte-identical except for Academy records. Exit unfinished training without creating attempts or a suspended battle. Basic capstone Workshop handoff stays a configuration draft; no advanced capabilities are granted to Workshop.
+- Run both standalone and local Studio editions, actual Windows browser keyboard/mouse, narrow layouts, skip/exit/restart and 3D/grid presentation. Host verification and representative human difficulty/balance remain pending. Automated seed testing is not a substitute for those checks.
+
 # Build 0.55.0 acceptance checklist
 
 **Tactical Academy**
