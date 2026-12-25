@@ -1,6 +1,22 @@
-> **Current build 0.53.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.54.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.54.0 · Reinforcement & Escalation Operations**
+
+After completing the opening rescue, select **Continue escalation operations** at Field Command, or use the Escalation missions section in Campaign. Three original, optional Field Command exercises unlock sequentially; they do not add story canon. Deploy at least two available recruits. All four difficulties are supported.
+
+- **Gate Under Pressure** — clear the opening patrol and both arriving waves. Defeating the initial patrol early does not complete the mission.
+- **Signal Vault** — repel two waves, then use Interact to secure both distinct terminal records once every reserve has entered. Defeat the remaining hostiles.
+- **Last Signal** — keep the transmission relay above zero integrity while confronting three waves, then clear all remaining attackers. The relay must survive until the mission ends; technicians and Relay Patches use the existing repair mechanics.
+
+The briefing shows the actual difficulty-specific initial enemies, forecast wave rounds, reserve branches and HP, entry tiles and round deadline (Recruit 18, Agent 16, Veteran 15, Commander 14). Recruit has one enemy per wave; the other difficulties have two, with progressively scaled attributes and later-wave pressure. At each round boundary, new opponents join that round's live initiative. Occupied entry tiles are never overwritten: pending reserves use the next available authored entry or wait for the next round. There is no premature victory if arrivals are delayed. Reinforcement entries are marked on recon and live maps. The live objective distinguishes the arrival phase and final phase, including remaining enemies, terminal status and relay integrity where applicable. A deadline failure, squad defeat or relay destruction does not earn rewards.
+
+The circuit has three ordinary mission clearances and 12 difficulty clearances tracked in the mastery panel, existing Mission Honors, standard campaign clear/replay rewards and independent archive records with actual reinforcement identity, arrival round and entry tile. No new currency, purchase, extra mastery payout or competitive rankings. Existing missions, workshop mode, save key and backup format are retained. New records and suspended deployments are validated; export a backup first and do not downgrade a save containing new progression.
+
+Qualification: **263/263 game tests**, **184/184 Studio backend** and **75/75 Studio interface tests** with Studio 1.16.0 (Enhancement 035). Thirty-six seeded synthetic real-combat deployments using actual movement, attacks, skills, items, objectives and enemy AI yielded 35 wins, one failure and 1,185 activations with valid terminal settlement. The representative filled archive and one suspended escalation battle occupied 852,994 UTF-8 bytes, below the 1 MiB limit; this is not a maximum-size proof. Both packaged editions, deterministic rebuild, live local launch, HTTP/CSP and Studio backups passed. Actual Windows visual/keyboard, representative human balance/playtesting and hosted deployment remain pending.
+
+---
 
 **Build 0.53.0 · Tactical Challenge Workshop**
 

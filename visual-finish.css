@@ -378,3 +378,12 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .workshop-slot p {color:#d0c2e1;line-height:1.45;font-size:.9rem;overflow-wrap:anywhere}
 .workshop-preview>div,.workshop-preview>section {min-width:0}
 .workshop-panel .objective {border-left:3px solid #bba0e8;padding-left:12px}
+
+/* Enhancement 036 — readable staged arrival information and recon markers. */
+.escalation-panel,.escalation-battle{border:1px solid #74618e;border-radius:12px;background:linear-gradient(135deg,rgba(65,46,96,.27),rgba(22,25,40,.7));padding:1rem}
+.escalation-wave-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.5rem;margin:.65rem 0}
+.escalation-wave-grid .record,.escalation-wave-grid span{border:1px solid #655779;border-radius:8px;padding:.55rem;min-width:0}
+.escalation-wave-grid .zone-ready{border-color:#66c8ad;color:#a9f5db}
+.escalation-wave-grid .zone-wait{border-color:#a787cf;color:#e6ceff}
+.escalation-entry{outline:1px dashed #c8a5ff;outline-offset:-3px;color:#f0d8ff;background:#392b53!important}
+.escalation-battle p{margin:.35rem 0}

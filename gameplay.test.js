@@ -1182,3 +1182,45 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     assert.equal(game.checkpoint().suspended,undefined);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+ test(file+' escalation briefing, forecast, live wave status, suspended wave resume and abort',()=>{
+   const p=E.newProfile();p.clears={rescue:1};
+   let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+   assert.match(game.panel.innerHTML,/Reinforcement &amp; Escalation Operations/);
+   game.click('escalation-open','escalationgate');assert.match(game.panel.innerHTML,/Reinforcement forecast/);
+   assert.match(game.panel.innerHTML,/Wave 1 · Round 2/);assert.match(game.panel.innerHTML,/Reserve entry/);
+   game.change('mission-difficulty','commander');assert.match(game.panel.innerHTML,/end of round 14/);
+   game.click('deploy');assert.match(game.panel.innerHTML,/Arrival phase/);
+   game.run(`while(state.round<2&&state.phase==='battle'){
+     for(const foe of state.units.filter(u=>u.side==='enemy'))foe.hp=0;
+     E.finishTurn(state);
+   } render();`);
+   assert.equal(game.run('state.escalationEvents.length'),2);
+   assert.match(game.panel.innerHTML,/Wave 1 · 2\/2 arrived/);
+   game.click('suspend-battle');const saved=game.checkpoint().suspended.battle;
+   assert.equal(saved.escalationEvents.length,2);
+   game=openGame(file,game.storage);game.click('resume-battle');
+   assert.equal(game.run('state.escalationEvents.length'),2);assert.match(game.panel.innerHTML,/Wave 1 · 2\/2 arrived/);
+   assert.equal(game.run('E.validTacticalState(state)'),true);game.click('abort');
+   assert.equal(game.checkpoint().suspended,undefined);assert.equal(game.checkpoint().clears.escalationgate,undefined);
+ });
+ test(file+' settled escalation result, next-stage unlock, archive arrival history and backup validation',()=>{
+   const p=E.newProfile();p.clears={rescue:1};
+   const game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
+   game.click('escalation-open','escalationgate');game.click('deploy');
+   game.run(`while(state.phase==='battle'){
+      for(const u of state.units.filter(u=>u.side==='enemy'))u.hp=0;
+      E.finishTurn(state);
+   } render();`);
+   assert.match(game.panel.innerHTML,/All concourse waves defeated/);
+   assert.match(game.panel.innerHTML,/Reinforcement history/);assert.match(game.panel.innerHTML,/Prep for Signal Vault/);
+   const result=game.checkpoint();assert.equal(result.clears.escalationgate,1);
+   assert.equal(result.runHistory.escalationgate[0].escalationEvents.length,4);
+   assert.equal(game.run('E.validCampaignProgression(readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile})))'),true);
+   assert.throws(()=>game.run('readBackup(JSON.stringify({format:"silver-city-3d-save",version:1,profile:{...profile,runHistory:{...profile.runHistory,escalationgate:[{...profile.runHistory.escalationgate[0],escalationEvents:[]}]}}}))'),/Invalid save data/);
+   game.click('next');assert.match(game.panel.innerHTML,/Signal Vault/);assert.match(game.panel.innerHTML,/terminal records/);
+   game.click('menu','archive');game.change('archive-mission','escalationgate');
+   assert.match(game.panel.innerHTML,/Reinforcement history/);assert.match(game.panel.innerHTML,/Waves arrived/);
+ });
+}

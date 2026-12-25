@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.54.0 · Reinforcement & Escalation Operations
+
+- Three optional original, sequential Field Command missions after the opening rescue: Gate Under Pressure, Signal Vault and Last Signal. Four difficulties, minimum two recruits, 12 difficulty clearances.
+- Staged round-boundary waves join initiative; valid ordered entry tiles never overwrite live units. Blocked arrivals wait, and opening-patrol elimination does not grant an early clear. Later waves scale in pressure; explicit round deadlines and stage-specific terminal/relay conditions.
+- Reinforcement forecast, recon and live entry marks, status cards, objective gating, existing adaptive AI and standard campaign rewards. Retained actual arrivals with mission archive/metrics, campaign journal milestones, validated suspended battle and portable backup. No new canon, currency, extra mastery payout or save-key change.
+- 263 game + 184 Studio Python + 75 Studio DOM tests passed, including 11 new escalation tests. Seeded real-combat matrix: 35/36 wins, one Commander defeat, 1,185 activations. Representative filled save 852,994 bytes. Deterministic packaging and local integration passed; manual Windows visual/keyboard, representative human play and hosting pending.
+
 # Silver City 3D · Build 0.53.0 · Tactical Challenge Workshop
 
 - New standalone practice desk using a fixed original simulation arena, active classic enemy AI, three formations and two-to-four opponents, two squad deployment layouts, four difficulties, two objectives with configurable round limits, three supply conditions and optional wounded start.

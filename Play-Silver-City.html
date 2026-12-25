@@ -645,6 +645,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .workshop-preview>div,.workshop-preview>section {min-width:0}
 .workshop-panel .objective {border-left:3px solid #bba0e8;padding-left:12px}
 
+/* Enhancement 036 — readable staged arrival information and recon markers. */
+.escalation-panel,.escalation-battle{border:1px solid #74618e;border-radius:12px;background:linear-gradient(135deg,rgba(65,46,96,.27),rgba(22,25,40,.7));padding:1rem}
+.escalation-wave-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.5rem;margin:.65rem 0}
+.escalation-wave-grid .record,.escalation-wave-grid span{border:1px solid #655779;border-radius:8px;padding:.55rem;min-width:0}
+.escalation-wave-grid .zone-ready{border-color:#66c8ad;color:#a9f5db}
+.escalation-wave-grid .zone-wait{border-color:#a787cf;color:#e6ceff}
+.escalation-entry{outline:1px dashed #c8a5ff;outline-offset:-3px;color:#f0d8ff;background:#392b53!important}
+.escalation-battle p{margin:.35rem 0}
+
 </style>
 </head>
 <body>
@@ -1659,6 +1668,45 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       victory:'Entire squad evacuated',debrief:'Glassline Circuit complete. Field Command records a full-squad withdrawal and issues the Glassline Fieldcoat, a simulation commendation.'
     }
   };
+  // Optional replayable simulations; original campaign routes are unchanged.
+  const escalationEpisodes=['escalationgate','escalationvault','escalationrelay'];
+  const escalationDeploy={rook:{x:2,y:2},iven:{x:2,y:4},nera:{x:1,y:3},tarn:{x:3,y:3}};
+  const escalationEnemy=(id,name,branch,hp,attack,speed,x,y)=>({id,name,branch,hp,attack,speed,dex:1,x,y});
+  Object.assign(episodes,{
+    escalationgate:{
+      id:'escalationgate',title:'Gate Under Pressure',location:'West service concourse',requires:'rescue',escalation:true,minSquad:2,
+      map:['###########','#.........#','#...C.....#','#.....#...#','#...C.....#','#.....#...#','#.........#','###########'],
+      deploy:escalationDeploy,
+      enemies:[escalationEnemy('gate-sentry','Concourse Sentry','Sword',15,0,3,7,2),escalationEnemy('gate-watch','Concourse Watch','Gun',13,0,3,8,4)],
+      waveRounds:[2,4],entries:[[9,1],[9,3],[9,6],[8,6]],
+      briefing:'Field Command simulation: a reserve column is arriving in two stages. Clear the opening defenders, prepare for the arrivals and neutralize every opposing unit.',
+      objective:'Clear the initial patrol and every reinforcement wave before the exercise deadline.',
+      route:'The eastern entry markers are forecast locations. Occupied entries delay arrivals; defeating the patrol early does not end the exercise.',
+      victory:'All concourse waves defeated',debrief:'The concourse exercise is complete. Field Command has opened the next escalation simulation.'
+    },
+    escalationvault:{
+      id:'escalationvault',title:'Signal Vault',location:'Maintenance switchyard',requires:'escalationgate',escalation:true,minSquad:2,
+      map:['###########','#...Q.....#','#...C.#...#','#.........#','#..#...C..#','#.........#','#...Q.....#','###########'],
+      deploy:escalationDeploy,
+      enemies:[escalationEnemy('vault-guard','Vault Guard','Shield',17,1,3,7,2),escalationEnemy('vault-scout','Vault Scout','Daggers',14,0,4,8,4)],
+      waveRounds:[2,5],entries:[[9,1],[9,3],[9,6],[8,6]],escalationBays:['4,1','4,6'],
+      briefing:'Field Command simulation: the switchyard terminals remain locked until the final scheduled wave enters. Then recover both terminal records and clear all opposing units.',
+      objective:'Repel reinforcement waves, then secure both terminal records and defeat the remaining defenders.',
+      route:'Terminal records become accessible once every reinforcement has arrived. Use Interact from an adjacent tile.',
+      victory:'Both vault records secured',debrief:'The switchyard exercise is complete. The relay defense simulation is now available.'
+    },
+    escalationrelay:{
+      id:'escalationrelay',title:'Last Signal',location:'Transmission junction',requires:'escalationvault',escalation:true,minSquad:2,
+      map:['###########','#.........#','#...C.....#','#...R.....#','#...C..#..#','#.........#','#.........#','###########'],
+      deploy:escalationDeploy,
+      enemies:[escalationEnemy('signal-vanguard','Signal Vanguard','Lance',16,1,4,7,2),escalationEnemy('signal-shot','Signal Marksman','Gun',14,0,3,8,5)],
+      waveRounds:[2,4,6],entries:[[9,1],[9,3],[9,6],[8,6]],defense:{x:4,y:3,integrity:10,rounds:99},
+      briefing:'Field Command simulation: preserve the transmission relay through three reinforcement stages, then eliminate the remaining attackers. Relay patches and technician repairs can maintain integrity.',
+      objective:'Protect the relay and defeat every scheduled reinforcement before the exercise deadline.',
+      route:'Do not abandon the relay while regrouping. The exercise is lost if integrity reaches zero, even after the final wave arrives.',
+      victory:'Transmission junction secured',debrief:'All three escalation simulations are complete. Replay them at higher difficulty to complete the mastery board.'
+    }
+  });
   const relayChallenge = {
     ...episodes.siege,
     id: 'relaychallenge',
@@ -1752,6 +1800,119 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function scaledEnemy(enemy, rules) {
     return { ...enemy, hp: Math.max(1, Math.round(enemy.hp * rules.hp)),
       attack: enemy.attack + rules.attack, speed: Math.max(0, enemy.speed + rules.speed) };
+  }
+
+  function escalationPlan(id,difficulty='agent') {
+    const m=episodes[id];
+    if(!m?.escalation||!Object.hasOwn(difficulties,difficulty))return null;
+    const count=difficulty==='recruit'?1:2;
+    const branches=['Sword','Gun','Lance','Daggers','Shield','Gun'];
+    const waves=m.waveRounds.map((round,w)=>({round,units:Array.from({length:count},(_,i)=>{
+      const n=w*2+i,branch=branches[n];
+      return scaledEnemy(escalationEnemy(id+'-wave-'+(w+1)+'-'+(i+1),'Reserve '+(w+1)+'.'+(i+1)+' · '+branch,branch,13+w*3+i,Number(w>0),3+Number(w>0),0,0),difficulties[difficulty]);
+    })}));
+    return {waves,entries:m.entries.map(([x,y])=>({x,y})),deadline:{recruit:18,agent:16,veteran:15,commander:14}[difficulty]};
+  }
+  function escalationStatus(state) {
+    const plan=escalationPlan(state.episode,battleDifficulty(state));
+    if(!plan)return null;
+    const events=state.escalationEvents??[],seen=new Set(events.map(e=>e.id));
+    const wave=plan.waves.find(w=>w.units.some(u=>!seen.has(u.id)));
+    const wavesArrived=plan.waves.filter(w=>w.units.every(u=>seen.has(u.id))).length;
+    return {wavesArrived,totalWaves:plan.waves.length,arrivals:events.length,total:plan.waves.reduce((n,w)=>n+w.units.length,0),
+      nextRound:wave?.round??null,waiting:Boolean(wave&&wave.round<=state.round),
+      remaining:live(state).filter(u=>u.side==='enemy').length,secured:state.searched?.length??0,
+      deadline:plan.deadline,complete:!wave};
+  }
+  function escalationDeployWave(state) {
+    const plan=escalationPlan(state.episode,battleDifficulty(state));
+    if(!plan)return;
+    for(const wave of plan.waves) {
+      if(wave.round>state.round)break;
+      for(const spec of wave.units){
+        if(state.escalationEvents.some(e=>e.id===spec.id))continue;
+        const pos=plan.entries.find(({x,y})=>!unitAt(state,x,y));
+        if(!pos){addLog(state,'Reinforcement entry occupied · remaining reserves will retry next round.');return;}
+        const e={...spec,...pos};
+        state.units.push({...combatant(e,{branch:e.branch},'enemy',0),episode:state.episode});
+        state.escalationEvents.push({id:e.id,round:state.round,x:pos.x,y:pos.y});
+        addLog(state,e.name+' enters the field · Round '+state.round+'.');
+      }
+    }
+    if(state.escalationEvents.at(-1)?.round===state.round&&escalationStatus(state).complete)
+      addLog(state,'Final wave deployed · '+(episodes[state.episode].escalationBays?'Terminal records are now accessible.':'Eliminate the remaining hostiles.'));
+  }
+  function validEscalationEvents(events,plan,round){
+    if(!Array.isArray(events)||events.length>plan.waves.flatMap(w=>w.units).length)return false;
+    const expected=plan.waves.flatMap(w=>w.units.map(u=>({id:u.id,round:w.round})));
+    return events.every((e,i)=>layoutObject(e)&&Object.keys(e).length===4&&e.id===expected[i].id&&
+      Number.isSafeInteger(e.round)&&e.round>=expected[i].round&&e.round<=round&&
+      (!i||e.round>=events[i-1].round)&&plan.entries.some(p=>p.x===e.x&&p.y===e.y)&&
+      !events.slice(0,i).some(p=>p.round===e.round&&p.x===e.x&&p.y===e.y));
+  }
+  function validEscalationState(state){
+    const m=episodes[state.episode];
+    if(!m?.escalation)return state.escalationEvents===undefined;
+    const plan=escalationPlan(state.episode,state.difficulty);
+    if(!plan||!state.snapshot||!episodeUnlocked(state.snapshot,state.episode)||state.practice||state.directive||state.patrol||state.gauntlet||
+      !state.tactical||!Array.isArray(state.units)||!Array.isArray(state.searched)||!Number.isSafeInteger(state.round)||state.round<1||state.round>plan.deadline||
+      !validEscalationEvents(state.escalationEvents,plan,state.round))return false;
+    const squad=state.units.filter(u=>u.side==='ally');
+    if(!state.snapshot.units||squad.length<m.minSquad||squad.length>deploymentLimit||
+      !squad.every(u=>state.snapshot.units[u.id]?.deployed===true&&u.branch===state.snapshot.units[u.id].branch)||
+      new Set(state.units.map(u=>u.id)).size!==state.units.length||
+      state.units.some(u=>!['ally','enemy'].includes(u.side)||u.civilian||u.extracted||!Number.isFinite(u.hp)||u.hp<0||u.hp>u.maxHP||
+        !Number.isInteger(u.x)||!Number.isInteger(u.y)||['#','W'].includes(tile(u.x,u.y,state.episode)))||
+      new Set(live(state).map(u=>point(u.x,u.y))).size!==live(state).length||
+      !Array.isArray(state.order)||new Set(state.order).size!==state.order.length||
+      !state.order.every(id=>state.units.some(u=>u.id===id))||!live(state).every(u=>state.order.includes(u.id)))return false;
+    const expected=[...difficultyMission(state.episode,state.difficulty).enemies,...plan.waves.flatMap(w=>w.units).filter(u=>state.escalationEvents.some(e=>e.id===u.id))];
+    const actual=state.units.filter(u=>u.side==='enemy');
+    if(actual.length!==expected.length||new Set(actual.map(u=>u.id)).size!==actual.length||
+      !expected.every(e=>actual.some(u=>u.id===e.id&&u.branch===e.branch&&u.maxHP===combatant(e,{branch:e.branch},'enemy',0).maxHP&&u.attack===e.attack&&u.speed===e.speed&&Number.isFinite(u.hp)&&u.hp>=0&&u.hp<=u.maxHP)))return false;
+    const status=escalationStatus(state),keys=m.escalationBays??[];
+    if(new Set(state.searched).size!==state.searched.length||!state.searched.every(k=>keys.includes(k))||
+      (state.searched.length&&!status.complete))return false;
+    if(m.defense&&(!Number.isInteger(state.relayIntegrity)||state.relayIntegrity<0||state.relayIntegrity>m.defense.integrity))return false;
+    const alive=live(state).some(u=>u.side==='ally'&&!u.civilian);
+    const won=alive&&status.complete&&status.remaining===0&&keys.length===state.searched.length&&(!m.defense||state.relayIntegrity>0);
+    if(state.phase==='victory')return won;
+    if(state.phase==='battle')return alive&&!won&&(!m.defense||state.relayIntegrity>0);
+    return state.phase==='failure'&&!won&&(!alive||state.round===plan.deadline||m.defense&&state.relayIntegrity===0);
+  }
+  function validEscalationArchive(run,id){
+    const m=episodes[id];
+    if(!layoutObject(run)||!layoutObject(run.summary))return false;
+    const s=run.summary;
+    const keys=['wavesArrived','reinforcementsArrived','terminalsSecured'];
+    if(!m?.escalation)return run.escalationEvents===undefined&&keys.every(k=>!Object.hasOwn(s,k));
+    const plan=escalationPlan(id,run.difficulty);
+    if(!plan||typeof run.won!=='boolean'||!Number.isSafeInteger(s.rounds)||s.rounds<1||s.rounds>plan.deadline||
+      !Number.isSafeInteger(s.deployed)||s.deployed<m.minSquad||s.deployed>deploymentLimit||!Number.isSafeInteger(s.standing)||s.standing<0||s.standing>s.deployed||
+      !validEscalationEvents(run.escalationEvents,plan,s.rounds))return false;
+    const events=run.escalationEvents;
+    const waves=plan.waves.filter(w=>w.units.every(u=>events.some(e=>e.id===u.id))).length;
+    if(s.wavesArrived!==waves||s.reinforcementsArrived!==events.length||!Number.isInteger(s.terminalsSecured)||
+      s.terminalsSecured<0||s.terminalsSecured>(m.escalationBays?.length??0)||s.terminalsSecured&&waves!==plan.waves.length)return false;
+    if(m.defense&&(!Number.isInteger(s.relayIntegrity)||s.relayIntegrity<0||s.relayIntegrity>m.defense.integrity))return false;
+    if(run.won&&(waves!==plan.waves.length||s.terminalsSecured!==(m.escalationBays?.length??0)||s.standing<1||m.defense&&s.relayIntegrity===0))return false;
+    if(!run.won&&s.standing>0&&s.rounds!==plan.deadline&&(!m.defense||s.relayIntegrity!==0))return false;
+    if([run.links,run.reserves].some(list=>list!==undefined&&(!Array.isArray(list)||!list.every(layoutObject))))return false;
+    return [...(run.links??[]).map(e=>({round:e.round,id:e.target})),...(run.reserves??[]).map(e=>({round:e.round,id:e.after}))].every(e=>
+      !plan.waves.some(w=>w.units.some(u=>u.id===e.id))||events.some(a=>a.id===e.id&&a.round<=e.round));
+  }
+  function validEscalationProgression(profile){
+    return escalationEpisodes.every(id=>{
+      const n=episodeClears(profile,id),records=profile.runHistory?.[id]??[],best=profile.records?.[id],mission=episodes[id];
+      if(best!==undefined&&(!n||!layoutObject(best)||best.wavesArrived!==mission.waveRounds.length||
+        ![mission.waveRounds.length,mission.waveRounds.length*2].includes(best.reinforcementsArrived)||
+        best.terminalsSecured!==(mission.escalationBays?.length??0)||!Number.isSafeInteger(best.rounds)||
+        best.rounds<mission.waveRounds.at(-1)||best.rounds>18||!Number.isSafeInteger(best.standing)||best.standing<1||
+        !Number.isSafeInteger(best.deployed)||best.deployed<mission.minSquad||best.deployed>deploymentLimit||best.standing>best.deployed||
+        mission.defense&&(!Number.isInteger(best.relayIntegrity)||best.relayIntegrity<1||best.relayIntegrity>mission.defense.integrity)))return false;
+      return (!n||Number.isSafeInteger(n)&&n>0&&episodeUnlocked(profile,id))&&
+        (!records.length||episodeUnlocked(profile,id)&&Array.isArray(records)&&records.every(r=>validEscalationArchive(r,id)));
+    });
   }
 
   const operationRewards = {
@@ -2123,7 +2284,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const rules = difficulties[difficulty];
     const defense = mission.defense && { ...mission.defense, rounds: Math.max(2, mission.defense.rounds + rules.rounds) };
     const departure = mission.departure && { ...mission.departure, rounds: Math.max(1, mission.departure.rounds + rules.rounds) };
-    const objective = mission.tracePanels ? (mission.traceRequired === 2 ? 'Activate both access panels, then protect the relay for ' : 'Power the trace from either access panel, then protect the relay for ') +
+    const objective = mission.escalation ? mission.objective : mission.tracePanels ? (mission.traceRequired === 2 ? 'Activate both access panels, then protect the relay for ' : 'Power the trace from either access panel, then protect the relay for ') +
       defense.rounds + ' full rounds.' : defense ? 'Hold the relay for ' + defense.rounds + ' full rounds.' +
       (id === relayChallenge.id ? ' Finish at 6/6 integrity to earn Relay Crest.' : '') : mission.objective;
     return { ...mission, defense, departure, objective, enemies: mission.enemies.map(enemy => scaledEnemy(enemy, rules)) };
@@ -2247,7 +2408,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -3000,6 +3161,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const ids=run.squad.map(u=>u.id),mission=run.directive?directiveMission(id,run.directive):difficultyMission(id,run.difficulty??'agent');
     if(!mission||new Set(ids).size!==ids.length)return false;
     const targets=mission.enemies.map(u=>u.id);
+    if(mission.escalation)targets.push(...escalationPlan(id,run.difficulty).waves.flatMap(w=>w.units.map(u=>u.id)));
     for(let i=0;i<(mission.reinforcements?.[run.difficulty]?.count??0);i++)targets.push('yard-reinforcement-'+i);
     return validLinkEvents(profile,ids,run.summary.rounds,run.links,linkCapacity(profile,id,ids),targets);
   }
@@ -3075,6 +3237,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     const mission=directive?directiveMission(id,directive):difficultyMission(id,difficulty);
     if(!mission)return {};
     const names=Object.fromEntries(mission.enemies.map(u=>[u.id,u.name]));
+    if(mission.escalation)for(const u of escalationPlan(id,difficulty).waves.flatMap(w=>w.units))names[u.id]=u.name;
     for(let i=0;i<(mission.reinforcements?.[difficulty]?.count??0);i++)
       names['yard-reinforcement-'+i]=i===0?'Yard Runner':'Backup Gunner';
     return names;
@@ -3091,7 +3254,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   function validTacticalState(state) {
     if(state.episode==='workshop'||state.workshop!==undefined)return false;
-    if(!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
+    if(!validEscalationState(state)||!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -3284,6 +3447,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       departureStage: mission.departure ? 'controls' : null
     };
     if(workshop)state.workshop=copy(workshop);
+    if(mission.escalation)state.escalationEvents=[];
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
     if(directive==='gridcontrol')state.gridControlsUsed=[];
     if (patrol) {state.patrol=patrol;addLog(state,'Patrol formation · '+patrolFormations[patrol].title+'.');}
@@ -3383,6 +3547,12 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function nextRound(state) {
     if(state.workshop&&state.round>0&&workshopEnd(state,true))return;
     const exercise=missionFor(state.episode);
+    if(exercise.escalation&&state.round>0){
+      if(checkFailure(state))return;
+      if(state.round>=escalationStatus(state).deadline){
+        state.phase='failure';state.failureReason='Escalation deadline expired';addLog(state,'Exercise deadline reached before all objectives were complete.');return;
+      }
+    }
     if(state.round>0&&exercise.controlZones){
       if(checkFailure(state))return;
       const held=controlStatus(state).every(z=>z.held);
@@ -3412,7 +3582,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     }
     const roundsHeld = mission.tracePanels ?
       (state.traceStart === undefined ? 0 : Math.max(0, state.round - state.traceStart)) : state.round;
-    if (roundsHeld === mission.defense?.rounds) {
+    if (!mission.escalation && roundsHeld === mission.defense?.rounds) {
       state.phase = 'victory';
       addLog(state, missionFor(state.episode).victory + '.');
       return;
@@ -3422,6 +3592,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if(state.directive==='gridcontrol')addLog(state,gridGroundedThrough(state)>=state.round?'Grid Control · grounded through round '+gridGroundedThrough(state)+'.':'Grid Control · marked tiles: '+gridHazards(state).join(' / ')+'.');
     closeLockdownShutters(state, mission);
     deployReinforcements(state, mission);
+    if(mission.escalation)escalationDeployWave(state);
     state.index = 0;
     for (const unit of live(state)) {
       unit.counter = !unit.civilian;
@@ -3538,6 +3709,16 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function checkFailure(state) {
     if(state.workshop)return workshopEnd(state);
     const mission = missionFor(state.episode);
+    if(mission.escalation){
+      if(!live(state).some(u=>u.side==='ally'&&!u.civilian)||mission.defense&&state.relayIntegrity<=0){
+        state.phase='failure';state.failureReason=mission.defense&&state.relayIntegrity<=0?'Relay destroyed':'Squad defeated';return true;
+      }
+      const status=escalationStatus(state);
+      if(status.complete&&!status.remaining&&status.secured===(mission.escalationBays?.length??0)){
+        state.phase='victory';addLog(state,mission.victory+'.');return true;
+      }
+      return false;
+    }
     if(mission.controlZones&&live(state).filter(unit=>unit.side==='ally'&&!unit.civilian).length<mission.minSquad){
       state.phase='failure';state.failureReason='Too few recruits to hold both stations';return true;
     }
@@ -4005,9 +4186,10 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
         { kind: 'station-log', message: 'Take the ' + (missionFor(state.episode).cargoName ?? 'station log') + '. It uses no supply slots.' };
     }
     if (symbol === 'Q') {
+      if(missionFor(state.episode).escalation&&!escalationStatus(state).complete)return {message:'Terminals unlock after the final reinforcement arrives.'};
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
       return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
-        { kind: 'sweep-bay', message: missionFor(state.episode).cargoKeys ? 'Recover this terminal key.' : missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
+        { kind: 'sweep-bay', message: missionFor(state.episode).escalation ? 'Secure this terminal record.' : missionFor(state.episode).cargoKeys ? 'Recover this terminal key.' : missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
     }
     if (['P', 'V', 'S'].includes(symbol) && unitAt(state, x, y)?.side === 'enemy') {
       return { message: 'Clear the enemy off this tile first.' };
@@ -4114,7 +4296,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if (kind === 'sweep-bay') {
       state.searched.push(point(x, y));
       state.turn.acted = true;
-      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).cargoKeys ? 'key terminal.' : missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).escalation ? 'signal terminal.' : missionFor(state.episode).cargoKeys ? 'key terminal.' : missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
       checkFailure(state);
       return true;
     }
@@ -4674,6 +4856,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
+      ...(missionFor(state.episode).escalation?{wavesArrived:escalationStatus(state).wavesArrived,reinforcementsArrived:state.escalationEvents.length,terminalsSecured:state.searched.length}:{}),
       relayIntegrity: state.relayIntegrity,
       squadBoarded: squad.filter(unit => unit.extracted).length,
       crewExtracted: state.units.filter(unit => unit.civilian && unit.extracted).length
@@ -4807,6 +4990,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       {id:'annex',category:'Locations',title:'North Control Annex',detail:'The original authorization log was recovered here.',revealed:episodeClears(profile,'northannex')>0},
       {id:'recovery',category:'Exercises',title:'Recovery Circuit',detail:'Field Command simulations test extraction, evacuation and relay defense.',revealed:recoveryUnlocked(profile)},
       {id:'deepworks',category:'Exercises',title:'Deepworks Trials',detail:'The simulation series tests salvage recovery, transfer circuits and threat readiness. Clears yield Field Alloy for equipment refinement.',revealed:deepworksUnlocked(profile)},
+      {id:'escalation',category:'Exercises',title:'Escalation Operations',detail:'Field Command tests readiness under successive arrivals, terminal recovery and relay defense.',revealed:episodeClears(profile,'rescue')>0},
       {id:'glassline',category:'Exercises',title:'Glassline Circuit',detail:'Field Command exercises assess recovery, coordinated control and withdrawal readiness.',revealed:glasslineUnlocked(profile)}
     ];
     return entries.filter(e=>e.revealed).map(({revealed,...entry})=>entry);
@@ -4829,6 +5013,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if(recoveryUnlocked(profile))result.push(series('Recovery Circuit',recoveryEpisodes));
     if(deepworksUnlocked(profile))result.push(series('Deepworks Trials',deepworksEpisodes));
     if(glasslineUnlocked(profile))result.push(series('Glassline Circuit',glasslineEpisodes));
+    if(clear('rescue'))result.push(series('Escalation Operations',escalationEpisodes));
     return result;
   }
 
@@ -4856,6 +5041,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       ...(adaptiveAI(state) ? {enemyAI:state.enemyAI} : {}),
       ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
+      ...(state.escalationEvents?{escalationEvents:copy(state.escalationEvents)}:{}),
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
     };
@@ -4865,7 +5051,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.workshop!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -4894,7 +5080,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function settle(state) {
-    if (state.practice || state.workshop!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -5008,7 +5194,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   const api = { map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset,
     start, startTraining, drills, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };
@@ -7564,7 +7750,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.53.0';
+const buildNumber = '0.54.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -7628,7 +7814,7 @@ let armoryAttack = '';
 let compareSilhouettes = false;
 let revealSilhouettes = false;
 let hubNotice = '';
-const campaignEpisodes = Object.entries(E.episodes).filter(([, mission]) => !mission.expedition && !mission.aftermath && !mission.recovery);
+const campaignEpisodes = Object.entries(E.episodes).filter(([, mission]) => !mission.expedition && !mission.aftermath && !mission.recovery && !mission.escalation);
 let episode = briefing?.episode ?? nextCampaignOperation() ?? 'rescue';
 let state = null;
 let mode = 'move';
@@ -7811,7 +7997,8 @@ function readBackup(text) {
     const mission=E.episodes[id],summary=run.summary;
     if(!mission?.glassline)return !['keysCollected','controlHeld','wardenDown'].some(key=>Object.hasOwn(summary,key));
     if(!Object.hasOwn(E.difficulties,run.difficulty)||summary.standing>summary.deployed||summary.squadBoarded>summary.standing)return false;
-    if(mission.cargoKeys)return count(summary.keysCollected)&&summary.keysCollected<=2&&(!run.won||summary.keysCollected===2)&&!run.cosmetic;
+    if(mission.escalation)return 'Deploy at least two recruits; protect your squad through every reinforcement wave, then finish the final objective before the deadline. '+(mission.defense?'Pack Relay Patches or deploy a technician.':mission.escalationBays?'Keep both terminals accessible for the final phase.':'');
+  if(mission.cargoKeys)return count(summary.keysCollected)&&summary.keysCollected<=2&&(!run.won||summary.keysCollected===2)&&!run.cosmetic;
     if(mission.controlZones)return count(summary.controlHeld)&&summary.controlHeld<=mission.controlRounds[run.difficulty]&&
       summary.controlHeld<=summary.rounds&&summary.deployed>=2&&(!run.won||summary.controlHeld===mission.controlRounds[run.difficulty])&&!run.cosmetic;
     return [0,1].includes(summary.wardenDown)&&(!run.won||summary.wardenDown===1&&summary.deployed===summary.squadBoarded)&&
@@ -7835,7 +8022,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    E.validCombatArchive(run) && validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
+    E.validCombatArchive(run) && E.validEscalationArchive(run,id) && validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -8071,6 +8258,10 @@ function missionMetricRows(summary, mission) {
   if (mission.cargoKeys) metrics.push(['Keys recovered',(summary.keysCollected??0)+'/'+mission.cargoKeys.length]);
   if (mission.controlZones) metrics.push(['Consecutive hold rounds',summary.controlHeld??0]);
   if (mission.evacuation) metrics.push(['Warden defeated',summary.wardenDown?'Yes':'No'],['Squad evacuated',summary.squadBoarded+'/'+summary.deployed]);
+  if(mission.escalation){
+    metrics.push(['Waves arrived',summary.wavesArrived===undefined?'—':summary.wavesArrived+'/'+mission.waveRounds.length],['Reinforcements arrived',summary.reinforcementsArrived??'—']);
+    if(mission.escalationBays)metrics.push(['Terminals secured',summary.terminalsSecured===undefined?'—':summary.terminalsSecured+'/'+mission.escalationBays.length]);
+  }
   if (mission.defense) metrics.push(['Relay integrity', summary.relayIntegrity + '/' + mission.defense.integrity]);
   return metrics;
 }
@@ -8272,7 +8463,7 @@ function archiveMenu() {
       '</p>' + missionMetrics(run.summary, mission) +
       (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
-      gridControlHistory(run.gridControlsUsed,new Map(E.roster(profile).map(u=>[u.id,u.name])))+
+      gridControlHistory(run.gridControlsUsed,new Map(E.roster(profile).map(u=>[u.id,u.name])))+escalationHistory(run.escalationEvents,selectedId,run.difficulty)+
       (run.patrol?'<p class="patrol-inline">Patrol formation · '+E.patrolFormations[run.patrol].title+'</p>':'')+
       (run.enemyAI?'<p class="patrol-inline">'+enemyDoctrineLabel(run.enemyAI,run.difficulty)+'</p>':'')+
       (run.honors?.length?'<p class="honor-inline">Honors achieved · '+run.honors.map(id=>E.missionHonors[id].title).join(' · ')+'</p>':'')+
@@ -8546,6 +8737,7 @@ function tacticalRecon(mission, source) {
   }
   const mapSymbols = new Set(mission.map.join(''));
   const legend = new Map([['Letters', 'Squad starts'], ['Numbers', 'Enemies']]);
+  if(mission.escalation)legend.set('↳','Reserve entry');
   for (const [symbol, [glyph, label]] of Object.entries(symbols)) {
     if (!mapSymbols.has(symbol) || (mission.departure && ['R', 'X'].includes(symbol))) continue;
     legend.set(glyph, legend.has(glyph) ? 'Offline gates' : label);
@@ -8555,7 +8747,8 @@ function tacticalRecon(mission, source) {
     const ally = positions.find(unit => unit.x === x && unit.y === y);
     const opponent = mission.enemies.find(unit => unit.x === x && unit.y === y);
     const marker = mission.departure && ['R', 'X'].includes(tile) ? '.' : tile;
-    const [glyph, terrain] = symbols[marker] ?? ['', 'Floor'];
+    const entry=mission.escalation&&mission.entries.some(([a,b])=>a===x&&b===y);
+    const [glyph, terrain] = entry?['↳','Reserve entry']:(symbols[marker] ?? ['', 'Floor']);
     const location = tile === 'S' && !mission.rescueWindow && !mission.reinforcements ? (y < 3 ? 'North office' : 'South workshop') + ' · ' + terrain : terrain;
     const cover = E.yardTerrain(x, y, missionId)?.cover;
     const label = [ally?.name, opponent?.name, location, cover ? 'Cover faces ' + cover : '', x + ',' + y].filter(Boolean).join(' · ');
@@ -8565,7 +8758,7 @@ function tacticalRecon(mission, source) {
     if (ally) return button('formation-swap', ally.name[0], ally.id,
       'class="cell recon-ally" aria-label="' + label + '" title="' + label +
       '" aria-pressed="' + (ally.id === swapRecruit) + '"' + (positions.length < 2 ? ' disabled' : ''));
-    return '<span class="cell' + (tile === '#' ? ' wall' : tile === 'W' ? ' water' : '') + (ally ? ' recon-ally' : '') +
+    return '<span class="cell' + (tile === '#' ? ' wall' : tile === 'W' ? ' water' : '') + (ally ? ' recon-ally' : '') + (entry?' escalation-entry':'') +
       '" title="' + label + '">' + (ally ? ally.name[0] : glyph) + '</span>';
   })).join('');
   return '<section class="panel"><div class="row spread"><h3>Tactical recon</h3>' +
@@ -8975,6 +9168,42 @@ function glasslinePanel(inCampaign=false) {
     }).join('')+'</nav>':'')+'</section>';
 }
 
+function escalationPanel(inCampaign=false) {
+  const ids=E.escalationEpisodes,unlocked=E.episodeUnlocked(profile,ids[0]);
+  const cleared=ids.filter(id=>E.episodeClears(profile,id)>0).length;
+  const mastery=ids.reduce((n,id)=>n+E.clearedDifficulties(profile,id).length,0);
+  const next=ids.find(id=>E.episodeUnlocked(profile,id)&&!E.episodeClears(profile,id))??ids[0];
+  return '<section class="panel escalation-panel"><div class="row spread"><h3>Reinforcement &amp; Escalation Operations</h3><span class="tag">Field Command simulation</span></div>'+
+    '<p>'+(unlocked?'Three escalating missions. Clear every arrival, secure locked terminals and defend the relay.':'Finish the opening rescue to unlock the circuit.')+'</p>'+
+    '<div class="operation-progress"><progress value="'+cleared+'" max="3" aria-label="Escalation mission clears"></progress><span>'+cleared+' / 3 missions cleared</span></div>'+
+    '<div class="operation-progress"><progress value="'+mastery+'" max="12" aria-label="Escalation difficulty mastery"></progress><span>'+mastery+' / 12 difficulty clears</span></div>'+
+    (!inCampaign&&unlocked?button('escalation-open',cleared===3?'Replay escalation operations':'Continue escalation operations',next,'class="primary"'):'')+
+    (inCampaign?'<nav class="recovery-nav" aria-label="Escalation missions">'+ids.map(id=>{
+      const m=E.episodes[id],available=E.episodeUnlocked(profile,id),diff=E.clearedDifficulties(profile,id);
+      return button('episode','<strong>'+m.title+'</strong><span>'+(available?diff.length+' / 4 difficulties cleared':'Locked · Clear '+E.episodes[m.requires].title)+'</span>',id,
+        'aria-pressed="'+(episode===id)+'"'+(episode===id?' class="chosen"':'')+(!available?' disabled':''));
+    }).join('')+'</nav>':'')+'</section>';
+}
+function escalationBrief(mission) {
+  const plan=E.escalationPlan(mission.id,missionDifficulty);if(!plan)return '';
+  return '<section class="panel escalation-panel"><h3>Reinforcement forecast</h3><p>Complete all objectives by the end of round '+plan.deadline+'. Arrival locations must be free; blocked entries retry at the next round boundary.</p>'+
+    '<div class="escalation-wave-grid">'+plan.waves.map((w,i)=>'<div class="record"><strong>Wave '+(i+1)+' · Round '+w.round+'</strong><p>'+w.units.map(u=>u.branch+' · '+u.hp+' HP').join(' / ')+'</p></div>').join('')+'</div>'+
+    '<p class="muted">Entry tiles: '+plan.entries.map(p=>coordinate(p.x,p.y)).join(' · ')+'</p></section>';
+}
+function escalationBattlePanel(state) {
+  const status=E.escalationStatus(state),plan=E.escalationPlan(state.episode,E.battleDifficulty(state));if(!status)return '';
+  return '<section class="escalation-battle"><strong>'+(status.complete?'Final phase · Secure the field':'Arrival phase · Prepare for reinforcements')+'</strong>'+
+    '<div class="escalation-wave-grid">'+plan.waves.map((w,i)=>{
+      const arrived=w.units.filter(u=>state.escalationEvents.some(e=>e.id===u.id)).length;
+      return '<span class="'+(arrived===w.units.length?'zone-ready':'zone-wait')+'">Wave '+(i+1)+' · '+arrived+'/'+w.units.length+' arrived · R'+w.round+'</span>';
+    }).join('')+'</div><p>'+(status.complete?'All reserves deployed.':status.waiting?'Entry blocked · Reserves retry next round.':'Next arrival round '+status.nextRound+'.')+' Deadline: round '+status.deadline+' · Hostiles active: '+status.remaining+'</p></section>';
+}
+function escalationHistory(events,id,difficulty){
+  if(!Array.isArray(events))return '';
+  const plan=E.escalationPlan(id,difficulty),names=new Map(plan.waves.flatMap(w=>w.units.map(u=>[u.id,u.name])));
+  return '<section class="record"><h3>Reinforcement history</h3>'+(events.length?'<ul class="order-history">'+events.map(e=>'<li>Round '+e.round+' · '+names.get(e.id)+' · '+coordinate(e.x,e.y)+'</li>').join('')+'</ul>':'<p>No reserves arrived before the attempt ended.</p>')+'</section>';
+}
+
 function commandRoom() {
   const episodes = campaignEpisodes.map(([id]) => id);
   const next = briefing?.episode ?? nextCampaignOperation();
@@ -9015,7 +9244,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -9601,11 +9830,11 @@ function prepare(squadOnly = false) {
     '<li>On your turn, choose a highlighted tile to move. Then choose an action and a target.</li>' +
     '<li>Review the forecast before confirming. Choose End activation when finished.</li></ol>' +
     '<p>Grid view gives you a flat map. Select an enemy in the timeline to inspect its attack range.</p></details>';
-  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + glasslinePanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
+  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + glasslinePanel(true) + escalationPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
     '<summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + help +
-    '<section class="panel briefing"><div class="tag">' + (mission.glassline ? 'Glassline Circuit / ' : mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
+    '<section class="panel briefing"><div class="tag">' + (mission.escalation ? 'Escalation Operations / ' : mission.glassline ? 'Glassline Circuit / ' : mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
     '<h2>' + mission.title + '</h2><div class="radio"><strong>' +
-    (mission.recovery ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
+    (mission.recovery || mission.escalation ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
     '<p>' + mission.briefing + '</p>' + (mission.escort?.caller ? secondSignalBriefing() : '') + '</div>' +
     (Object.hasOwn(E.campaignRecruits, episode) && !profile.units[E.campaignRecruits[episode]] ?
       '<p class="gain">First clear recruit · ' + ([...E.summonPool, E.technician]
@@ -9615,6 +9844,7 @@ function prepare(squadOnly = false) {
     E.episodeClears(profile, episode) + ' mission clears</span></div>' + (over.length ? '<p class="notice">Return excess supplies from ' +
       over.map(unit => unit.name).join(', ') + ' or reassign the extra slot before deploying.</p>' : '') + '</section>';
   if (!squadOnly && assigned.length<(mission.minSquad??1)) html += '<p class="notice">This mission requires at least '+mission.minSquad+' deployed recruits.</p>';
+  if (!squadOnly&&mission.escalation) html+=escalationBrief(mission);
   if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
     button('menu', squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + squadSupplyOverview(assigned) + squadPresets();
@@ -9805,6 +10035,7 @@ function board(unit) {
     const shieldRelay = mission.commander?.relays[symbol];
     const relayPowered = shieldRelay && state.commander.relays.includes(symbol);
     const pulseMarked = state.commander?.marked.includes(coordinate(x, y));
+    const escalationEntry=mission.escalation&&mission.entries.some(([a,b])=>a===x&&b===y);
     const gridSurge = E.gridHazards(state).includes(coordinate(x,y));
     const gridControl = E.gridControls(state).find(c=>c.x===x&&c.y===y);
     const controlZone = mission.controlZones&&E.controlStatus(state).find(zone=>zone.x===x&&zone.y===y);
@@ -9812,7 +10043,7 @@ function board(unit) {
     const keyLocked=Boolean(logHere&&mission.cargoKeys&&!mission.cargoKeys.every(key=>state.searched.includes(key)));
     const terrain = (controlZone?controlZone.name+' · '+(controlZone.held?'Occupied by squad':'Not held'):'') || (lockedExit?'Evacuation exit · locked until Warden defeated':'') || (keyLocked?'Archive terminal · locked until both keys recovered':'') || (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
-      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.cargoKeys?'Key terminal':mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
+      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.escalation?'Signal terminal':mission.cargoKeys?'Key terminal':mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
     const key = coordinate(x, y);
     const danger = threats?.get(key);
     const threat = danger?.length || (!threatOverlay && watched?.side === 'enemy' && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
@@ -9823,7 +10054,7 @@ function board(unit) {
     const coverage = (mode === 'overwatch' && unit.branch === 'Gun' && !state.turn.acted) || unit.overwatch;
     const watchedTile = coverage && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
       E.inRange(unit, { x, y }, E.stats(unit).range, state);
-    const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E', water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
+    const tile = { x, y, actor, pickup, threat, gate, gateId: gate ? symbol : '', gateState, breaker, station: symbol === 'J' || symbol === 'F', tracePanel: tracePanel ? symbol : '', traceOnline: Boolean(state.traceActivated?.includes(symbol)), logHere, carriesLog, booth: symbol === 'D', dispatch: symbol === 'O' || symbol === 'D', stairs: symbol === 'U', entry: symbol === 'E'||escalationEntry, water: symbol === 'W', controlRoom: symbol === 'K' || (mission.rescueWindow && symbol === 'P'),
       highGround: yard?.high, coverFacing: yard?.cover, shieldRelay, relayPowered, pulseMarked, gridSurge, gridControl, controlZone, lockedExit,keyLocked,
       elevation: yard ? yard.high ? 0.25 : 0 : symbol === 'W' ? -0.28 : symbol === 'K' || (mission.rescueWindow && symbol === 'P') ? 0.16 : 0, wall: symbol === '#', fire: symbol === '~',
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
@@ -9831,13 +10062,13 @@ function board(unit) {
       selected: selected?.x === x && selected?.y === y };
     drawnTiles.push(tile);
     const classes = ['cell', tile.wall && 'wall', tile.water && 'water', tile.fire && 'fire', (tile.vault || tile.power || tile.lift || tile.relay || tile.search || tile.extraction || tile.logHere || tile.booth || tile.tracePanel || gate || breaker || tile.station) && 'vault',
-      pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
+      escalationEntry && 'escalation-entry', pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
       tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', gridControl && 'grid-control-tile', gridControl?.used && 'grid-control-spent', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
-    const label = [terrain, gridControl ? gridControl.title+' · '+(gridControl.used?'Spent':'Ready') : '', pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
+    const label = [terrain, escalationEntry?'Reserve entry tile':'', gridControl ? gridControl.title+' · '+(gridControl.used?'Spent':'Ready') : '', pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
       .filter(Boolean).join(' · ');
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
-      : gridControl ? (gridControl.used?'×':gridControl.id==='ground'?'⊥':'⇄') : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
+      : escalationEntry?'↳':gridControl ? (gridControl.used?'×':gridControl.id==='ground'?'⊥':'⇄') : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
       'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
@@ -9871,8 +10102,9 @@ function board(unit) {
     '<span class="field-location">Lower Section · ' + mission.location + '</span></div>' +
     '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
-    (state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
+    (mission.escalation ? ' · ↳ Reserve entry'+(mission.escalationBays?' · ? Terminal record':'')+(mission.defense?' · ◈ Transmission relay':'') : state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
     (['surge','gridcontrol'].includes(state.directive)?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
+    (mission.escalation?'<p class="legend">Marked reserve entry tiles are walkable; occupied entries may delay arrivals.</p>':'')+
     (state.directive==='gridcontrol'?'<p class="legend">Lavender ⊥ Grounding Station · ⇄ Phase Switch · × Spent console. Both are walkable floor.</p>':'') +
     '<p class="legend aim-legend">Violet move · Coral attack target · Teal support target · Gold Overwatch coverage</p><p class="legend">3D markers: ◇ interact · ↥ extraction · ◆ cargo · ▣ Guard · ◎ Overwatch</p>' +
     '<p class="legend">Select an enemy or its initiative entry to inspect basic attack range from its current tile.</p></details>';
@@ -10091,7 +10323,10 @@ function battle() {
     mission.controlZones? 'Stations '+E.controlStatus(state).filter(z=>z.held).length+'/2 occupied · Consecutive round-end holds '+state.controlHeld+'/'+E.controlRequired(state):
     mission.evacuation?(!E.evacuationOpen(state)?'Defeat the Aperture Warden · exits locked':
       'Exit open · Squad evacuated '+E.missionSummary(state).squadBoarded+'/'+E.missionSummary(state).deployed+' · '+(state.evacStart===undefined?'First departure starts the timer':'Exit closes at end of round '+E.evacuationDeadline(state))):'';
-  const objective = state.workshop ? mission.objective+' · Opponents remaining '+E.live(state).filter(u=>u.side==='enemy').length : glasslineObjective || civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
+  const esc=E.escalationStatus(state);
+  const escObjective=esc?(esc.complete?'Final phase · Clear remaining hostiles':'Repel incoming reinforcements')+' · Waves '+esc.wavesArrived+'/'+esc.totalWaves+' · Deadline R'+esc.deadline+
+    (mission.escalationBays?' · Terminals '+esc.secured+'/2 '+(esc.complete?'available':'locked'):'')+(mission.defense?' · Relay '+state.relayIntegrity+'/'+mission.defense.integrity:''):'';
+  const objective = state.workshop ? mission.objective+' · Opponents remaining '+E.live(state).filter(u=>u.side==='enemy').length : escObjective || glasslineObjective || civicObjective || bossObjective || (mission.logLockdown && annexObjective) || (mission.reinforcements && yardObjective) || practiceObjective || pumpObjective || callerObjective || exchangeObjective || timedCargoObjective || logObjective || sweepObjective || traceObjective || (departureObjective ?? (junction ? (Object.values(state.gates).includes('offline') ?
     'Activate both breakers' : 'Both breakers online · Reach the control station') +
     ' · ' + Object.entries(junction).map(([id, gate]) => (id === 'A' ? 'Ⅰ ' : 'Ⅱ ') + gate.name + ' gate ' + state.gates[id]).join(' · ') :
     escort ? (state.units.some(actor => actor.civilian) ?
@@ -10120,6 +10355,7 @@ function battle() {
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
      '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' +
     (state.gauntlet?'<div class="gauntlet-battle"><strong>'+E.gauntlets[state.gauntlet.id].title+' · Leg '+(state.gauntlet.leg+1)+'/3</strong><span>'+E.gauntletBudget(state)+' shared uses left · Keep all four recruits standing</span></div>':'')+
+    (mission.escalation?escalationBattlePanel(state):'')+
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
     (mission.evacuation&&E.evacuationOpen(state)?'<div class="glassline-objective">'+state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>'<span class="'+(u.extracted?'zone-ready':'zone-wait')+'">'+u.name+' · '+(u.extracted?'Evacuated':'On field')+'</span>').join('')+'</div>':'')+
     (state.directive?'<section class="directive-battle"><strong>'+E.fieldDirectives[state.directive].title+'</strong><p>'+E.fieldDirectives[state.directive].detail+'</p>'+(state.directive==='surge'?'<p class="directive-inline">Round '+state.round+' marked tiles: '+E.gridHazards(state).join(' · ')+'</p>':'')+gridControlHUD()+'</section>':'') +
@@ -10502,14 +10738,14 @@ function results() {
   if (won && mission.departure && epiloguePage !== null) return epilogueScene(savedEpilogue(), false);
   return '<section class="panel"><span class="tag">Mission result · ' + E.difficulties[E.battleDifficulty(state)].label + '</span><h2>' +
     (won ? mission.victory : state.failureReason ?? 'Squad incapacitated') + '</h2>' +
-    (won ? '<div class="radio"><strong>' + (operation || mission.recovery ? 'Field Command' : (mission.escort?.caller || mission.stationLog || mission.tracePanels) ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
+    (won ? '<div class="radio"><strong>' + (operation || mission.recovery || mission.escalation ? 'Field Command' : (mission.escort?.caller || mission.stationLog || mission.tracePanels) ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
       '<p>' + mission.debrief + '</p></div>' : '') +
     (won && recap ? '<figure class="evacuation-recap"><canvas aria-label="' + recap[0] +
       '"></canvas><figcaption>' + recap[1] + '</figcaption></figure>' : '') +
     (state.campCredits ? '<p>Command Post bonus · +' + state.campCredits + ' Credits</p>' : '') +
     (state.campJobReady ? '<p>Workshop kit ready to collect at Base Camp.</p>' : '') +
     (state.expeditionRemaining !== undefined ? '<p>Expedition · ' + expeditionProgress(state.expeditionRemaining) + '</p>' : '') +
-    gauntletResultPanel() + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() + tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name]))) +
+    gauntletResultPanel() + escalationHistory(state.escalationEvents,state.episode,E.battleDifficulty(state)) + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() + tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name]))) +
     (won && mission.departure ? boardingRoster() : '') +
     (state.fieldKitUses.length ? '<h3>Field kit effects</h3><ul>' + state.fieldKitUses.map(use =>
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
@@ -10534,7 +10770,7 @@ function results() {
     (!won && Object.hasOwn(E.episodes, state.episode) && E.operationsUnlocked(profile) ?
       button('readiness-operations', 'Train in Field Operations') : '') +
     (operation ? returnToCampaignButton() : '') +
-    (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery) ?
+    (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery || mission.escalation) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
     button('results-journal','View campaign journal') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
@@ -11227,7 +11463,7 @@ game.addEventListener('click', event => {
       }
     }
     if (menu==='home' && ((action==='recovery-open'&&E.recoveryEpisodes.includes(value))||
-      (action==='deepworks-open'&&E.deepworksEpisodes.includes(value))||(action==='glassline-open'&&E.glasslineEpisodes.includes(value))) && E.episodeUnlocked(profile,value)) {
+      (action==='deepworks-open'&&E.deepworksEpisodes.includes(value))||(action==='glassline-open'&&E.glasslineEpisodes.includes(value))||(action==='escalation-open'&&E.escalationEpisodes.includes(value))) && E.episodeUnlocked(profile,value)) {
       episode = value;
       menu = 'campaign';
       hubNotice = '';

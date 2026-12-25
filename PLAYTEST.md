@@ -1,3 +1,15 @@
+# Build 0.54.0 acceptance checklist
+
+**Reinforcement & Escalation Operations**
+
+- Export a save backup first. Existing campaign, workshop presets, equipment, supplies and history remain unchanged; the new optional circuit is locked until the opening rescue.
+- Select the circuit from Field Command or Campaign. Inspect actual difficulty-specific reserve roster, forecast, entry tiles, minimum two recruits, and deadline. Confirm a single recruit cannot deploy.
+- Gate Under Pressure: defeat the opening patrol before round two; the mission must remain active. Confirm reserve arrivals at rounds 2 and 4, a blocked tile chooses the next free entry, all blocked entries wait until the next round, and no live unit is displaced.
+- Signal Vault: inspect the locked terminal records; after final wave arrival, use Interact to secure both distinct terminals, defeat remaining enemies, and confirm sequential unlock.
+- Last Signal: preserve relay integrity through all three waves. Test Relay Patch use and technician repair if available; confirm relay destruction fails even during the final phase. Clear all hostiles before deadline. Confirm failure and retry reset wave schedule and original squad/supplies.
+- Suspend and reload after a partially completed or blocked wave. Confirm exact arrived roster, statuses, round, initiative and arrival history. Abort without adding a run or granting a reward. Finish on each difficulty to observe the 12 difficulty-clear mastery board.
+- Review after-action archive, new arrival history, objective metrics, existing journal and replay rewards. Export/reimport a save, then test old-save import. Confirm both standalone and Studio-integrated game. Check 3D and grid entry markers, keyboard controls/mobile readability and representative human balance at all four difficulties.
+
 # Build 0.53.0 acceptance checklist
 
 **Tactical Challenge Workshop**
