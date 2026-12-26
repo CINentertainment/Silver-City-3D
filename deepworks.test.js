@@ -218,7 +218,7 @@ function trialProfile(){
 function goalTiles(state){
   const mission=E.battleMission(state);
   const symbols=mission.commander?state.commander.relays:mission.tracePanels?
-    Object.keys(mission.tracePanels).filter(s=>!state.traceActivated.includes(s)):['Q'];
+    Object.keys(mission.tracePanels).filter(s=>!state.traceActivated.includes(s)):mission.logisticsPack==='escort'?['S']:['Q'];
   const goals=[];
   for(let y=0;y<mission.map.length;y++)for(let x=0;x<mission.map[y].length;x++){
     const symbol=mission.map[y][x],key=x+','+y;
@@ -251,7 +251,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
     const actor=E.active(state),mission=E.battleMission(state);
-    if(mission.fieldPack)assert.ok(E.validTacticalState(state),id+' active checkpoint R'+state.round+' '+actor.id);
+    if(mission.fieldPack||mission.logisticsPack)assert.ok(E.validTacticalState(state),id+' active checkpoint R'+state.round+' '+actor.id);
     if(actor.side==='enemy'){E.enemyTurn(state,rng);continue;}
     if(withReserve){
       const target=E.reserveTargets(state).find(u=>u.side==='enemy')??E.reserveTargets(state)[0];
@@ -280,6 +280,15 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    if(mission.logisticsPack==='escort'&&(actor.civilian||(!foes.length&&state.searched.length))){
+      // Unarmed workers aim for the west upper exit while recruits stage off that tile.
+      const goals=actor.civilian?[{x:1,y:1}]:[{x:2,y:1}];
+      const range=actor.civilian?0:1;
+      const target=nextPosition(state,actor,positions.filter(p=>actor.civilian||!(p.x===1&&p.y===1)),goals,range);
+      if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
+      if(!actor.civilian&&!state.turn.acted)E.guard(state);
+      if(state.phase==='battle')E.finishTurn(state);continue;
+    }
     // Glassline uses legal actions only, with objectives pursued after the patrol.
     if((mission.glassline||mission.stationLog||mission.evacuation)&&!foes.length){
       let goals=[],range=0;
@@ -523,7 +532,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 32 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 44 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -611,4 +620,49 @@ test('Seeded custom tour deploys four chosen operation variants, including the n
     p=E.copy(p); // suspended/reloaded representation between each deployment.
   }
   assert.equal(E.fieldTourNext(p.fieldTour),-1);
+});
+
+
+test('Logistics pack: all twelve base variants, repeated progression and three-operation custom tour using legal actions',()=>{
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
+  let seed=62200;
+  for(const group of ['convoy','stores','conduit']){
+    const ops=Object.values(E.operations).filter(m=>m.group===group);
+    for(const [i,op] of ops.entries()){
+      const {state,moves,attacks,interactions}=playTrial(p,op.id,op.difficulty,seed++);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,round:state.round,log:state.log}));
+      assert.ok(moves+attacks>0);assert.ok(E.validTacticalState(state));assert.ok(E.validReplayState(state));
+      if(op.escort)assert.equal(E.missionSummary(state).crewExtracted,2);
+      if(op.stationLog)assert.equal(interactions,3);
+      if(op.defense)assert.equal(state.round,op.defense.rounds);
+      const before=p.credits;p=E.settle(state);assert.ok(p);assert.equal(E.settle(state),null);
+      assert.equal(p.credits-before,op.rewards.credits+E.operationFirstClear.credits+(i===3?E.operationMastery.credits:0));
+      assert.ok(E.validCampaignProgression(p));assert.ok(E.validBattleReplay(p));
+      console.log('Logistics base legal-action:',op.id,'rounds',state.round,'moves',moves,'attacks',attacks,'interactions',interactions);
+    }
+    assert.ok(E.operationProgress(p,ops[0].id).mastered);
+  }
+  const route=['field-convoy-standard','field-stores-veteran','field-conduit-commander'];
+  p=E.registerFieldTour(p,route);assert.ok(p);
+  for(const id of route){
+    const {state}=playTrial(p,id,E.operations[id].difficulty,seed++,false,'',false,false,false,'',false,true);
+    assert.equal(state.phase,'victory');p=E.settle(state);assert.ok(p);assert.ok(E.validFieldTour(p));
+    assert.ok(E.validCampaignProgression(p));assert.ok(E.validBattleReplay(p));
+  }
+  assert.ok(p.fieldTour.results.every(r=>r.last.won));
+});
+test('Logistics pack: reinforced, sealed and surge complete all twelve variants through legal actions',()=>{
+  let seed=62300;
+  for(const op of Object.values(E.operations).filter(m=>m.logisticsPack)){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
+    p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
+    for(const directive of ['reinforced','sealed','surge']){
+      const {state,moves,attacks}=playTrial(p,op.id,op.difficulty,seed++,false,directive);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,directive,round:state.round,log:state.log}));
+      assert.ok(moves+attacks>0&&E.validTacticalState(state));
+      const before=p.styleTokens;p=E.settle(state);assert.ok(p);assert.ok(E.validCampaignProgression(p));
+      assert.equal(p.styleTokens-before,E.directiveReward);assert.ok(E.validBattleReplay(p));
+      console.log('Logistics directive legal-action:',op.id,directive,'rounds',state.round);
+    }
+  }
 });

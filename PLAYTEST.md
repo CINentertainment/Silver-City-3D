@@ -1,3 +1,15 @@
+# Build 0.67.0 acceptance checklist — Lower Section Logistics & Escort Operations
+
+- Export an existing version-1 save backup before switching branches. Confirm 11 families/44 variants in Field Operations and Mastery & rewards. Freight Crew Escort unlocks after Service Line, Pump Control Defense after Relay Under Siege, and Emergency Stores after Blackout. All require at least two assigned recruits.
+- Review each mission's map, original/alternate threat roster, objectives, and explicit difficulty rewards. Check keyboard and mouse navigation, status/readout contrast and mobile card layout. Deploy ordinary maps before directives.
+- Freight Crew Escort: use Interact at the east shelter, verify both workers enter the next round's turn order. Move a worker to a west exit without a recruit nearby; end activation and verify they wait. Stage one living recruit within two tiles; end that worker's next activation and verify extraction plus named escort in the log. Repeat for both workers, try each exit, and test loss of a worker as a failure. Suspend/reload after search and after one departure.
+- Emergency Stores: interact with both keys in either order; try collecting before both keys. Check the withdrawal clock starts on pickup, then carriers may drop and recover the cargo without resetting the clock. Check actual end-activation extraction and clock expiry. Try suspension during the clock.
+- Pump Control Defense: use ordinary movement, guard, attacks and repairs to defend the relay until the full round count. Relay damage and destruction should update the integrity display immediately. Try a Relay Patch or technician; sealed directive disallows supplies. Verify a destroyed relay fails without payout.
+- Complete all four difficulties of each family for the single existing mastery bonus. Compare the Mastery & rewards advisory forecast and actual reward receipt; replay for normal repeat awards. Test directives/modes, honors, Archive, replay, custom field tours and ordinary campaign milestones. Export/reimport the backup after each new operation.
+- Use both standalone and integrated editions on Windows, normal and narrow widths, Grid and 3D modes, with normally progressed squads. Seeded automated tests use prepared squads; tuning and accessible visual acceptance require human play.
+
+---
+
 # Build 0.66.0 acceptance checklist — Field Operations Mastery & Rewards
 
 - Export a version-1 backup; open Mastery & rewards before and after the rescue, then with progressed saves. Confirm eight families / 32 variants, legacy Standard = Agent, and exact cleared/missing difficulty status. Follow a locked variant's next reachable prerequisite to the campaign briefing without launching a battle.

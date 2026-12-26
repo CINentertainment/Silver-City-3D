@@ -1,6 +1,24 @@
-> **Current build 0.66.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.67.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.67.0 · Lower Section Logistics & Escort Operations (Enhancement 062)**
+
+Open Field Operations after the rescue. Three original Lower Section mission families expand the catalog to **11 families / 44 variants** (Recruit, Agent/Standard, Veteran and Commander). Each requires at least two deployed recruits, valid carried supplies and its own campaign milestone.
+
+| Mission | Unlock | Objective |
+| --- | --- | --- |
+| Freight Crew Escort | Service line clear | Search the freight shelter, then manually move both unarmed workers to either west exit. Each worker ends their activation on extraction with a living recruited squad member within two Manhattan tiles. Both must survive; without an escort, the worker waits. |
+| Emergency Stores | Blackout clear | Recover two access keys, collect emergency supplies, and extract the carrier before the stockroom seals. The pickup starts a 10/9/8/7-round withdrawal window (Recruit/Agent/Veteran/Commander). A fallen carrier drops the supplies; another can recover them without resetting the deadline. |
+| Pump Control Defense | Relay Under Siege clear | Hold an eight-integrity pump relay for 2/2/3/4 full rounds. Repair with ordinary Relay Patches or a technician. Relay destruction or squad defeat fails the operation. |
+
+All three use newly authored 11×8 tactical maps with cover, different approaches, original patrol placements and optional replay formations/Field Directives. Freight workers join the next round's initiative after search; the live objective shows whether each worker currently has a nearby recruit, and the departure log names the escort. Positioning is measured on the tactical grid, not line-of-sight; extraction does not require the whole squad to leave. No real-world location or external canon is added. The emergency supply keys are searched once; the timer does not start until pickup. The infrastructure objective lasts its full window even if enemies are defeated early.
+
+The existing Mastery & rewards planner, journal, honors, field records, after-action replay, custom field tours and exact difficulty/directive rewards automatically include the new families. Existing progression, currency, ordinary first-clear/mastery rules, campaign story and Agent/Standard identifiers remain unchanged. Existing version-1 profile backups and known mission checkpoints retain their save key; new convoy checkpoints include bounded departure receipts and release round. The game uses original tactical-grid environments (no new outside assets or music). Export a save backup before upgrading; new mission records should be opened with this build or newer, not downgraded.
+
+**Qualification:** 408/408 automated game tests; all 12 new base difficulties, 48 directive trials (including Grid Control), 42 eligible alternate patrol trials and a three-leg custom tour completed through seeded legal game actions with prepared squads. Not a human-play balance certification. Paired with CIN Studios 1.29.0; actual Windows/mobile visual and hosted acceptance remain pending.
+
+---
 
 **Build 0.66.0 · Field Operations Mastery & Reward Planning Desk (Enhancement 060)**
 
