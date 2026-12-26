@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('./engine');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const {clearedRecord}=require('./field-test-fixtures');
+const {clearedRecord,controlledMedical}=require('./field-test-fixtures');
 const id='field-supply-standard',key='silver-city-rescue-v1';
 const prepared=()=>{const p=E.newProfile();p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};p.wins=1;return E.updateRoster(p);};
 const mark=(p,id)=>{p.records??={};p.records[id]=clearedRecord(id,{rounds:8,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0});};
@@ -32,6 +32,7 @@ function settleClear(p,id,d=''){
       s.index=s.order.length-1;
     }
     if(m.logisticsPack==='defense'){s.round=m.defense.rounds;s.index=s.order.length;}
+    if(m.medical)controlledMedical(s);
     if(m.routing){
       // Controlled reward fixture: actual legal-action routing tested separately.
       const actors=s.order.map(id=>allies.find(u=>u.id===id)).filter(Boolean);
@@ -69,15 +70,15 @@ function verify(p,id,d=''){
   for(const u of s.units.filter(u=>u.side==='ally'&&!u.civilian))assert.equal(n.units[u.id].level-p.units[u.id].level,r.next.levels);
   assert.equal(s.masteryEarned,r.masteryNext);assert.deepEqual(p,before);return n;
 }
-test('68 exact difficulty identities, seventeen families, campaign dependencies, no forecasts for locked variants',()=>{
- const p=E.newProfile(),b=E.operationMasteryBoard(p);assert.equal(b.rows.length,68);assert.equal(b.families.length,17);
+test('80 exact difficulty identities, twenty families, campaign dependencies, no forecasts for locked variants',()=>{
+ const p=E.newProfile(),b=E.operationMasteryBoard(p);assert.equal(b.rows.length,80);assert.equal(b.families.length,20);
  assert.equal(b.counts.available,0);assert.equal(b.counts.ready,0);assert.deepEqual(b.recommendations,[]);
  for(const r of b.rows){assert.equal(r.next,null);assert.equal(r.repeat,null);assert.equal(r.nextCampaign,'rescue');}
  p.clears={rescue:1};const after=E.operationMasteryBoard(p);assert.equal(after.counts.available,12);assert.equal(after.rows.find(r=>r.id==='field-crossing-standard').nextCampaign,'service');
  assert.equal(forecast(p,id).difficulty,'agent');assert.equal(forecast(p,'field-supply-agent'),null);
  assert.equal(forecast(p,'__proto__'),null);assert.equal(forecast(p,id,'constructor'),null);assert.equal(E.operationMasteryBoard(p,'constructor'),null);
 });
-test('all 68 ordinary first clears and repeat payouts match actual settlement, one mastery per family',()=>{
+test('all 80 ordinary first clears and repeat payouts match actual settlement, one mastery per family',()=>{
  let p=prepared();p.credits=5000;assert.ok(E.placeFacility(p,'command',0));assert.ok(E.upgradeFacility(p,'command'));
  for(const family of E.operationMasteryBoard(p).families){
    const start=p.credits,style=p.styleTokens;assert.equal(family.remainingStyleTokens,15);
@@ -85,7 +86,7 @@ test('all 68 ordinary first clears and repeat payouts match actual settlement, o
    assert.equal(p.credits-start,family.remainingCredits);assert.equal(p.styleTokens-style,15);
    const mastery=E.operationMasteryBoard(p).families.find(f=>f.group===family.group);assert.ok(mastery.progress.mastered);assert.equal(mastery.remainingCredits,null);
  }
- assert.equal(E.operationMasteryBoard(p).counts.mastered,17);
+ assert.equal(E.operationMasteryBoard(p).counts.mastered,20);
  for(const op of Object.values(E.operations)){const r=forecast(p,op.id);assert.deepEqual(r.next,r.repeat);p=verify(p,op.id);}
 });
 test('optional directives require the exact clear; preview first directive and subsequent replay without duplicate mastery',()=>{
@@ -97,7 +98,7 @@ test('optional directives require the exact clear; preview first directive and s
  assert.equal(forecast(p,id).completedDirectives.length,4);
  assert.equal(forecast(p,'field-supply-veteran','reinforced').directiveReady,false);
 });
-test('all 272 first directive and 272 repeat directive forecasts match controlled settlement across the catalog',()=>{
+test('all 320 first directive and 320 repeat directive forecasts match controlled settlement across the catalog',()=>{
   for(const op of Object.values(E.operations))for(const d of Object.keys(E.fieldDirectives)){
     let p=prepared();mark(p,op.id);p=verify(p,op.id,d);assert.equal(forecast(p,op.id,d).next.styleTokens,0);verify(p,op.id,d);
   }
@@ -141,7 +142,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
  test(file+' filtered exact forecast, pagination, directive and ordinary navigation, no state or save changes',()=>{
   const p=prepared();mark(p,id);const g=open(file,p),before=g.storage.get(key);
   g.click('menu','operations');g.click('menu','mastery');assert.match(g.panel.innerHTML,/Field Operations Mastery &amp; Reward Planning/);
-  assert.match(g.panel.innerHTML,/68 matching variants · Page 1 of 9/);g.click('reward-page','next');assert.match(g.panel.innerHTML,/Page 2 of 9/);
+  assert.match(g.panel.innerHTML,/80 matching variants · Page 1 of 10/);g.click('reward-page','next');assert.match(g.panel.innerHTML,/Page 2 of 10/);
   g.click('reward-family','supply');assert.match(g.panel.innerHTML,/4 matching variants/);
   g.change('reward-difficulty','agent');assert.match(g.panel.innerHTML,/1 matching variants/);
   g.change('reward-directive','sealed');assert.match(g.panel.innerHTML,/First directive \+20 Style Tokens/);

@@ -1,6 +1,25 @@
-> **Current build 0.69.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.70.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.70.0 · Lower Section Emergency Response & Casualty Recovery Operations (Enhancement 068)**
+
+Open **Field Operations** after the relevant campaign clear. The three new optional, original 11×8 maps expand the catalog to **20 mission families / 80 difficulty variants**. Deploy at least two recruits.
+
+| Operation | Unlock | Casualties | Deadline (Recruit / Agent / Veteran / Commander) |
+| --- | --- | ---: | --- |
+| Concourse Triage | Service Line | 2 | 20 / 19 / 18 / 17 |
+| Tramway Casualty Recovery | Blackout Junction | 2 | 20 / 19 / 18 / 17 |
+| Shelter Evacuation | Relay Under Siege | 3 | 23 / 22 / 21 / 20 |
+
+- Start with one mission kit; collect the map's one-time cache for the remaining kits. These are abstract objective resources, separate from recruit inventory and unaffected by the Sealed Supply Kits directive. Interact adjacent to or on a casualty to stabilize using one kit, then Interact again on a later activation to carry them. A recruit may carry only one casualty at once. Stand on either western extraction tile and Interact to evacuate. Each step consumes an action.
+- Completing every evacuation wins immediately, even with surviving foes. Losing a carrier (and therefore their casualty), losing the squad, or reaching the end of the inclusive deadline without completing evacuation fails without clear rewards.
+- Mission briefing, objective HUD, accessible terrain labels, Grid markers, casualty/carrier status, kit cache, extraction coordinates and debrief/history appear in both editions. The checkpoint and run archive carry bounded objective receipts, deriving the patient and kit state without independent editable counters. Replays retain objective metrics; validation detects inconsistent receipts, counts, deadline and terminal conditions. These are game-state consistency checks, not cryptographic proof.
+- Standard mastery, first/repeat rewards, Field Directives, patrols, command objectives, reward planning and custom tours are integrated. No story chapter, soundtrack, outside assets, dependency or save-key change. Back up before switching; do not downgrade after generating new mission records.
+
+**Qualification:** 436/436 game tests (10 added), 301/301 paired CIN Studios 1.32.0 Python tests and 146/146 Studio interface tests (**883/883 combined**). All 12 base, 48 directive and 42 eligible alternate patrol deployments completed with legal actions and prepared synthetic squads; three-leg custom tour completed. All 80 ordinary first/repeat and 320 directive first/repeat controlled payout forecasts checked. Both editions rebuild identically. Earlier old-catalog comparison (before the final medical-only receipt-order guard) against published 0.69.0 verified 691 configurations, 33,751 identical action transitions and 289 identical accepted settlements with replay/journal records. Paired Studio source remains byte-identical; only a disposable test copy changes its expected game-version assertion. No actual owner data or saves touched. Human balance with normally progressed recruits, actual Windows/mobile visual/accessibility and hosted synchronization acceptance remain pending.
+
+---
 
 **Build 0.69.0 · Lower Section Infrastructure Restoration & Power Routing Operations (Enhancement 066)**
 

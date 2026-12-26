@@ -1,3 +1,19 @@
+# Build 0.70.0 acceptance checklist — Lower Section Emergency Response & Casualty Recovery Operations
+
+Use a disposable version-1 backup and a normally progressed squad. Automated prepared-squad tests are not representative human-balance verification.
+
+- [ ] Launch standalone and integrated CIN Studios 1.32.0 / Silver City 0.70.0 and verify existing campaign, save and audio settings.
+- [ ] Confirm exact prerequisite and four difficulties per new family; reject solo deployment.
+- [ ] On each map, identify casualties, cache and both extraction destinations using 2D and 3D displays, keyboard, touch and mouse. Check label/glyph readability. Try out-of-range and hostile-occupied interactions.
+- [ ] Stabilize using one mission kit, wait for next action and carry. Collect the cache once, verify no global inventory consumption, reject a second casualty on the same carrier. Move to either exit and explicitly Interact.
+- [ ] Verify final evacuation wins even with enemies alive and on the exact deadline. Test carrier loss, squad loss and expiry; no clear payout after failure.
+- [ ] Play all four difficulty levels, patrols and directives (including Sealed and Grid Control), and a three-leg custom tour. Verify rewards, mastery and replay; suspend/resume after stabilization and while carrying. Export/import a disposable backup with new receipts.
+- [ ] Validate actual Windows/mobile visual and hosted sync acceptance with a test account before release. Do not downgrade with new records.
+
+**Qualification:** 436/436 game tests (10 added), 301/301 paired CIN Studios 1.32.0 Python tests and 146/146 Studio interface tests (**883/883 combined**). All 12 base, 48 directive and 42 eligible alternate patrol deployments completed with legal actions and prepared synthetic squads; three-leg custom tour completed. All 80 ordinary first/repeat and 320 directive first/repeat controlled payout forecasts checked. Both editions rebuild identically. Earlier old-catalog comparison (before the final medical-only receipt-order guard) against published 0.69.0 verified 691 configurations, 33,751 identical action transitions and 289 identical accepted settlements with replay/journal records. Paired Studio source remains byte-identical; only a disposable test copy changes its expected game-version assertion. No actual owner data or saves touched. Human balance with normally progressed recruits, actual Windows/mobile visual/accessibility and hosted synchronization acceptance remain pending.
+
+---
+
 # Build 0.69.0 acceptance checklist — Lower Section Infrastructure Restoration & Power Routing Operations
 
 Use a disposable version-1 backup and a normally progressed squad. Automated prepared-squad tests do not establish representative player balance.

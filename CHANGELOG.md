@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.70.0 · Lower Section Emergency Response & Casualty Recovery Operations
+
+- Three original maps and twelve exact variants: Concourse Triage, Tramway Casualty Recovery, Shelter Evacuation. 20 families / 80 variants. Two-recruit minimum; exact Service Line, Blackout Junction, and Relay Under Siege gates.
+- Individual stabilize/carry/extract actions, one casualty per carrier, a one-time mission-only kit cache separate from global inventory/Sealed Supply Kits, two exits, inclusive deadlines. Complete the objectives independently of clearing enemy forces; carrier loss, squad loss and expiry fail.
+- Derived objective state from bounded ordered receipts, validation of checkpoint and archive, replay metrics and accessible tactical labels; standard rewards, mastery, directives, alternate formations, custom tours and backup flows remain in place.
+- **Qualification:** 436/436 game tests (10 added), 301/301 paired CIN Studios 1.32.0 Python tests and 146/146 Studio interface tests (**883/883 combined**). All 12 base, 48 directive and 42 eligible alternate patrol deployments completed with legal actions and prepared synthetic squads; three-leg custom tour completed. All 80 ordinary first/repeat and 320 directive first/repeat controlled payout forecasts checked. Both editions rebuild identically. Earlier old-catalog comparison (before the final medical-only receipt-order guard) against published 0.69.0 verified 691 configurations, 33,751 identical action transitions and 289 identical accepted settlements with replay/journal records. Paired Studio source remains byte-identical; only a disposable test copy changes its expected game-version assertion. No actual owner data or saves touched. Human balance with normally progressed recruits, actual Windows/mobile visual/accessibility and hosted synchronization acceptance remain pending.
+
+---
+
 # Silver City 3D · Build 0.69.0 · Lower Section Infrastructure Restoration & Power Routing Operations
 
 - Three original 11×8 maps and twelve difficulty variants: Lumen Grid Restart, Flowworks Service Restart, Beaconline Reroute. 17 operation families / 68 variants, minimum two recruits, exact existing campaign unlocks.
