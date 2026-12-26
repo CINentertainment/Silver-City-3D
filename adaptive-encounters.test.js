@@ -1,12 +1,13 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 const supply='field-supply-standard',sweep='field-sweep-standard';
 const record={rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0};
 function profile(){
   const p=E.newProfile();
   p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{...record}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{...record})]));
   return E.updateRoster(p);
 }
 const get=(s,id)=>s.units.find(u=>u.id===id);
@@ -53,7 +54,7 @@ test('All weapon branches map to one of four documented behaviors',()=>{
   assert.deepEqual(Object.keys(E.weapons).sort(),Object.values(groups).flat().sort());
 });
 
-test('All 40 authored formation variants have unique legal starts and unchanged opponent roster, statistics, map and rewards',()=>{
+test('All 64 authored formation variants have unique legal starts and unchanged opponent roster, statistics, map and rewards',()=>{
   const p=profile();
   const original=JSON.stringify(E.operations);
   for(const [id,normal] of Object.entries(E.operations)){

@@ -1,12 +1,13 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 const record={rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0};
 const supply='field-supply-standard',sweep='field-sweep-standard';
 function profile(){
   const p=E.newProfile();
   p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{...record}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{...record})]));
   return E.updateRoster(p);
 }
 const get=(s,id)=>s.units.find(u=>u.id===id);
@@ -20,7 +21,7 @@ function isolate(s,ids){for(const u of s.units)if(!ids.includes(u.id))u.hp=0;}
 const pos=u=>({x:u.x,y:u.y});
 const skills=E.specialistAbilities;
 
-test('30 optional specialist variants preserve enemy identities, stats, maps, deployment legality and base rewards; Recruit locks both',()=>{
+test('48 optional specialist variants preserve enemy identities, stats, maps, deployment legality and base rewards; Recruit locks both',()=>{
   const p=profile(),before=JSON.stringify(p),old=JSON.stringify(E.operations);
   let count=0;
   const seen=new Set();
@@ -51,7 +52,7 @@ test('30 optional specialist variants preserve enemy identities, stats, maps, de
     assert.equal(s.enemyAI,2);assert.equal(s.patrol,patrol);
     assert.deepEqual(E.battleMission(s).enemies,expected);
   }
-  assert.equal(count,30);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
+  assert.equal(count,48);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
   assert.equal(JSON.stringify(p),before);assert.equal(JSON.stringify(E.operations),old);
 });
 test('Exact clear gate, exclusive directives and unchanged legacy encounters',()=>{

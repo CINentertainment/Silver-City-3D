@@ -1,7 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 function profile(){
   const p=E.newProfile();p.clears=Object.fromEntries(Object.keys(E.episodes).map(id=>[id,1]));p.annexAftermath='broadcast';p.cosmeticsOwned.push('glasslinecoat');
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   return E.updateRoster(p);
 }
 const get=(s,id)=>s.units.find(u=>u.id===id);

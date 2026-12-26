@@ -1,6 +1,25 @@
-> **Current build 0.61.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.62.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.62.0 · Lower Section Recon & Recovery Mission Pack (Enhancement 052)**
+
+Open **Field Operations** after the opening rescue. Three optional original Lower Section assignments extend Field Command from five to eight operation families and from 20 to 32 independently recorded difficulty variants.
+
+| Assignment | Campaign prerequisite | Tactical objective |
+| --- | --- | --- |
+| Conduit Survey | Clear Service Line | Interact with three separated survey bays and clear the patrol. |
+| Lockbox Recovery | Clear Blackout Junction | Secure both key terminals, collect the service lockbox, and bring the carrier to the west exit before the collection-triggered lockdown. |
+| Breakwater Extraction | Clear Relay Under Siege | Deploy at least two recruits, defeat the Breakwater Warden, then evacuate every deployed recruit alive through either west exit. First departure starts the withdrawal clock. |
+
+- Each map has authored cover, movement corridors, deployment slots, hostile placements, staggered starts, surge patterns and two Grid Control switches. Recruit/Agent/Veteran/Commander use the existing scaling, reward and difficulty model; the lockbox windows are 9/8/7/6 rounds and extraction windows 7/6/5/4 rounds. Dropped cargo can be recovered without resetting its deadline. Other enemies need not be defeated to complete either extraction objective.
+- Each exact difficulty's first clear unlocks its four Field Directives and eligible alternate patrols. Across all eight families: 128 directive variants, 64 Crossed/Staggered Patrol variants and 48 Specialist/Support variants. Recruit remains ineligible for specialist formations. All existing mission IDs, maps, Gauntlet legs, combat rules and rewards are preserved.
+- Pin the three new mastery goals in **Campaign Command Objectives**; ordinary first-clear and four-difficulty mastery awards remain once-only. Results, Journal, Career Records, After-Action Archive and Battle Replay reflect actual objective progress. Objective-specific checkpoint and archive checks reject inconsistent sites, cargo, evacuations or clear records. Save key and version-1 backup unchanged; export a backup before updating. Do not downgrade after recording any new operations.
+- New maps and op names are optional game-only assignments, not locked story chapters or new canon. No new media, music, service, engine dependency or paid content.
+
+**Qualification:** 350/350 game tests, 247/247 paired Studio backend tests against the exact 0.61.0 fixture and 112/112 Studio interface tests (709/709 combined). All 12 new standard difficulty variants, 48 directive variants and 42 eligible alternate patrol variants achieved seeded legal-action clears using prepared synthetic squads; mastery, repeat rewards, save/resume, objective failure and archive consistency were checked. Against authenticated 0.61.0: 282 legacy deployment configurations, 12,709 exact action transitions and 125 identical accepted settlements. Both packages deterministic; actual integrated 0.62.0 with CIN Studios 1.24.0 exact script/CSP parity and 23-probe readiness audit with zero blockers. Actual Windows visual/keyboard, human balance with normally progressed recruits and hosted acceptance remain pending; browser executable unavailable.
+
+---
 
 **Build 0.61.0 · Campaign Command Objectives & Progress Tracker (Enhancement 050)**
 

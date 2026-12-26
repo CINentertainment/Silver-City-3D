@@ -1,3 +1,14 @@
+# Build 0.62.0 acceptance checklist — Lower Section Recon & Recovery Mission Pack
+
+- Export a version-1 campaign backup before upgrading. Confirm a pre-0.62 save retains all previously completed maps, difficulties, objectives, directives, patrols, recruit progression, journal, archive and resumable old battle. On a fresh campaign, clear rescue, then check Service, Siege and Blackout separately unlock the appropriate families. Existing missions and fixed Gauntlet legs must retain their rules.
+- From Field Operations, review each new card and threat roster across all four difficulties. Verify original, Crossed, Staggered, eligible Specialist/Support patrols and each directive after an exact first clear. Try Grid and 3D views, confirm all map symbols, hazard tiling, controls and pathing are readable and playable.
+- Conduit Survey: use three separate survey bays and clear the patrol in either order. No victory with a missing bay or living patrol member; no duplicate search. Lockbox Recovery: both keys are required before collection; recovery after carrier loss does not reset the deadline. Test victory on ending the carrier's activation on extraction, and expiry/failure with no clear reward.
+- Breakwater Extraction: deploy with two through four recruits; single-recruit deployment is unavailable. Both exits stay locked until the Warden is defeated. Test partial evacuation, timer starting on first exit, all living deployed recruits evacuating, one lost recruit and timeout. Remaining hostiles need not be defeated. Check extraction from each exit and failure archive evidence.
+- On Windows, play all 12 base difficulties with normally progressed squads. Verify first-clear and once-only family mastery rewards, replay/directive rewards and journal/after-action/replay/career entries; confirm pinned mastery progress follows real clears. Reload after partial survey/key/withdrawal and verify exact active checkpoint. Export/import completed new progression; malformed disposable backup objective fields must be rejected.
+- Check styled controls, text wrapping, keyboard focus and accessible tile details in standalone and CIN Studios-served editions. Confirm mobile/narrow views and actual screen-reader announcements. Automated tests with prepared synthetic squads do not certify human balance, actual Windows rendering, or hosted deployment.
+
+---
+
 # Build 0.61.0 acceptance checklist — Campaign Command Objectives & Progress Tracker
 
 - Export a normal version-1 backup before updating. On a fresh and established campaign, open Objectives from Home and the main navigation. Track short- and long-term goals, move them between priorities, remove and re-add, filter categories, recruit and status, page through the catalog and check the 12-pin cap. Reload both playable editions and verify the same campaign and pins.

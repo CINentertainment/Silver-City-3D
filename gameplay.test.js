@@ -1341,3 +1341,53 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     game.click('academy-exit');assert.match(game.panel.innerHTML,/Command qualified/);
   });
 }
+
+for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) {
+  test(file+' Recon & Recovery cards, prerequisites, objective navigation and exact suspended checkpoints',()=>{
+    let p=E.newProfile();p.clears={rescue:1};
+    let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));game.click('menu','operations');
+    for(const label of ['Conduit Survey','Lockbox Recovery','Breakwater Extraction'])assert.match(game.panel.innerHTML,new RegExp(label));
+    assert.match(game.panel.innerHTML,/Locked · Clear/);
+    for(const group of ['recon','recovery','extraction']){
+      const tag=[...game.panel.innerHTML.matchAll(/<button[^>]*>/g)].find(([s])=>s.includes('data-value="field-'+group+'-standard"')&&s.includes('data-action="operation-deploy"'));
+      assert.ok(tag?.[0].includes('disabled'));
+    }
+    p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};
+    p=E.editCommandObjective(p,'operation:field-recovery-standard','short');
+    game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));game.click('menu','objectives');
+    game.click('objective-open','operation:field-recovery-standard');
+    assert.equal(game.run('menu'),'operations');
+    game.change('field-difficulty','agent');
+    assert.match(game.panel.innerHTML,/Recon &amp; Recovery/);assert.doesNotMatch(game.panel.innerHTML,/Deploy · Commander/);
+    for(const [group,hud] of [['recon',/Survey sites checked 0\/3/],['recovery',/Terminal keys 0\/2/],['extraction',/Defeat the Breakwater Warden/]]){
+      const mid='field-'+group+'-standard';game.click('operation-deploy',mid);
+      assert.match(game.panel.innerHTML,hud);
+      const before=game.checkpoint().suspended.battle;
+      assert.equal(before.episode,mid);assert.equal(before.difficulty,'agent');
+      game=openGame(file,game.storage);game.click('resume-battle');
+      assert.equal(game.run('state.episode'),mid);
+      assert.deepEqual(JSON.parse(game.run('JSON.stringify(state.searched)')),before.searched);
+      assert.match(game.panel.innerHTML,hud);
+      game.click('abort');
+      assert.equal(game.checkpoint().suspended,undefined);
+    }
+    // A completed new record must round-trip through the existing v1 backup validator.
+    const s=E.startOperation(p,'field-recon-standard');
+    for(const e of s.units.filter(u=>u.side==='enemy'))e.hp=0;
+    const rook=s.units.find(u=>u.id==='rook');
+    for(const [x,y,ax,ay] of [[3,1,2,1],[9,1,8,1],[3,6,2,6]]){
+      s.index=s.order.indexOf('rook');s.turn={moved:false,acted:false,reposition:false};Object.assign(rook,{x:ax,y:ay});assert.ok(E.interact(s,x,y));
+    }
+    assert.equal(s.phase,'victory');const saved=E.settle(s);assert.ok(saved);
+    game.run('globalThis.newPackBackup='+JSON.stringify(JSON.stringify({format:'silver-city-3d-save',version:1,profile:saved})));
+    assert.deepEqual(JSON.parse(game.run('JSON.stringify(readBackup(newPackBackup))')),E.copy(saved));
+    const invalid=E.copy(saved);invalid.records[s.episode].sitesSurveyed=1;
+    game.run('globalThis.newPackBackup='+JSON.stringify(JSON.stringify({format:'silver-city-3d-save',version:1,profile:invalid})));
+    assert.throws(()=>game.run('readBackup(newPackBackup)'));
+    game=openGame(file,new Map([[saveKey,JSON.stringify(saved)]]));game.click('menu','archive');
+    assert.match(game.panel.innerHTML,/Conduit Survey/);
+    game.run("archiveMission='field-recon-standard';render()");
+    assert.match(game.panel.innerHTML,/Survey sites checked/);
+    assert.match(game.panel.innerHTML,/3\/3/);
+  });
+}

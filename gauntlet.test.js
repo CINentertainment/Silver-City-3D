@@ -1,11 +1,12 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 function prepared(){
   const p=E.newProfile();
   p.clears=Object.fromEntries(Object.keys(E.episodes).filter(id=>!E.episodes[id].expedition&&!E.episodes[id].aftermath).map(id=>[id,1]));
   p.annexAftermath='command';p.clears.ordertrace=1;p.cosmeticsOwned.push('glasslinecoat');
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{rounds:8,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{rounds:8,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   return E.updateRoster(p);
 }
 function victory(p,{hurt=0,uses=0,casualty=false}={}){

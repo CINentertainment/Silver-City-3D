@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.62.0 · Lower Section Recon & Recovery Mission Pack
+
+- Added three original Field Operation families: Conduit Survey, Lockbox Recovery and Breakwater Extraction. Eight families, 32 distinct base difficulty variants, 128 directive variants and 112 alternate patrol variants in total.
+- Three survey sites plus patrol clearance; two key terminals plus timed recoverable cargo; gated timed all-recruit evacuation. New authored layouts, difficulty windows, original/staggered enemy positions and directive overlays. Optional campaign-gated assignments only, existing story and Gauntlets unchanged.
+- Objective tracker, mastery, first-clear and replay rewards, Journal, Career Records, Archive, Battle Replay, and suspend/resume support. Objective-specific checkpoint and archive validation. Existing save key and backup format; no dependency or media changes.
+- 350 game, 247 pinned-pair Studio backend and 112 Studio interface tests (709 combined); 102 new seeded legal-action base/directive/alternate patrol clears. 282 legacy deployments, 12,709 identical transitions and 125 identical settlements. Deterministic packages and integrated CIN Studios 1.24.0 23-probe zero-blocker readiness audit. Windows interactive, representative human balance and hosted acceptance remain pending.
+
+---
+
 # Silver City 3D · Build 0.61.0 · Campaign Command Objectives & Progress Tracker
 
 - Persistent, bounded board of 12 player-selected short- and long-term goals with live campaign, operation, recruit development, equipment and supply readiness requirements. No new rewards or combat changes.

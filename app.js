@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.61.0';
+const buildNumber = '0.62.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -261,8 +261,9 @@ function readBackup(text) {
     optional(unit.cosmetics, look) &&
     optional(unit.looks, value => entries(value, (entry, slot) => ['1', '2'].includes(slot) && look(entry)));
   const validGlasslineRun=(run,id)=>{
-    const mission=E.episodes[id],summary=run.summary;
-    if(!mission?.glassline)return !['keysCollected','controlHeld','wardenDown'].some(key=>Object.hasOwn(summary,key));
+    const mission=E.missionFor(id),summary=run.summary;
+    if(mission?.fieldPack)return run.difficulty===mission.difficulty&&!run.cosmetic&&E.validFieldPackSummary(summary,mission,run.won);
+    if(!mission?.glassline)return !['keysCollected','controlHeld','wardenDown','sitesSurveyed'].some(key=>Object.hasOwn(summary,key));
     if(!Object.hasOwn(E.difficulties,run.difficulty)||summary.standing>summary.deployed||summary.squadBoarded>summary.standing)return false;
     if(mission.escalation)return 'Deploy at least two recruits; protect your squad through every reinforcement wave, then finish the final objective before the deadline. '+(mission.defense?'Pack Relay Patches or deploy a technician.':mission.escalationBays?'Keep both terminals accessible for the final phase.':'');
   if(mission.cargoKeys)return count(summary.keysCollected)&&summary.keysCollected<=2&&(!run.won||summary.keysCollected===2)&&!run.cosmetic;
@@ -522,9 +523,10 @@ function missionMetricRows(summary, mission) {
       ['Squad boarded', summary.squadBoarded + '/' + summary.deployed],
       ['Signal integrity', summary.relayIntegrity + '/' + mission.departure.integrity]);
   }
+  if (mission.fieldPack==='recon') metrics.push(['Survey sites checked',(summary.sitesSurveyed??0)+'/'+mission.surveySites.length]);
   if (mission.cargoKeys) metrics.push(['Keys recovered',(summary.keysCollected??0)+'/'+mission.cargoKeys.length]);
   if (mission.controlZones) metrics.push(['Consecutive hold rounds',summary.controlHeld??0]);
-  if (mission.evacuation) metrics.push(['Warden defeated',summary.wardenDown?'Yes':'No'],['Squad evacuated',summary.squadBoarded+'/'+summary.deployed]);
+  if (mission.evacuation) metrics.push([mission.exitGuard?mission.exitGuard+' defeated':'Warden defeated',summary.wardenDown?'Yes':'No'],['Squad evacuated',summary.squadBoarded+'/'+summary.deployed]);
   if(mission.escalation){
     metrics.push(['Waves arrived',summary.wavesArrived===undefined?'—':summary.wavesArrived+'/'+mission.waveRounds.length],['Reinforcements arrived',summary.reinforcementsArrived??'—']);
     if(mission.escalationBays)metrics.push(['Terminals secured',summary.terminalsSecured===undefined?'—':summary.terminalsSecured+'/'+mission.escalationBays.length]);
@@ -710,7 +712,7 @@ function replayMenu(){
   const omitted=r.frames.at(-1).n+1-r.frames.length;
   const review=E.replayReview(f,previous);
   const signed=n=>(n>0?'+':'')+n;
-  const metricLabels={rounds:'Round',standing:'Squad standing',deployed:'Squad deployed',suppliesUsed:'Supplies used',ordersUsed:'Orders used',linksUsed:'Links used',reservesUsed:'Reserves used',gridControlsUsed:'Grid controls used',keysCollected:'Keys collected',controlHeld:'Consecutive hold rounds',wardenDown:'Warden defeated',wavesArrived:'Waves arrived',reinforcementsArrived:'Reinforcements arrived',terminalsSecured:'Terminals secured',relayIntegrity:'Relay integrity',squadBoarded:'Squad extracted / boarded',crewExtracted:'Crew extracted'};
+  const metricLabels={rounds:'Round',standing:'Squad standing',deployed:'Squad deployed',suppliesUsed:'Supplies used',ordersUsed:'Orders used',linksUsed:'Links used',reservesUsed:'Reserves used',gridControlsUsed:'Grid controls used',sitesSurveyed:'Survey sites checked',keysCollected:'Keys collected',controlHeld:'Consecutive hold rounds',wardenDown:'Warden defeated',wavesArrived:'Waves arrived',reinforcementsArrived:'Reinforcements arrived',terminalsSecured:'Terminals secured',relayIntegrity:'Relay integrity',squadBoarded:'Squad extracted / boarded',crewExtracted:'Crew extracted'};
   const positions=new Map(f.units.filter(u=>u[5]>0&&!(u[7]&2)).map(u=>[u[3]+','+u[4],u]));
   const gates=new Map(f.objective.gates);
   const grid=terrain.flatMap((row,y)=>[...row].map((tile,x)=>{
@@ -1229,7 +1231,7 @@ function tacticalRecon(mission, source) {
     '#': ['■', 'Wall'], C: ['▧', 'Cover'], '~': ['▲', 'Fire hazard'],
     V: ['◇', 'Vault relay'], P: ['ϟ', 'Power junction'], L: ['⇧', 'Freight lift'],
     R: ['◈', 'Evacuation relay'], S: ['?', 'Search site'], X: ['↥', 'Extraction'],
-    Q: ['?', mission.cargoKeys ? 'Key terminal' : mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
+    Q: ['?', mission.cargoKeys ? 'Key terminal' : (mission.deepworks||mission.fieldPack==='recon') ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay'],
     D: ['◆', mission.lockdown ? 'Dispatch terminal' : mission.cargoName ? mission.cargoName + ' terminal' : 'Record terminal'], O: ['▫', 'Dispatch office'], U: ['≋', 'Service stairs'],
     N: ['Ⅰ', mission.tracePanels?.N ?? 'North access panel'], T: ['Ⅱ', mission.tracePanels?.T ?? 'South access panel'], W:['≈','Deep water · Impassable'],
     a: ['Ⅰ', 'North breaker'], b: ['Ⅱ', 'South breaker'],
@@ -1964,7 +1966,7 @@ function patrolStartMap(mission) {
     return '<span class="patrol-cell '+kind+'" aria-hidden="true">'+symbol+'</span>';
   })).join('');
   return '<div class="patrol-map" aria-hidden="true">'+cells+'</div>'+
-    '<p class="muted patrol-legend">Numbered tiles: enemies in roster order · S: squad · C: cover · '+(mission.defense?'R: relay':mission.stationLog?'D: cargo, X: extraction':'Q: search bay')+'</p>';
+    '<p class="muted patrol-legend">Numbered tiles: enemies in roster order · S: squad · C: cover · '+(mission.fieldPack==='recovery'?'Q: key terminal, D: lockbox, X: extraction':mission.fieldPack==='extraction'?'X: locked evacuation exit':mission.fieldPack==='recon'?'Q: survey bay':mission.defense?'R: relay':mission.stationLog?'D: cargo, X: extraction':'Q: search bay')+'</p>';
 }
 function gauntletProgressPanel() {
   const count=Object.keys(E.gauntlets).filter(id=>E.gauntletRecord(profile,id)).length,run=profile.gauntletRun;
@@ -2023,6 +2025,8 @@ function operationMenu() {
       const progress = E.operationProgress(profile, base.id);
       const mastery = E.operationMastery;
       return '<section class="panel operation-card" data-objective-operation="'+base.id+'" tabindex="-1"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
+        (base.fieldPack?'<p class="muted">Recon &amp; Recovery · '+({recon:'Reconnaissance',recovery:'Cargo recovery',extraction:'Squad extraction'}[base.fieldPack])+'</p>':'') +
+        (base.minSquad>1?'<p class="muted">Requires at least '+base.minSquad+' assigned recruits.</p>':'') +
         '<div class="operation-progress"><progress value="' + progress.cleared + '" max="' + progress.total +
         '" aria-label="' + base.name + ' mastery"></progress><span>' + progress.cleared + ' / ' + progress.total +
         ' cleared' + (progress.mastered ? ' · Mastered' : '') + '</span></div>' +
@@ -2056,7 +2060,7 @@ function operationMenu() {
             (!record ? '<p class="credit-text">First clear bonus · ' + bonus.credits +
               ' Credits + ' + bonus.supplies.join(', ') + '</p>' : '<p class="muted">Best clear · ' + record.rounds +
                 ' rounds · ' + record.standing + '/' + record.deployed + ' standing</p>') +
-            button('operation-deploy', 'Deploy · ' + label + (fieldDirective?' · '+E.fieldDirectives[fieldDirective].title:fieldPatrol?' · '+E.patrolFormations[fieldPatrol].title:''), operation.id, unlocked && ready && directiveReady && patrolReady ? 'class="primary"' : 'disabled') + '</div>';
+            button('operation-deploy', 'Deploy · ' + label + (fieldDirective?' · '+E.fieldDirectives[fieldDirective].title:fieldPatrol?' · '+E.patrolFormations[fieldPatrol].title:''), operation.id, unlocked && ready && assigned.length>=(operation.minSquad??1) && directiveReady && patrolReady ? 'class="primary"' : 'disabled') + '</div>';
         }).join('') + '</section>';
     }).join('') + '</div>';
 }
@@ -2377,9 +2381,9 @@ function secondSignalBriefing() {
 function objectivePrep(mission) {
   const exitRow = mission.map.findIndex(row => row.includes('X'));
   const exit = exitRow < 0 ? '' : ' at tile ' + coordinate(mission.map[exitRow].indexOf('X'), exitRow);
-  if(mission.cargoKeys)return 'Use Interact at both key terminals. The archive unlocks only after both keys. Collect it to start the '+mission.pickupDeadline[missionDifficulty]+'-round withdrawal window; end the carrier’s activation on the west exit.';
+  if(mission.cargoKeys)return 'Use Interact at both key terminals. The '+(mission.fieldPack==='recovery'?mission.cargoName:'archive')+' unlocks only after both keys. Collect it to start the '+mission.pickupDeadline[missionDifficulty]+'-round withdrawal window; end the carrier’s activation on the west exit.';
   if(mission.controlZones)return 'Deploy at least two recruits. Occupy both ◎ stations at each round’s end for '+mission.controlRounds[missionDifficulty]+' consecutive rounds. If either station is empty or hostile, the count resets.';
-  if(mission.evacuation)return 'Defeat the Aperture Warden. End each recruit’s activation on either west exit. The first departure starts a '+mission.evacuation.windows[missionDifficulty]+'-round evacuation window; every deployed recruit must survive and exit.';
+  if(mission.evacuation)return 'Defeat the '+(mission.exitGuard??'Aperture Warden')+'. End each recruit’s activation on either west exit. The first departure starts a '+mission.evacuation.windows[missionDifficulty]+'-round evacuation window; every deployed recruit must survive and exit.';
   if (mission.departure) return 'Open the boarding lane and hold the signal for ' + mission.departure.rounds +
     ' full ' + (mission.departure.rounds === 1 ? 'round' : 'rounds') +
     '. End crew activations on the transport' + exit + ', then board the surviving squad.';
@@ -2398,7 +2402,7 @@ function objectivePrep(mission) {
     'Restore the service exit to release Len. Len joins the turn order next round.' :
     'Use Interact at the search sites to locate the missing crew.') +
     ' End each rescued civilian’s activation on extraction' + exit + '.';
-  if (mission.sweep) return 'Use Interact at each of the '+(mission.sweepCount??2)+' '+(mission.deepworks?'survey bays':mission.aftermath==='command'?'dispatch bays':'maintenance bays')+'. Clear the patrol to finish.';
+  if (mission.sweep) return 'Use Interact at each of the '+(mission.sweepCount??2)+' '+((mission.deepworks||mission.fieldPack==='recon')?'survey bays':mission.aftermath==='command'?'dispatch bays':'maintenance bays')+'. Clear the patrol to finish.';
   if (mission.commander) return 'Use Interact beside both shield relays. After the shield drops, clear marked tiles before the commander next acts, then attack during recovery.' + (mission.commander.surge ? ' Below half health, the Sentinel telegraphs a wider pulse with +2 damage.' : '');
   if (mission.logLockdown) return 'Taking the authorization log starts the timer. End the carrier’s activation on the west exit or unlock the southeast exit at its marked console. ' +
     'You have ' + mission.logLockdown[missionDifficulty] + ' additional rounds after pickup. Shutters close with two rounds and one round left.';
@@ -2858,9 +2862,9 @@ function board(unit) {
     const controlZone = mission.controlZones&&E.controlStatus(state).find(zone=>zone.x===x&&zone.y===y);
     const lockedExit=Boolean(mission.evacuation&&symbol==='X'&&!E.evacuationOpen(state));
     const keyLocked=Boolean(logHere&&mission.cargoKeys&&!mission.cargoKeys.every(key=>state.searched.includes(key)));
-    const terrain = (controlZone?controlZone.name+' · '+(controlZone.held?'Occupied by squad':'Not held'):'') || (lockedExit?'Evacuation exit · locked until Warden defeated':'') || (keyLocked?'Archive terminal · locked until both keys recovered':'') || (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
+    const terrain = (controlZone?controlZone.name+' · '+(controlZone.held?'Occupied by squad':'Not held'):'') || (lockedExit?'Evacuation exit · locked until Warden defeated':'') || (keyLocked?(mission.fieldPack==='recovery'?'Service lockbox · locked until both keys recovered':'Archive terminal · locked until both keys recovered'):'') || (shieldRelay ? shieldRelay + ' shield relay · ' + (relayPowered ? 'Online' : 'Offline') : '') || (tracePanel ? tracePanel + ((state.tracePanel === symbol || state.traceActivated?.includes(symbol)) ? ' · Active' : '') :
       mission.tracePanels && symbol === 'R' ? 'Trace relay' : '') || (log?.dropped && logHere ? logLabel : '') || annexTileNames?.[symbol] || yardTileNames?.[symbol] || pumpTileNames?.[symbol] || logLabel || searchName || stationStatus || (callerConsole ? 'Station console · ' + (gateState === 'open' ? 'Restored' : 'Offline') : mission.escort?.caller && symbol === 'X' ? 'Extraction · ' + (state.gates.A === 'open' ? 'Route open' : 'Route sealed') : '') || (line ? line.name + (gate ? ' gate · ' + gateState : ' breaker · ' +
-      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.escalation?'Signal terminal':mission.cargoKeys?'Key terminal':mission.deepworks ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
+      (gateState === 'offline' ? 'offline' : 'online')) : { '#': 'Wall', W: 'Deep water · Impassable', '~': 'Fire', V: 'Vault relay', C: 'Cover', K: 'High ground', Q: (mission.escalation?'Signal terminal':mission.cargoKeys?'Key terminal':(mission.deepworks||mission.fieldPack==='recon') ? 'Survey bay' : mission.aftermath === 'command' ? 'Dispatch bay' : 'Maintenance bay') + ' · ' + (state.searched.includes(coordinate(x, y)) ? 'Searched' : 'Unchecked'), P: 'Power junction', O: 'Dispatch office', U: 'Service stairs', L: 'Freight lift', R: 'Evacuation relay', S: 'Search site', X: 'Extraction', J: 'Control station', F: 'Departure console' }[symbol] ?? 'Floor');
     const key = coordinate(x, y);
     const danger = threats?.get(key);
     const threat = danger?.length || (!threatOverlay && watched?.side === 'enemy' && symbol !== '#' && symbol !== 'W' && (!gate || gateState === 'open') &&
@@ -2924,7 +2928,7 @@ function board(unit) {
     '<span class="field-location">Lower Section · ' + mission.location + '</span></div>' +
     '<div class="board fallback-board" role="group" aria-label="Tactical grid" aria-describedby="tactical-map-help"'+(!flatView?' aria-hidden="true"':'')+'>' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
-    (mission.escalation ? ' · ↳ Reserve entry'+(mission.escalationBays?' · ? Terminal record':'')+(mission.defense?' · ◈ Transmission relay':'') : state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
+    (mission.escalation ? ' · ↳ Reserve entry'+(mission.escalationBays?' · ? Terminal record':'')+(mission.defense?' · ◈ Transmission relay':'') : state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? (mission.fieldPack==='recovery'?' · ? Key terminals · × Locked lockbox · ◆ Lockbox · ↥ Extraction':' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction') : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.fieldPack==='recon'?' · ? Survey bay':mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
     (['surge','gridcontrol'].includes(state.directive)?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
     (mission.escalation?'<p class="legend">Marked reserve entry tiles are walkable; occupied entries may delay arrivals.</p>':'')+
     (state.directive==='gridcontrol'?'<p class="legend">Lavender ⊥ Grounding Station · ⇄ Phase Switch · × Spent console. Both are walkable floor.</p>':'') +
@@ -3105,7 +3109,7 @@ function battle() {
     'Use Interact to ' + (log.dropped ? 'recover the dropped ' + cargo + ' at tile ' + coordinate(log.x, log.y) :
       'collect the ' + cargo + (mission.lockdown ? ' at the dispatch terminal' : mission.cargoName ? ' at the loading station' : ' at the control booth')));
   const civicObjective = mission.aftermath === 'broadcast' && (state.searched.length ? 'Evacuees at west dispatch · ' + E.missionSummary(state).crewExtracted + '/2' : 'Search the east shelter');
-  const sweepObjective = mission.sweep && 'Bays searched ' + state.searched.length + '/' + (mission.sweepCount??2) + ' · Patrol remaining ' +
+  const sweepObjective = mission.sweep && (mission.fieldPack==='recon'?'Survey sites checked ':'Bays searched ') + state.searched.length + '/' + (mission.sweepCount??2) + ' · Patrol remaining ' +
     E.live(state).filter(actor => actor.side === 'enemy').length;
   const traceObjective = mission.tracePanels && (state.traceStart === undefined ?
     (mission.traceRequired===2 ? 'Activate both panels · '+(state.traceActivated?.length??0)+'/2 online' : 'Start the trace at either access panel using Interact') :
@@ -3140,10 +3144,10 @@ function battle() {
     command.recovering ? 'Phase 2 · Commander recovering · +4 base damage and no counters' :
     'Phase 2 · Shield down · Defeat the '+(mission.deepworks?'Iron Sentinel':'commander'));
   const glasslineObjective=mission.cargoKeys?(state.searched.length<mission.cargoKeys.length?
-    'Terminal keys '+state.searched.length+'/'+mission.cargoKeys.length+' · Recover both before opening the archive':
-    'Both keys recovered · '+(state.lockdownDeadline===undefined?'Collect the archive to start the timer':logObjective+' · Extract by end of round '+state.lockdownDeadline)):
+    'Terminal keys '+state.searched.length+'/'+mission.cargoKeys.length+' · Recover both before opening the '+(mission.fieldPack==='recovery'?mission.cargoName:'archive'):
+    'Both keys recovered · '+(state.lockdownDeadline===undefined?'Collect the '+(mission.fieldPack==='recovery'?mission.cargoName:'archive')+' to start the timer':logObjective+' · Extract by end of round '+state.lockdownDeadline)):
     mission.controlZones? 'Stations '+E.controlStatus(state).filter(z=>z.held).length+'/2 occupied · Consecutive round-end holds '+state.controlHeld+'/'+E.controlRequired(state):
-    mission.evacuation?(!E.evacuationOpen(state)?'Defeat the Aperture Warden · exits locked':
+    mission.evacuation?(!E.evacuationOpen(state)?'Defeat the '+(mission.exitGuard??'Aperture Warden')+' · exits locked':
       'Exit open · Squad evacuated '+E.missionSummary(state).squadBoarded+'/'+E.missionSummary(state).deployed+' · '+(state.evacStart===undefined?'First departure starts the timer':'Exit closes at end of round '+E.evacuationDeadline(state))):'';
   const esc=E.escalationStatus(state);
   const escObjective=esc?(esc.complete?'Final phase · Clear remaining hostiles':'Repel incoming reinforcements')+' · Waves '+esc.wavesArrived+'/'+esc.totalWaves+' · Deadline R'+esc.deadline+

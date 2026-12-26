@@ -1,10 +1,11 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 const id='field-sweep-standard';
 function profile(ids=Object.keys(E.operations)){
   const p=E.newProfile();p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};
-  p.records=Object.fromEntries(ids.map(id=>[id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(ids.map(id=>[id,clearedRecord(id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   return E.updateRoster(p);
 }
 function battle(id='field-sweep-standard',directive='gridcontrol'){return E.startOperation(profile(),id,undefined,directive)}
@@ -20,7 +21,7 @@ const consoleFor=(s,id)=>E.gridControls(s).find(c=>c.id===id);
 const invoke=(s,c)=>E.interact(s,c.x,c.y);
 const preview=(s,c)=>E.interaction(s,c.x,c.y);
 
-test('20 cleared-variant opt-in grid deployments retain objectives, stats, map and reward, and author legal disjoint layouts',()=>{
+test('32 cleared-variant opt-in grid deployments retain objectives, stats, map and reward, and author legal disjoint layouts',()=>{
   const locked=profile([]),p=profile(),before=JSON.stringify(p);
   assert.equal(Object.keys(E.fieldDirectives).length,4);
   for(const id of Object.keys(E.operations)){

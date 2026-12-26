@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 const get=(s,id)=>s.units.find(u=>u.id===id);
 function activate(s,id,x,y){
   const u=get(s,id);s.index=s.order.indexOf(id);s.turn={moved:false,acted:false,reposition:false};
@@ -11,7 +12,7 @@ function fullProfile(){
   const p=E.newProfile();
   p.clears=Object.fromEntries(Object.keys(E.episodes).map(id=>[id,1]));
   p.annexAftermath='broadcast';
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{rounds:8,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{rounds:8,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   return E.updateRoster(p);
 }
 function compareOutgoing(s,intel){

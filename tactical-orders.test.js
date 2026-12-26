@@ -173,7 +173,7 @@ test('Honor milestones unlock the two cosmetics exactly once; cannot purchase or
   for(const id of Object.keys(E.operations).filter(id=>!E.operations[id].requires&&!p.honors[id])){
     p=settleWin(p,id).p;
   }
-  for(const id of Object.keys(E.operations).filter(id=>E.operations[id].requires==='siege')){
+  for(const id of Object.keys(E.operations).filter(id=>E.operations[id].requires==='siege'&&!E.operations[id].fieldPack)){
     p=settleWin(p,id).p;
   }
   assert.ok(E.honorCount(p)>=30);assert.ok(p.cosmeticsOwned.includes('distinction'));

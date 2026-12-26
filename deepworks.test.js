@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 function profileFor(route='broadcast',through=0){
   const p=E.newProfile();
   p.annexAftermath=route;
@@ -250,6 +251,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
     const actor=E.active(state),mission=E.battleMission(state);
+    if(mission.fieldPack)assert.ok(E.validTacticalState(state),id+' active checkpoint R'+state.round+' '+actor.id);
     if(actor.side==='enemy'){E.enemyTurn(state,rng);continue;}
     if(withReserve){
       const target=E.reserveTargets(state).find(u=>u.side==='enemy')??E.reserveTargets(state)[0];
@@ -279,7 +281,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
     // Glassline uses legal actions only, with objectives pursued after the patrol.
-    if((mission.glassline||mission.stationLog)&&!foes.length){
+    if((mission.glassline||mission.stationLog||mission.evacuation)&&!foes.length){
       let goals=[],range=0;
       if(mission.stationLog){
         if(state.stationLog.carrier===actor.id)goals=[{x:1,y:1}];
@@ -293,7 +295,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
           E.guard(state);E.finishTurn(state);continue;
         }
         goals=E.controlStatus(state).filter(z=>!z.held);
-      }else if(mission.evacuation)goals=[{x:1,y:1},{x:1,y:2}];
+      }else if(mission.evacuation)goals=mission.map.flatMap((r,y)=>[...r].flatMap((c,x)=>c==='X'?[{x,y}]:[]));
       if(goals.length){
         const target=nextPosition(state,actor,positions,goals,range);
         if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
@@ -445,9 +447,9 @@ test('Seeded full Glassline circuit is winnable on all four difficulties with le
 
 test('Seeded legal-action Gauntlet run completes all three tours with one prepared squad',()=>{
   let p=trialProfile();
-  p.clears={...p.clears,siege:1,blackout:1,...Object.fromEntries([...E.deepworksEpisodes,...E.glasslineEpisodes].map(id=>[id,1]))};
+  p.clears={...p.clears,service:1,siege:1,blackout:1,...Object.fromEntries([...E.deepworksEpisodes,...E.glasslineEpisodes].map(id=>[id,1]))};
   p.cosmeticsOwned.push('glasslinecoat');
-  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,{rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(Object.keys(E.operations).map(id=>[id,clearedRecord(id,{rounds:9,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   assert.ok(E.validCampaignProgression(p));
   let index=0;
   for(const [key,route] of Object.entries(E.gauntlets)){
@@ -506,7 +508,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
       if(E.specialistEncounter(patrol)&&operation.difficulty==='recruit')continue;
       const p=trialProfile();
       p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
-      p.records={[operation.id]:{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+      p.records={[operation.id]:clearedRecord(operation.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
       const {state,moves,attacks,interactions}=playTrial(p,operation.id,operation.difficulty,seed++,false,'',false,false,false,patrol);
       assert.equal(state.phase,'victory',JSON.stringify({operation:operation.id,patrol,round:state.round,log:state.log.slice(0,15)}));
       assert.ok(moves+attacks>0);
@@ -521,11 +523,11 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 20 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 32 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
-    p.records={[op.id]:{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0}};
+    p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     const {state,moves,attacks,interactions}=playTrial(p,op.id,op.difficulty,seed++,false,'gridcontrol',false,false,false,'',true);
     assert.equal(state.phase,'victory',JSON.stringify({id:op.id,round:state.round,log:state.log.slice(0,15)}));
     assert.ok(moves+attacks>0);assert.ok(E.validTacticalState(state));
@@ -537,4 +539,55 @@ test('All 20 Grid Control difficulties are completable with legal moves, attacks
     console.log('Grid Control legal-action:',op.id,'rounds',state.round,'standing',run.summary.standing,'controls',run.gridControlsUsed.map(e=>e.id).join(',')||'none');
   }
   assert.ok(uses>=20);assert.ok(phaseUses>0);
+});
+
+test('Recon & Recovery pack: all 12 first clears and three mastery awards using real tactical actions',()=>{
+  for(const group of ['recon','recovery','extraction']){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+    const key='operation:field-'+group+'-standard';
+    p=E.editCommandObjective(p,key,'long');
+    const ops=Object.values(E.operations).filter(m=>m.group===group);
+    assert.equal(ops.length,4);assert.ok(p);
+    let index=0;
+    for(const op of ops){
+      const {state,moves,attacks,interactions}=playTrial(p,op.id,op.difficulty,52900+index++);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,round:state.round,log:state.log}));
+      assert.ok(moves>0&&attacks>0);assert.ok(E.validTacticalState(state));assert.ok(E.validReplayState(state));
+      if(group==='recon')assert.equal(interactions,3);
+      if(group==='recovery')assert.equal(interactions,3);
+      const before=p.credits;
+      p=E.settle(state);assert.ok(p);assert.equal(E.settle(state),null);
+      const run=p.runHistory[op.id][0];
+      assert.equal(run.firstClear,true);assert.ok(E.validFieldPackSummary(run.summary,op,true));
+      assert.equal(run.summary.sitesSurveyed,group==='recon'?3:undefined);
+      assert.equal(run.summary.keysCollected,group==='recovery'?2:undefined);
+      assert.equal(run.summary.squadBoarded,group==='extraction'?run.summary.deployed:0);
+      assert.equal(p.credits-before,op.rewards.credits+E.operationFirstClear.credits+(index===4?E.operationMastery.credits:0));
+      assert.equal(E.operationProgress(p,op.id).cleared,index);
+      assert.ok(E.validCampaignProgression(p));assert.ok(E.validBattleReplay(p));assert.ok(E.validCareer(p));assert.ok(E.validJournal(p));
+      assert.deepEqual(p.commandObjectives.pins,[{key,priority:'long'}]);
+      console.log('Recon & Recovery new base legal-action:',op.id,'rounds',state.round,'standing',run.summary.standing,'moves',moves,'attacks',attacks,'interactions',interactions);
+    }
+    assert.ok(E.operationProgress(p,ops[0].id).mastered);assert.ok(E.commandObjective(p,key).complete);
+    const reload=E.copy(p);assert.ok(E.validCampaignProgression(reload));assert.ok(E.validBattleReplay(reload));
+    const op=ops[0],{state}=playTrial(reload,op.id,op.difficulty,52987);
+    assert.equal(state.phase,'victory');const prior=p.credits;p=E.settle(state);
+    assert.equal(p.credits-prior,op.rewards.credits);
+    assert.equal(p.runHistory[op.id][0].firstClear,false);
+  }
+});
+test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
+  let seed=53000;
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack)){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+    p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
+    for(const directive of ['reinforced','sealed','surge']){
+      const {state,moves,attacks}=playTrial(p,op.id,op.difficulty,seed++,false,directive);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,directive,round:state.round,log:state.log}));
+      assert.ok(moves>0&&attacks>0);assert.ok(E.validTacticalState(state));
+      const before=p.styleTokens;p=E.settle(state);assert.ok(p);assert.ok(E.validCampaignProgression(p));
+      assert.equal(p.styleTokens-before,E.directiveReward);assert.ok(E.directivesFor(p,op.id).includes(directive));
+      console.log('Recon & Recovery new directive legal-action:',op.id,directive,'rounds',state.round);
+    }
+  }
 });

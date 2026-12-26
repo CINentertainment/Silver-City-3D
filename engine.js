@@ -1126,6 +1126,49 @@
       ],
       rewards: { credits: 24, supplies: ['Dressing', 'Trauma Kit'] },
       victory: 'Signal cache extracted'
+    },
+    recon: {
+      title: 'Conduit Survey', location: 'Lower Section · inspection conduits', requires: 'service', fieldPack:'recon',
+      map:['###########','#..Q.#...Q#','#....#..C.#','#..C......#','#..###.##.#','#.....C...#','#..Q......#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      sweep:true,sweepCount:3,surveySites:['3,1','9,1','3,6'],
+      objective:'Survey all three inspection bays and clear the patrol.',
+      advice:'Divide the team across the upper and lower conduits. Interact with all three survey bays; defeating the patrol alone is not sufficient.',
+      enemies:[
+        {id:'conduit-scout',name:'Conduit Scout',branch:'Daggers',hp:15,attack:0,speed:4,dex:2,x:7,y:3},
+        {id:'conduit-watch',name:'Conduit Lookout',branch:'Gun',hp:15,attack:1,speed:3,dex:1,x:8,y:2},
+        {id:'conduit-reserve',name:'Conduit Reserve',branch:'Lance',hp:18,attack:1,speed:3,dex:1,x:8,y:5}
+      ],
+      rewards:{credits:20,supplies:['Dressing','Smoke Canister']},victory:'Conduit survey completed'
+    },
+    recovery: {
+      title:'Lockbox Recovery', location:'Lower Section · sealed service store',requires:'blackout',fieldPack:'recovery',
+      map:['###########','#X...#..Q.#','#..C.#....#','#.......#D#','#.#..##...#','#..Q..C...#','#.........#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:1,y:4},tarn:{x:2,y:5}},
+      stationLog:{x:9,y:3},cargoName:'service lockbox',cargoKeys:['8,1','3,5'],
+      pickupDeadline:{recruit:9,agent:8,veteran:7,commander:6},
+      objective:'Recover both terminal keys, collect the service lockbox, then extract before lockdown.',
+      advice:'Open both terminals before taking the lockbox. Plan the westward return through the north or south corridor; the countdown starts on collection.',
+      enemies:[
+        {id:'lockbox-guard',name:'Store Guard',branch:'Shield',hp:19,attack:1,speed:3,dex:1,x:9,y:4},
+        {id:'lockbox-watch',name:'Store Lookout',branch:'Gun',hp:15,attack:1,speed:4,dex:2,x:7,y:2},
+        {id:'lockbox-reserve',name:'Store Reserve',branch:'Sword',hp:18,attack:2,speed:4,dex:1,x:7,y:5}
+      ],
+      rewards:{credits:26,supplies:['Dressing','Trauma Kit']},victory:'Service lockbox extracted'
+    },
+    extraction: {
+      title:'Breakwater Extraction',location:'Lower Section · transit breakwater',requires:'siege',fieldPack:'extraction',minSquad:2,
+      map:['###########','#X..#.....#','#...#..C..#','#..C......#','#....##...#','#..#....C.#','#X........#','###########'],
+      deploy:{rook:{x:2,y:3},iven:{x:1,y:3},nera:{x:2,y:4},tarn:{x:1,y:4}},
+      evacuation:{target:'breakwater-warden',windows:{recruit:7,agent:6,veteran:5,commander:4}},exitGuard:'Breakwater Warden',
+      objective:'Defeat the Breakwater Warden, then evacuate every deployed recruit alive.',
+      advice:'Eliminate the Warden to open both west exits. Stage the squad before the first departure starts the timed withdrawal; other patrols need not be cleared.',
+      enemies:[
+        {id:'breakwater-warden',name:'Breakwater Warden',branch:'Shield',hp:22,attack:1,speed:3,dex:1,x:7,y:3},
+        {id:'breakwater-watch',name:'Breakwater Lookout',branch:'Gun',hp:15,attack:1,speed:4,dex:2,x:8,y:1},
+        {id:'breakwater-reserve',name:'Breakwater Runner',branch:'Daggers',hp:17,attack:2,speed:5,dex:2,x:8,y:6}
+      ],
+      rewards:{credits:28,supplies:['Medkit','Smoke Canister']},victory:'Breakwater squad evacuated'
     }
   };
   const difficulties = {
@@ -1276,7 +1319,9 @@
         ...template, id, group: key, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
         rewards: { levels: reward.levels, credits: template.rewards.credits + reward.credits,
           supplies: [...template.rewards.supplies, ...reward.extra] },
-        objective: template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' : template.objective,
+        objective: template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' :
+          template.fieldPack==='recovery' ? template.objective+' Withdrawal window: '+template.pickupDeadline[difficulty]+' rounds.' :
+          template.fieldPack==='extraction' ? template.objective+' Withdrawal window: '+template.evacuation.windows[difficulty]+' rounds.' : template.objective,
         defense: template.defense && { ...template.defense, rounds },
         debrief: '“Operation complete. Recovered supplies are in the shared stockpile.”'
       }];
@@ -1290,13 +1335,16 @@
   };
   const directiveReward = 20;
   // Explicit original placements are on clear floor, never on objective or deployment tiles.
-  const directiveSpawns = {supply:[9,5],relay:[9,5],sweep:[9,2],crossing:[9,5],cache:[9,5]};
+  const directiveSpawns = {supply:[9,5],relay:[9,5],sweep:[9,2],crossing:[9,5],cache:[9,5],recon:[9,6],recovery:[9,6],extraction:[9,5]};
   const surgePatterns = {
     supply:[['3,2','5,3','7,3'],['3,3','7,4','6,5']],
     relay:[['5,2','5,3','9,3'],['5,4','2,4','8,5']],
     sweep:[['3,3','5,3','8,4'],['4,2','4,3','7,5']],
     crossing:[['5,3','7,3','5,4'],['4,3','7,4','6,5']],
-    cache:[['4,3','5,2','8,3'],['5,3','5,4','7,5']]
+    cache:[['4,3','5,2','8,3'],['5,3','5,4','7,5']],
+    recon:[['4,3','6,3','9,5'],['4,2','7,3','5,6']],
+    recovery:[['4,3','7,3','8,4'],['4,2','5,5','8,6']],
+    extraction:[['4,3','8,3','9,4'],['5,3','7,5','4,6']]
   };
   // Separate optional environment overlay: walkable floor, no new map/objective symbols.
   const gridControlLayouts = {
@@ -1304,7 +1352,10 @@
     relay:{ground:[3,1],phase:[6,6],extra:['6,2','6,5']},
     sweep:{ground:[3,1],phase:[8,6],extra:['7,3','8,5']},
     crossing:{ground:[4,1],phase:[7,5],extra:['6,3','8,4']},
-    cache:{ground:[3,2],phase:[9,4],extra:['6,2','6,6']}
+    cache:{ground:[3,2],phase:[9,4],extra:['6,2','6,6']},
+    recon:{ground:[2,1],phase:[9,4],extra:['6,2','7,6']},
+    recovery:{ground:[3,1],phase:[9,5],extra:['6,2','4,6']},
+    extraction:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']}
   };
   const gridControlKinds = {
     ground:{title:'Grounding Station',detail:'Suppress all grid surges for the rest of this round and the entire next round.'},
@@ -1402,7 +1453,10 @@
     relay:[[8,1],[8,5],[7,6]],
     sweep:[[7,2],[8,6],[6,5]],
     crossing:[[7,2],[8,6],[9,4]],
-    cache:[[7,3],[9,1],[8,6]]
+    cache:[[7,3],[9,1],[8,6]],
+    recon:[[7,2],[9,3],[8,6]],
+    recovery:[[7,1],[8,5],[7,6]],
+    extraction:[[6,3],[9,2],[7,6]]
   };
   function patrolUnlocked(profile,id,patrol) {
     return typeof patrol==='string'&&Object.hasOwn(patrolFormations,patrol)&&
@@ -2085,7 +2139,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -3311,7 +3365,91 @@
     if(!Array.isArray(owned)||owned.includes('glasslinecoat')!==Boolean(episodeClears(profile,'glasslineexit'))||owned.filter(id=>id==='glasslinecoat').length>1)return false;
     return owned.includes('glasslinecoat')||Object.values(profile.units??{}).every(unit=>!Object.values(unit.cosmetics??{}).includes('glasslinecoat')&&Object.values(unit.looks??{}).every(look=>!Object.values(look??{}).includes('glasslinecoat')));
   }
+  // These optional operations use existing tactical mechanics, with their own
+  // objective-specific state and archive validation. Earlier missions are unchanged.
+  function validFieldPackSummary(summary,mission,won){
+    if(!layoutObject(summary)||!Number.isSafeInteger(summary.rounds)||summary.rounds<1||
+      !Number.isSafeInteger(summary.deployed)||summary.deployed<(mission.minSquad??1)||summary.deployed>deploymentLimit||
+      !Number.isSafeInteger(summary.standing)||summary.standing<0||summary.standing>summary.deployed||
+      !Number.isSafeInteger(summary.squadBoarded)||summary.squadBoarded<0||summary.squadBoarded>summary.standing||
+      summary.crewExtracted!==0||won&&summary.standing<1)return false;
+    const keys=['sitesSurveyed','keysCollected','wardenDown','controlHeld'];
+    const key={recon:'sitesSurveyed',recovery:'keysCollected',extraction:'wardenDown'}[mission.fieldPack];
+    if(keys.some(k=>k!==key&&Object.hasOwn(summary,k)))return false;
+    if(mission.fieldPack==='recon')return summary.squadBoarded===0&&Number.isInteger(summary.sitesSurveyed)&&
+      summary.sitesSurveyed>=0&&summary.sitesSurveyed<=mission.surveySites.length&&(!won||summary.sitesSurveyed===mission.surveySites.length);
+    if(mission.fieldPack==='recovery')return summary.squadBoarded===0&&Number.isInteger(summary.keysCollected)&&
+      summary.keysCollected>=0&&summary.keysCollected<=mission.cargoKeys.length&&(!won||summary.keysCollected===mission.cargoKeys.length);
+    return [0,1].includes(summary.wardenDown)&&(!summary.squadBoarded||summary.wardenDown===1)&&
+      (!won||summary.wardenDown===1&&summary.squadBoarded===summary.deployed);
+  }
+  function validFieldPackProgression(profile){
+    return Object.values(operations).filter(m=>m.fieldPack).every(m=>{
+      const best=profile.records?.[m.id],runs=profile.runHistory?.[m.id];
+      if(best!==undefined&&(!operationUnlocked(profile,m.id)||!validFieldPackSummary(best,m,true)))return false;
+      return runs===undefined||operationUnlocked(profile,m.id)&&Array.isArray(runs)&&runs.every(run=>
+        layoutObject(run)&&typeof run.won==='boolean'&&run.difficulty===m.difficulty&&!run.cosmetic&&
+        (!run.won||best!==undefined)&&validFieldPackSummary(run.summary,m,run.won));
+    });
+  }
+  function validFieldPackState(state,mission){
+    if(!state.snapshot||!operationUnlocked(state.snapshot,state.episode)||state.difficulty!==mission.difficulty||
+      state.practice||state.workshop||state.academy||state.gauntlet||!state.tactical||
+      !['battle','victory','failure'].includes(state.phase)||!Number.isSafeInteger(state.round)||state.round<1||
+      !Array.isArray(state.units)||!Array.isArray(state.searched)||!Array.isArray(state.order)||
+      new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>
+        !['ally','enemy'].includes(u.side)||u.civilian||!Number.isFinite(u.hp)||!Number.isFinite(u.maxHP)||u.maxHP<=0||u.hp<0||u.hp>u.maxHP||
+        !Number.isInteger(u.x)||!Number.isInteger(u.y)||['#','W'].includes(tile(u.x,u.y,state.episode)))||
+      new Set(live(state).map(u=>point(u.x,u.y))).size!==live(state).length||
+      new Set(state.order).size!==state.order.length||!state.order.every(id=>state.units.some(u=>u.id===id))||
+      !live(state).every(u=>state.order.includes(u.id))||state.controlHeld!==undefined)return false;
+    const squad=state.units.filter(u=>u.side==='ally'),actual=state.units.filter(u=>u.side==='enemy');
+    const expected=battleMission(state).enemies;
+    if(squad.length<(mission.minSquad??1)||squad.length>deploymentLimit||
+      !squad.every(u=>state.snapshot.units?.[u.id]?.deployed===true&&u.branch===state.snapshot.units[u.id].branch)||
+      !Array.isArray(state.formation)||state.formation.length!==squad.length||new Set(state.formation).size!==squad.length||
+      !state.formation.every(id=>squad.some(u=>u.id===id))||actual.length!==expected.length||
+      !expected.every(e=>actual.some(u=>u.id===e.id&&u.branch===e.branch&&!u.extracted&&
+        u.maxHP===combatant(e,{branch:e.branch},'enemy',0).maxHP&&u.attack===e.attack&&u.speed===e.speed)))return false;
+    const alive=squad.some(u=>u.hp>0),boarded=squad.filter(u=>u.extracted);
+    const sites=mission.surveySites??mission.cargoKeys??[];
+    if(new Set(state.searched).size!==state.searched.length||!state.searched.every(k=>sites.includes(k))||
+      mission.fieldPack!=='extraction'&&(boarded.length||state.evacStart!==undefined)||
+      mission.fieldPack!=='recovery'&&(state.stationLog!==undefined||state.lockdownDeadline!==undefined))return false;
+    let won=false,failed=!alive;
+    if(mission.fieldPack==='recon')won=alive&&state.searched.length===sites.length&&!actual.some(u=>u.hp>0);
+    if(mission.fieldPack==='recovery'){
+      const log=state.stationLog,deadline=state.lockdownDeadline,window=mission.pickupDeadline[mission.difficulty];
+      if(!layoutObject(log)||!Number.isInteger(log.x)||!Number.isInteger(log.y)||['#','W'].includes(tile(log.x,log.y,state.episode))||
+        !(log.carrier===null||typeof log.carrier==='string')||(log.dropped!==undefined&&log.dropped!==true))return false;
+      const carrier=squad.find(u=>u.id===log.carrier&&u.hp>0);
+      if(log.carrier&&!carrier)return false;
+      if(log.carrier||log.dropped){
+        if(state.searched.length!==sites.length||!Number.isSafeInteger(deadline)||deadline<window+1||
+           deadline>state.round+window||state.round>deadline)return false;
+      }else if(deadline!==undefined||log.x!==mission.stationLog.x||log.y!==mission.stationLog.y)return false;
+      // Victory occurs only at an actual activation boundary. A carrier may stand
+      // on extraction while the current activation is still in progress.
+      won=Boolean(carrier&&tile(carrier.x,carrier.y,state.episode)==='X');
+      failed=failed||deadline!==undefined&&state.round===deadline;
+      if(state.phase==='battle')return alive;
+    }
+    if(mission.fieldPack==='extraction'){
+      const open=evacuationOpen(state),started=state.evacStart!==undefined;
+      if(boarded.some(u=>u.hp<=0||tile(u.x,u.y,state.episode)!=='X')||started!==Boolean(boarded.length)||
+        started&&(!open||!Number.isSafeInteger(state.evacStart)||state.evacStart<1||state.evacStart>state.round||
+          state.round>evacuationDeadline(state)))return false;
+      won=open&&boarded.length===squad.length;
+      failed=squad.some(u=>u.hp<=0)||started&&state.round===evacuationDeadline(state);
+      if(state.phase==='battle')return !won&&!squad.some(u=>u.hp<=0);
+    }
+    if(state.phase==='victory')return won;
+    if(state.phase==='failure')return failed&&!won;
+    return alive&&!won;
+  }
   function validGlasslineState(state) {
+    const operation=operations[state.episode];
+    if(operation?.fieldPack)return validFieldPackState(state,operation);
     const mission=episodes[state.episode];
     if(!mission?.glassline)return state.controlHeld===undefined&&state.evacStart===undefined;
     if(!state.snapshot||!state.tactical||state.practice||!validGlasslineProgression(state.snapshot)||!episodeUnlocked(state.snapshot,state.episode)||
@@ -3363,7 +3501,7 @@
       if(state.controlHeld>=controlRequired(state)){state.phase='victory';addLog(state,exercise.victory+'.');return;}
     }
     if(exercise.evacuation&&state.evacStart!==undefined&&state.round>=evacuationDeadline(state)){
-      state.phase='failure';state.failureReason='Evacuation window expired';addLog(state,'The exit gantry closes before everyone boards.');return;
+      state.phase='failure';state.failureReason='Evacuation window expired';addLog(state,exercise.fieldPack==='extraction'?'The breakwater exits close before everyone withdraws.':'The exit gantry closes before everyone boards.');return;
     }
     if (state.departureStage === 'hold') {
       state.departureHeld = state.round - state.departureStart;
@@ -3372,7 +3510,7 @@
     const mission = battleMission(state);
     if (state.lockdownDeadline !== undefined && state.round >= state.lockdownDeadline) {
       state.phase = 'failure';
-      state.failureReason = mission.cargoKeys ? 'Signal vault sealed' : mission.pickupDeadline ? 'Loading deck sealed' : mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
+      state.failureReason = mission.fieldPack==='recovery' ? 'Service store sealed' : mission.cargoKeys ? 'Signal vault sealed' : mission.pickupDeadline ? 'Loading deck sealed' : mission.logLockdown ? 'Annex locked down' : 'Exchange locked down';
       addLog(state, mission.location + ' seals before the ' + mission.cargoName + ' reaches extraction.');
       return;
     }
@@ -3495,7 +3633,7 @@
     if(mission.evacuation&&unit.side==='ally'&&!unit.civilian&&unit.hp>0&&!unit.extracted&&ground==='X'&&evacuationOpen(state)){
       unit.extracted=true;
       if(state.evacStart===undefined){state.evacStart=state.round;addLog(state,'Withdrawal started. Evacuate everyone by end of round '+evacuationDeadline(state)+'.');}
-      addLog(state,unit.name+' withdraws through the aperture.');
+      addLog(state,unit.name+(mission.fieldPack==='extraction'?' withdraws through the breakwater exit.':' withdraws through the aperture.'));
     }
     const canBoard = state.departureStage ? (unit.civilian ? state.departureStage === 'hold' :
       unit.side === 'ally' && state.departureStage === 'board') : unit.civilian;
@@ -3990,7 +4128,7 @@
     const stationLog = state.stationLog;
     if (stationLog && !stationLog.carrier && stationLog.x === x && stationLog.y === y) {
       const keys=missionFor(state.episode).cargoKeys;
-      if(keys&&!keys.every(key=>state.searched.includes(key)))return {message:'The archive is locked. Recover both terminal keys first.'};
+      if(keys&&!keys.every(key=>state.searched.includes(key)))return {message:missionFor(state.episode).fieldPack==='recovery'?'The service lockbox is locked. Recover both terminal keys first.':'The archive is locked. Recover both terminal keys first.'};
       return unitAt(state, x, y)?.side === 'enemy' ?
         { message: 'Clear the enemy off the objective first.' } :
         { kind: 'station-log', message: 'Take the ' + (missionFor(state.episode).cargoName ?? 'station log') + '. It uses no supply slots.' };
@@ -3999,7 +4137,7 @@
       if(missionFor(state.episode).escalation&&!escalationStatus(state).complete)return {message:'Terminals unlock after the final reinforcement arrives.'};
       if (unitAt(state, x, y)?.side === 'enemy') return { message: 'Clear the enemy off the bay first.' };
       return state.searched.includes(point(x, y)) ? { message: 'This bay has been searched.' } :
-        { kind: 'sweep-bay', message: missionFor(state.episode).escalation ? 'Secure this terminal record.' : missionFor(state.episode).cargoKeys ? 'Recover this terminal key.' : missionFor(state.episode).deepworks ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
+        { kind: 'sweep-bay', message: missionFor(state.episode).escalation ? 'Secure this terminal record.' : missionFor(state.episode).cargoKeys ? 'Recover this terminal key.' : (missionFor(state.episode).deepworks||missionFor(state.episode).fieldPack==='recon') ? 'Search the survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'Search the dispatch bay.' : 'Search the maintenance bay.' };
     }
     if (['P', 'V', 'S'].includes(symbol) && unitAt(state, x, y)?.side === 'enemy') {
       return { message: 'Clear the enemy off this tile first.' };
@@ -4106,7 +4244,7 @@
     if (kind === 'sweep-bay') {
       state.searched.push(point(x, y));
       state.turn.acted = true;
-      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).escalation ? 'signal terminal.' : missionFor(state.episode).cargoKeys ? 'key terminal.' : missionFor(state.episode).deepworks ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
+      addLog(state, unit.name + ' searches a ' + (missionFor(state.episode).escalation ? 'signal terminal.' : missionFor(state.episode).cargoKeys ? 'key terminal.' : (missionFor(state.episode).deepworks||missionFor(state.episode).fieldPack==='recon') ? 'survey bay.' : missionFor(state.episode).aftermath === 'command' ? 'dispatch bay.' : 'maintenance bay.'));
       checkFailure(state);
       return true;
     }
@@ -4667,6 +4805,7 @@
       ...(state.links ? {linksUsed:state.links.used.length} : {}),
       ...(state.reserve ? {reservesUsed:state.reserve.used.length} : {}),
       ...(state.directive==='gridcontrol'?{gridControlsUsed:state.gridControlsUsed.length}:{}),
+      ...(missionFor(state.episode).fieldPack==='recon'?{sitesSurveyed:state.searched.length}:{}),
       ...(missionFor(state.episode).cargoKeys?{keysCollected:state.searched.length}:{}),
       ...(missionFor(state.episode).controlZones?{controlHeld:state.controlHeld}:{}),
       ...(missionFor(state.episode).evacuation?{wardenDown:evacuationOpen(state)?1:0}:{}),
@@ -5160,7 +5299,7 @@
     link:'Linked assault',exchange:'Cover exchange',reserve:'Reserve activation',end:'End activation',enemy:'Enemy activation',outcome:'Mission outcome'};
   const replayFields=['strikes','hits','damageDealt','damageTaken','healing','tilesMoved'];
   const replayMetrics=['rounds','standing','deployed','suppliesUsed','ordersUsed','linksUsed','reservesUsed','gridControlsUsed',
-    'keysCollected','controlHeld','wardenDown','wavesArrived','reinforcementsArrived','terminalsSecured','relayIntegrity','squadBoarded','crewExtracted'];
+    'sitesSurveyed','keysCollected','controlHeld','wardenDown','wavesArrived','reinforcementsArrived','terminalsSecured','relayIntegrity','squadBoarded','crewExtracted'];
   const replayText=(v,n=160)=>String(v??'').slice(0,n);
   const replayInteger=(n,max=1000000000)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
   const replayString=(v,max=160)=>typeof v==='string'&&v.length<=max;
@@ -5218,6 +5357,7 @@
         !Array.isArray(f.units)||f.units.length<1||f.units.length>48||
         !layoutObject(f.metrics)||Object.keys(f.metrics).length>replayMetrics.length||
         !Object.entries(f.metrics).every(([k,v])=>replayMetrics.includes(k)&&replayInteger(v))||
+        (operations[data.mission]?.fieldPack==='recon' ? f.metrics.sitesSurveyed!==f.objective?.searched||f.metrics.sitesSurveyed>3 : Object.hasOwn(f.metrics,'sitesSurveyed'))||
         !['rounds','standing','deployed','suppliesUsed','squadBoarded','crewExtracted'].every(k=>Object.hasOwn(f.metrics,k))||
         f.metrics.rounds<f.atRound||f.metrics.standing>f.metrics.deployed||
         !Array.isArray(f.logs)||f.logs.length>replayLogLimit||!f.logs.every(s=>replayString(s,200))||
@@ -5293,7 +5433,7 @@
   }
 
   const api = { objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };

@@ -1,11 +1,12 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const E=require('./engine');
+const {clearedRecord}=require('./field-test-fixtures');
 const supply='field-supply-standard',relay='field-relay-standard',sweep='field-sweep-standard';
 function profileAt(ids=Object.keys(E.operations)){
   const p=E.newProfile();
   p.clears=Object.fromEntries(['rescue',...Object.values(E.operations).map(op=>op.requires).filter(Boolean)].map(id=>[id,1]));
-  p.records=Object.fromEntries(ids.map(id=>[id,{rounds:8,standing:3,deployed:3,suppliesUsed:0,crewExtracted:0,squadBoarded:0}]));
+  p.records=Object.fromEntries(ids.map(id=>[id,clearedRecord(id,{rounds:8,standing:3,deployed:3,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));
   return E.updateRoster(p);
 }
 function act(state,id,x,y){
@@ -20,12 +21,12 @@ function victory(p,id,directive){
   assert.ok(s);s.phase='victory';return [E.settle(s),s];
 }
 
-test('All 80 directive deployments gate on the exact cleared variant and retain the normal mission',()=>{
+test('All 128 directive deployments gate on the exact cleared variant and retain the normal mission',()=>{
   const p=profileAt([]);
   for(const id of Object.keys(E.operations)){
     assert.ok(E.startOperation(p,id));
     for(const d of Object.keys(E.fieldDirectives))assert.equal(E.startOperation(p,id,undefined,d),null);
-    p.records[id]={rounds:8,standing:3,deployed:3,suppliesUsed:0,crewExtracted:0,squadBoarded:0};
+    p.records[id]=clearedRecord(id,{rounds:8,standing:3,deployed:3,suppliesUsed:0,crewExtracted:0,squadBoarded:0});
     const normal=E.startOperation(p,id);
     assert.equal(normal.directive,undefined);
     for(const d of Object.keys(E.fieldDirectives)){
