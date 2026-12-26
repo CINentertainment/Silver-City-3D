@@ -281,6 +281,19 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y)&&!E.routingHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    if(mission.engineering&&!foes.length){
+      const d=E.engineeringStatus(state);
+      const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
+      const incomplete=d.sites.filter(z=>z.integrity<3);
+      const goals=!d.cacheCollected?[xy(d.cache)]:incomplete.length?incomplete.map(z=>xy(z.key)):[xy(d.console)];
+      const target=nextPosition(state,actor,positions,goals,1);
+      if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
+      if(state.phase!=='battle')continue;
+      const g=goals.find(g=>E.distance(actor,g)<=1&&E.interaction(state,g.x,g.y).kind);
+      if(g&&E.interact(state,g.x,g.y))interactions++;
+      if(state.phase==='battle'&&!state.turn.acted)E.guard(state);
+      if(state.phase==='battle')E.finishTurn(state);continue;
+    }
     if(mission.signal&&!foes.length){
       const d=E.signalStatus(state),carrying=d.carrier===actor.id;
       const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
@@ -572,7 +585,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 92 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 104 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -627,7 +640,7 @@ test('Recon & Recovery pack: all 12 first clears and three mastery awards using 
 });
 test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
   let seed=53000;
-  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical&&!m.signal)){
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical&&!m.signal&&!m.engineering)){
     let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
     p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     for(const directive of ['reinforced','sealed','surge']){
@@ -830,6 +843,34 @@ test('Signal interception custom tour preserves receipts, replay, and exact vari
   assert.equal(state.phase,'victory');assert.equal(interactions,2+E.operations[id].signal.nodes.length);
   p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
   assert.ok(E.validSignalArchive(p.runHistory[id][0],id));assert.equal(p.fieldTour.results[i].last.won,true);
+  p=JSON.parse(JSON.stringify(p));
+ }
+ assert.equal(E.fieldTourNext(p.fieldTour),-1);
+});
+
+test('Field engineering: all 12 base variants and 36 non-grid directives clear with legal moves and engineering interactions',()=>{
+ let seed=72000;
+ for(const m of Object.values(E.operations).filter(o=>o.engineering)){
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+  for(const directive of ['', 'reinforced','sealed','surge']){
+   const {state,moves,interactions}=playTrial(p,m.id,m.difficulty,seed++,false,directive);
+   assert.equal(state.phase,'victory',JSON.stringify({id:m.id,directive,round:state.round,log:state.log.slice(0,12)}));
+   assert.ok(moves>0&&interactions===state.engineeringEvents.length&&interactions>=2+m.engineering.sites.length);assert.ok(E.validTacticalState(state));
+   p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+   assert.ok(E.validEngineeringArchive(p.runHistory[m.id][0],m.id));assert.equal(p.battleReplay?.mission,m.id);
+   console.log('Field engineering legal-action:',m.id,directive||'base','rounds',state.round);
+  }
+ }
+});
+test('Field engineering custom tour preserves receipts, replay, and exact variant rewards across reload',()=>{
+ let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+ const route=['field-braceway-standard','field-pumpworks-veteran','field-refugeworks-commander'];
+ p=E.registerFieldTour(p,route);assert.ok(p);
+ for(const [i,id] of route.entries()){
+  const {state,interactions}=playTrial(p,id,E.operations[id].difficulty,72600+i,false,'',false,false,false,'',false,true);
+  assert.equal(state.phase,'victory');assert.equal(interactions,state.engineeringEvents.length);assert.ok(interactions>=2+E.operations[id].engineering.sites.length);
+  p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
+  assert.ok(E.validEngineeringArchive(p.runHistory[id][0],id));assert.equal(p.fieldTour.results[i].last.won,true);
   p=JSON.parse(JSON.stringify(p));
  }
  assert.equal(E.fieldTourNext(p.fieldTour),-1);

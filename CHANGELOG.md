@@ -1,3 +1,14 @@
+# Silver City 3D · Build 0.72.0 · Lower Section Field Engineering & Defensive Installations
+
+- Three original engineering missions and twelve exact variants: Concourse Brace Installation, Pumpworks Shield Repair and Refuge Barrier Commissioning. 26 families / 104 variants. Two-recruit minimum and campaign-clear gates.
+- Mission-only materials, one-time cache, build/rebuild and repair actions, integrity tracked per site. Abstract round-end proximity pressure causes at most one damage per nonzero site. Full-integrity field commissioning is required, not clearing enemies; expiry and squad defeat fail.
+- Bounded chronological receipts, material/integrity derivation, checkpoint and run archive consistency, replay metrics, debrief, accessible labels and grid/3D markers. Ordinary payouts, mastery, directives, patrols and custom tours integrated.
+- No added story chapter, assets, soundtrack, dependencies or save-key changes.
+
+**Qualification:** 458/458 game tests (11 added), 314/314 paired CIN Studios 1.34.0 Python tests, 155/155 Studio interface tests (**927/927 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal actions; a three-leg engineering tour completed. All 104 ordinary and 416 directive first/repeat payout forecasts checked. Comparison against 0.71.0 matched 895 pre-existing deployment configurations, 45,738 action transitions and 321 accepted settlements with journals and replay records. Both game editions rebuild deterministically. Paired Studio source remains byte-identical to the qualified Enhancement 071 candidate; only a disposable test copy changes the expected game-version assertion. Local HTTP smoke verified exact game scripts/CSP, distribution verification, 33 readiness probes and zero blockers. Human balance, actual Windows/mobile visual and accessibility acceptance, real production packages and hosted sync remain pending. No owner files or real saves touched.
+
+---
+
 # Silver City 3D · Build 0.71.0 · Lower Section Signal Interception & Evidence Recovery
 
 - Three original signal operations, 12 difficulty variants, 23 families / 92 variants. Exact campaign gates; minimum two recruits.

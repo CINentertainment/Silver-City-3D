@@ -21,7 +21,7 @@ function isolate(s,ids){for(const u of s.units)if(!ids.includes(u.id))u.hp=0;}
 const pos=u=>({x:u.x,y:u.y});
 const skills=E.specialistAbilities;
 
-test('138 optional specialist variants preserve enemy identities, stats, maps, deployment legality and base rewards; Recruit locks both',()=>{
+test('156 optional specialist variants preserve enemy identities, stats, maps, deployment legality and base rewards; Recruit locks both',()=>{
   const p=profile(),before=JSON.stringify(p),old=JSON.stringify(E.operations);
   let count=0;
   const seen=new Set();
@@ -52,7 +52,7 @@ test('138 optional specialist variants preserve enemy identities, stats, maps, d
     assert.equal(s.enemyAI,2);assert.equal(s.patrol,patrol);
     assert.deepEqual(E.battleMission(s).enemies,expected);
   }
-  assert.equal(count,138);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
+  assert.equal(count,156);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
   assert.equal(JSON.stringify(p),before);assert.equal(JSON.stringify(E.operations),old);
 });
 test('Exact clear gate, exclusive directives and unchanged legacy encounters',()=>{

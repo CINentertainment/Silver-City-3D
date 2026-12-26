@@ -2125,7 +2125,7 @@ const Scene = (() => {
       if (!studio && !hideLabels) {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
-          const mark = tile.signalMark?[tile.signalMark,tile.signalMark==='✓'?'#9deee0':tile.signalMark==='×'?'#ffad8b':'#e4caff']:tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
+          const mark = tile.engineeringMark?[tile.engineeringMark,tile.engineeringMark==='✓'?'#9deee0':tile.engineeringMark==='×'?'#ffad8b':'#e4caff']:tile.signalMark?[tile.signalMark,tile.signalMark==='✓'?'#9deee0':tile.signalMark==='×'?'#ffad8b':'#e4caff']:tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
             tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;

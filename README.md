@@ -1,4 +1,26 @@
-> **Current build 0.71.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.72.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+
+# Silver City · Lower Section Rescue 3D
+
+**Build 0.72.0 · Lower Section Field Engineering & Defensive Installations (Enhancement 072)**
+
+Open **Field Operations** after the corresponding campaign clear. Three original 11×8 maps expand the catalog to **26 mission families / 104 difficulty variants**. Deploy at least two recruits.
+
+| Operation | Unlock | Installations | Deadline (Recruit / Agent / Veteran / Commander) |
+| --- | --- | ---: | --- |
+| Concourse Brace Installation | Service Line | 2 | 23 / 22 / 21 / 20 |
+| Pumpworks Shield Repair | Blackout Junction | 2 | 23 / 22 / 21 / 20 |
+| Refuge Barrier Commissioning | Relay Under Siege | 3 | 26 / 25 / 24 / 23 |
+
+- Start with two mission materials and one installation at 1/3 integrity; additional sites start at zero. Interact on or adjacent to the one-time cache for eight more materials (ten in Refuge). Build from zero at a cost of two materials (+3 integrity); repair at 1/3 or 2/3 for one material (+1). Each interaction costs the action. Materials are separate from carried items and from permanent camp inventory; Sealed Supply Kits does not remove these mission-specific resources.
+- At each completed round, every nonzero installation with a living hostile within two Manhattan grid tiles loses one integrity, independent of the number of contacts. This is an abstract fictional turn-based rule, not a real construction or defense simulation. Destroyed installations can be rebuilt; repairs and construction consume the finite mission budget.
+- Restore every site to full integrity, then explicitly Interact with the field control on or adjacent to its tile. Clearing every hostile is not required; defeating hostiles alone never wins. Failure occurs on squad defeat or at the end of the inclusive deadline without commissioning. Failed missions do not receive clear rewards.
+- Both editions include objective briefings, accessible tile labels, grid/3D integrity markers, materials, deadlines, and history; bounded action and round-pressure receipts derive installation integrity and materials. Replays preserve objective metrics; consistency checks are not cryptographic proof.
+- Standard rewards, mastery, directives, alternate patrols, reward planning, command objectives and custom field tours integrated. No story chapter, music, outside artwork, dependencies or save-key changes. Export a backup before switching; do not downgrade after generating new mission records.
+
+**Qualification:** 458/458 game tests (11 added), 314/314 paired CIN Studios 1.34.0 Python tests, 155/155 Studio interface tests (**927/927 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal actions; a three-leg engineering tour completed. All 104 ordinary and 416 directive first/repeat payout forecasts checked. Comparison against 0.71.0 matched 895 pre-existing deployment configurations, 45,738 action transitions and 321 accepted settlements with journals and replay records. Both game editions rebuild deterministically. Paired Studio source remains byte-identical to the qualified Enhancement 071 candidate; only a disposable test copy changes the expected game-version assertion. Local HTTP smoke verified exact game scripts/CSP, distribution verification, 33 readiness probes and zero blockers. Human balance, actual Windows/mobile visual and accessibility acceptance, real production packages and hosted sync remain pending. No owner files or real saves touched.
+
+---
 
 # Silver City · Lower Section Rescue 3D
 

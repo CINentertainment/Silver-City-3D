@@ -21,7 +21,7 @@ function victory(p,id,directive){
   assert.ok(s);s.phase='victory';return [E.settle(s),s];
 }
 
-test('All 368 directive deployments gate on the exact cleared variant and retain the normal mission',()=>{
+test('All 416 directive deployments gate on the exact cleared variant and retain the normal mission',()=>{
   const p=profileAt([]);
   for(const id of Object.keys(E.operations)){
     assert.ok(E.startOperation(p,id));

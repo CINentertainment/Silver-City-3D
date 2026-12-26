@@ -1,3 +1,18 @@
+# Build 0.72.0 acceptance checklist — Field Engineering & Defensive Installations
+
+Use a disposable backup and normally progressed recruits. Prepared automated squads do not establish human balance.
+
+- [ ] Launch standalone and integrated CIN Studios 1.34.0 / Silver City 0.72.0; confirm existing campaign and audio preferences.
+- [ ] Check three campaign gates, four difficulties and two-recruit minimum. Read mission cache, installation and commissioning locations, materials, pressure rule and deadline.
+- [ ] Collect cache once; build from zero for two materials; repair damaged installation for one material per integrity point. Reject full-site repair, insufficient material, premature commissioning, out-of-range and enemy-occupied interactions. Confirm normal item stock is unaffected including Sealed directive.
+- [ ] Confirm at most one pressure damage per site per completed round, independent of number of hostiles; multiple sites may take damage; defeated hostiles do not pressure sites; rebuild a destroyed site. Confirm commission with enemies still alive and no victory from wiping foes alone.
+- [ ] Verify deadline and squad failure without clear payout, restore and commission at full integrity. Suspend/resume, backup import, replay, history and rewards.
+- [ ] Play all difficulties, directives, patrols and a three-leg tour; check Grid/3D, keyboard, mouse, touch and actual Windows/mobile visuals, human balance and hosted sync before promotion.
+
+**Qualification:** 458/458 game tests (11 added), 314/314 paired CIN Studios 1.34.0 Python tests, 155/155 Studio interface tests (**927/927 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal actions; a three-leg engineering tour completed. All 104 ordinary and 416 directive first/repeat payout forecasts checked. Comparison against 0.71.0 matched 895 pre-existing deployment configurations, 45,738 action transitions and 321 accepted settlements with journals and replay records. Both game editions rebuild deterministically. Paired Studio source remains byte-identical to the qualified Enhancement 071 candidate; only a disposable test copy changes the expected game-version assertion. Local HTTP smoke verified exact game scripts/CSP, distribution verification, 33 readiness probes and zero blockers. Human balance, actual Windows/mobile visual and accessibility acceptance, real production packages and hosted sync remain pending. No owner files or real saves touched.
+
+---
+
 # Build 0.71.0 acceptance checklist — Signal Interception & Evidence Recovery
 
 Use a disposable backup and normally progressed squad. Prepared-squad tests are not representative player balance.
