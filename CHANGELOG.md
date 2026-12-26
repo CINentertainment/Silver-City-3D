@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.60.0 · Tactical Controls & Accessibility
+
+- One roving tab stop per visible battlefield; arrow grid navigation skips walls/deep water. Home focuses the active unit; Page Up/Page Down cycle current engine-eligible targets; native Enter/Space selects using the existing tile action.
+- Readable tile detail and selection feedback, distinct high-visibility or standard cursor, 3D focus recentering, focus recovery after rerenders and explicit command confirmations.
+- New ready equipped-skill and inventory-mode shortcuts, existing movement/attack/interact/end shortcuts, and separate opt-out preference. Modified/repeated action shortcuts and text-entry contexts are excluded.
+- Identical combat engine and save schema. Both packaged editions rebuilt; no new dependencies, art, music or other assets.
+- Automated 326/326 game, 229/229 pinned-pair Studio backend and 96/96 Studio DOM tests passed; actual integrated 0.60.0 zero-blocker readiness audit. Real browser and Windows acceptance still required.
+
 # Silver City 3D · Build 0.59.0 · Recruit Service Records & Career Progression
 
 - Persistent per-recruit settled deployment, clearance and survival totals, first/elite clears, branch service, squad honor participation, exact measured combat contribution, ten descriptive milestones and latest ten personal deployment summaries.

@@ -465,3 +465,23 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .career-event{min-width:0;overflow-wrap:anywhere}
 .career-event-stats{font-variant-numeric:tabular-nums;color:#d7c9ed}
 @media(max-width:600px){.career-header label,.career-header select{max-width:100%;width:100%}.career-milestone .row{align-items:start;gap:.35rem}}
+
+/* 048: keyboard-focused coordinates are distinct from selected action targets. */
+.tactical-navigator{background:#171c2b;border:1px solid #6a6985;border-radius:8px;padding:10px 12px;margin:10px 0;display:grid;gap:6px}
+.tactical-navigator p{margin:0}
+.tactical-count{font-size:12px;color:#d7c9e8;font-weight:650}
+.tactical-readout{font-size:14px;color:#f7e6cb;overflow-wrap:anywhere;font-weight:600}
+.tactical-help{font-size:12px;color:#d0cbdb;line-height:1.6}
+.tactical-help kbd,.shortcut-guide kbd{display:inline-block;padding:0 3px;border:1px solid #8a849c;border-radius:3px;background:#202436;color:#f4eaff;font:inherit;font-weight:650}
+.tactical-navigation-controls button{min-height:38px;font-size:13px}
+.tactical-feedback{font-size:12px;color:#f2d9ac;min-height:1.2em}
+.tactical-preferences{border:1px solid #777086;border-radius:7px;padding:8px 10px;margin:10px 0;color:#e4d9f2;min-width:0}
+.tactical-preferences legend{padding:0 5px;font-weight:600}
+.tactical-preferences label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.scene .tile-hit.keyboard-cursor{background:#e6d8ff65;outline:2px solid #e5d6ff;outline-offset:-2px}
+.fallback-board .cell.keyboard-cursor{outline:3px solid #e8d7ff;outline-offset:-3px}
+.tactical-high-visibility .scene .tile-hit.keyboard-cursor{background:repeating-linear-gradient(135deg,#fff0cc9c 0 4px,#3e2c78a0 4px 8px);outline:3px solid #fff6d6;outline-offset:-3px}
+.tactical-high-visibility .fallback-board .cell.keyboard-cursor{outline:3px solid #fff3c9;outline-offset:-3px;box-shadow:inset 0 0 0 5px #362665}
+.tactical-high-visibility .fallback-board .cell.keyboard-cursor.target{outline-style:double;outline-width:5px}
+@media(max-width:550px){.tactical-navigation-controls button{flex:1 1 44%;min-height:44px}.tactical-navigator{padding:9px}}
+@media(forced-colors:active){.scene .tile-hit.keyboard-cursor,.fallback-board .cell.keyboard-cursor{outline:3px solid Highlight!important;forced-color-adjust:auto}}

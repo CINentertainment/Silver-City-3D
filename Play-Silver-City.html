@@ -732,6 +732,26 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .career-event-stats{font-variant-numeric:tabular-nums;color:#d7c9ed}
 @media(max-width:600px){.career-header label,.career-header select{max-width:100%;width:100%}.career-milestone .row{align-items:start;gap:.35rem}}
 
+/* 048: keyboard-focused coordinates are distinct from selected action targets. */
+.tactical-navigator{background:#171c2b;border:1px solid #6a6985;border-radius:8px;padding:10px 12px;margin:10px 0;display:grid;gap:6px}
+.tactical-navigator p{margin:0}
+.tactical-count{font-size:12px;color:#d7c9e8;font-weight:650}
+.tactical-readout{font-size:14px;color:#f7e6cb;overflow-wrap:anywhere;font-weight:600}
+.tactical-help{font-size:12px;color:#d0cbdb;line-height:1.6}
+.tactical-help kbd,.shortcut-guide kbd{display:inline-block;padding:0 3px;border:1px solid #8a849c;border-radius:3px;background:#202436;color:#f4eaff;font:inherit;font-weight:650}
+.tactical-navigation-controls button{min-height:38px;font-size:13px}
+.tactical-feedback{font-size:12px;color:#f2d9ac;min-height:1.2em}
+.tactical-preferences{border:1px solid #777086;border-radius:7px;padding:8px 10px;margin:10px 0;color:#e4d9f2;min-width:0}
+.tactical-preferences legend{padding:0 5px;font-weight:600}
+.tactical-preferences label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.scene .tile-hit.keyboard-cursor{background:#e6d8ff65;outline:2px solid #e5d6ff;outline-offset:-2px}
+.fallback-board .cell.keyboard-cursor{outline:3px solid #e8d7ff;outline-offset:-3px}
+.tactical-high-visibility .scene .tile-hit.keyboard-cursor{background:repeating-linear-gradient(135deg,#fff0cc9c 0 4px,#3e2c78a0 4px 8px);outline:3px solid #fff6d6;outline-offset:-3px}
+.tactical-high-visibility .fallback-board .cell.keyboard-cursor{outline:3px solid #fff3c9;outline-offset:-3px;box-shadow:inset 0 0 0 5px #362665}
+.tactical-high-visibility .fallback-board .cell.keyboard-cursor.target{outline-style:double;outline-width:5px}
+@media(max-width:550px){.tactical-navigation-controls button{flex:1 1 44%;min-height:44px}.tactical-navigator{padding:9px}}
+@media(forced-colors:active){.scene .tile-hit.keyboard-cursor,.fallback-board .cell.keyboard-cursor{outline:3px solid Highlight!important;forced-color-adjust:auto}}
+
 </style>
 </head>
 <body>
@@ -8456,8 +8476,9 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.59.0';
+const buildNumber = '0.60.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
+const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
 const saveKey = 'silver-city-rescue-v1';
@@ -8553,6 +8574,8 @@ let animateCargoGate = false;
 let lastAnnexState = null;
 let lastAnnexGates = null;
 let stopAnimation;
+let tacticalCursor = null, tacticalCursorVisible = false, tacticalFeedback = '';
+let tacticalPreferences = loadTacticalPreferences();
 
 
 function loadBattlePace() {
@@ -11011,6 +11034,165 @@ function initiativeLabel(actor) {
   return next === actor.id ? 'Next' : 'Upcoming';
 }
 
+// UI-only keyboard settings and cursor. Neither is part of the campaign/checkpoint.
+function loadTacticalPreferences() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(tacticalKey)); } catch {}
+  return { shortcuts: saved?.shortcuts !== false, visibility: saved?.visibility === 'standard' ? 'standard' : 'high' };
+}
+function saveTacticalPreferences() {
+  try { localStorage.setItem(tacticalKey, JSON.stringify(tacticalPreferences)); } catch {}
+}
+function tacticalPreferenceControls() {
+  return '<fieldset class="tactical-preferences"><legend>Keyboard &amp; visibility</legend>' +
+    '<label><input type="checkbox" data-change="tactical-shortcuts"' + (tacticalPreferences.shortcuts ? ' checked' : '') +
+    '> Single-key action shortcuts</label><label>Battlefield cursor ' +
+    select('tactical-visibility',option('high','High visibility',tacticalPreferences.visibility)+option('standard','Standard',tacticalPreferences.visibility),'Battlefield cursor visibility') +
+    '</label><small>Arrow keys and native button activation remain available when shortcuts are off.</small></fieldset>';
+}
+function tacticalMap() { return E.missionFor(state.episode).map; }
+function tacticalTileExists(x,y) {
+  return Number.isInteger(x) && Number.isInteger(y) && y >= 0 && x >= 0 &&
+    typeof tacticalMap()[y]?.[x] === 'string' && !['#','W'].includes(tacticalMap()[y][x]);
+}
+function ensureTacticalCursor(unit=E.active(state)) {
+  if (tacticalCursor && tacticalTileExists(tacticalCursor.x,tacticalCursor.y)) return tacticalCursor;
+  tacticalCursor = {x:unit.x,y:unit.y};
+  if (!tacticalTileExists(unit.x,unit.y)) {
+    const map=tacticalMap();
+    for (let y=0;y<map.length;y++) for(let x=0;x<map[y].length;x++) if(tacticalTileExists(x,y)) {
+      tacticalCursor={x,y};return tacticalCursor;
+    }
+  }
+  return tacticalCursor;
+}
+// A candidate is a coordinate that can be selected for the current command, not a committed action.
+function tacticalTargets(unit=E.active(state)) {
+  if (state?.phase!=='battle' || !unit || unit.side!=='ally') return [];
+  if (mode==='move') return !state.turn.moved && (!state.turn.acted || state.turn.reposition) ?
+    E.reachable(state,unit).filter(p=>tacticalTileExists(p.x,p.y)).sort((a,b)=>a.y-b.y||a.x-b.x) : [];
+  if (state.turn.acted || unit.civilian || mode==='overwatch' || mode==='order-advance') return [];
+  if (mode==='assist') {
+    const assisted=selected && E.unitAt(state,selected.x,selected.y);
+    const destinations=E.assistDestinations(state,assisted);
+    const points=destinations.length ? destinations : E.live(state).filter(u=>E.assistDestinations(state,u).length);
+    return points.map(({x,y})=>({x,y})).filter(p=>tacticalTileExists(p.x,p.y)).sort((a,b)=>a.y-b.y||a.x-b.x);
+  }
+  const aim=attackTargets(unit).tiles;
+  const candidates=[];
+  tacticalMap().forEach((row,y)=>[...row].forEach((_,x)=>{
+    if (!tacticalTileExists(x,y)) return;
+    const target=E.unitAt(state,x,y);
+    const legal=mode==='interact' ? Boolean(E.interaction(state,x,y).kind) :
+      mode==='use'||mode==='handoff' ? E.itemTargetAvailable(state,target,itemIndex,mode==='handoff') ||
+        (mode==='use' && E.relayPatchAvailable(state,x,y,itemIndex)) :
+      aim.has(coordinate(x,y));
+    if (legal) candidates.push({x,y});
+  }));
+  return candidates;
+}
+function tacticalModeName() {
+  if (mode.startsWith('skill-')) return skillByIndex(Number(mode.slice(6))) || 'Skill';
+  if (mode.startsWith('order-')) return E.tacticalOrders[mode.slice(6)]?.title || 'Order';
+  if (mode.startsWith('link-')) return E.linkManeuvers[mode.slice(5)]?.title || 'Squad link';
+  return {move:'Move',basic:'Basic Attack',interact:'Interact',assist:'Assist reposition',use:'Use item',handoff:'Hand off',overwatch:'Overwatch'}[mode] || 'Inspect';
+}
+function tacticalCursorLabel() {
+  const cursor=ensureTacticalCursor();
+  return drawnTiles.find(t=>t.x===cursor.x&&t.y===cursor.y)?.label || ('Tile '+coordinate(cursor.x,cursor.y));
+}
+function tacticalNavigator(unit,targets) {
+  const friendly=unit.side==='ally';
+  return '<section class="tactical-navigator" aria-label="Battlefield navigator"><div class="row spread">' +
+    '<strong>Battlefield navigator</strong><span class="tactical-count" data-tactical-count>' +
+    (friendly?tacticalModeName()+' · '+targets.length+' selectable tile'+(targets.length===1?'':'s'):'Enemy activation · Inspect only')+'</span></div>' +
+    '<p id="tactical-cursor-readout" class="tactical-readout">'+tacticalCursorLabel()+'</p>' +
+    '<div class="row tactical-navigation-controls">' +
+      button('cursor','Focus map','focus','aria-label="Focus battlefield tile"') +
+      button('cursor','Active unit','home','aria-label="Focus active unit tile"') +
+      button('cursor','Previous target','previous',targets.length?'':'disabled')+
+      button('cursor','Next target','next',targets.length?'':'disabled')+'</div>' +
+    '<p id="tactical-map-help" class="tactical-help"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Grid coordinates · <kbd>Home</kbd> Active unit · <kbd>Page Up</kbd>/<kbd>Page Down</kbd> Previous/next selectable tile · <kbd>Enter</kbd>/<kbd>Space</kbd> Select · <kbd>Tab</kbd> Leave map. Navigation does not spend actions; use the existing confirmation controls. Assist selects a destination to reposition directly.</p>' +
+    '<p class="tactical-feedback" id="tactical-feedback" role="status" aria-live="polite">'+tacticalFeedback+'</p></section>';
+}
+function tacticalTileElement(x,y) {
+  return game.querySelector?.((flatView?'.fallback-board .cell':'.scene .tile-hit')+'[data-value="'+coordinate(x,y)+'"]');
+}
+function tacticalFeedbackText(value) {
+  tacticalFeedback=value;
+  const node=game.querySelector?.('#tactical-feedback');
+  if(node)node.textContent=value;
+}
+function syncTacticalCursor() {
+  if(state?.phase!=='battle') return;
+  const cursor=ensureTacticalCursor(),key=coordinate(cursor.x,cursor.y);
+  const selector=flatView?'.fallback-board .cell':'.scene .tile-hit';
+  for (const tile of game.querySelectorAll(selector)) {
+    const current=tile.dataset.value===key && !tile.disabled;
+    tile.tabIndex=current?0:-1;
+    tile.classList?.toggle('keyboard-cursor',current&&tacticalCursorVisible);
+  }
+  const readout=game.querySelector?.('#tactical-cursor-readout');
+  if(readout)readout.textContent=tacticalCursorLabel();
+}
+function focusTacticalCursor(preventScroll=false) {
+  if(state?.phase!=='battle') return;
+  const cursor=ensureTacticalCursor();
+  tacticalCursorVisible=true;
+  // A panned/zoomed 3D map can place a focused tile outside the visible scene.
+  // Recenter only when necessary and do not persist automatic camera movement.
+  if (!flatView) {
+    const tile=drawnTiles.find(t=>t.x===cursor.x&&t.y===cursor.y);
+    const project=Scene.camera(cameraAngle,false,cameraView);
+    const [x,y]=project(cursor.x+.5,cursor.y+.5,tile?.elevation??0);
+    if(x<55||x>Scene.width-55||y<40||y>Scene.height-40){
+      const center=Scene.camera(cameraAngle,false,{zoom:cameraView.zoom});
+      const [cx,cy]=center(cursor.x+.5,cursor.y+.5,tile?.elevation??0);
+      cameraView=normalizeBattleView({...cameraView,panX:Scene.width/2-cx,panY:Scene.height/2-cy});
+      // Avoid recursive focusing inside render; the caller focuses the newly rendered map.
+      render(false,true);
+    }
+  }
+  syncTacticalCursor();
+  tacticalTileElement(cursor.x,cursor.y)?.focus({preventScroll});
+}
+function navigateTacticalCursor(direction) {
+  if(state?.phase!=='battle') return;
+  const unit=E.active(state),current=ensureTacticalCursor(unit);
+  let next=null;
+  if(direction==='focus') next=current;
+  else if(direction==='home') next={x:unit.x,y:unit.y};
+  else if(direction==='next'||direction==='previous'){
+    const targets=tacticalTargets(unit),i=targets.findIndex(p=>p.x===current.x&&p.y===current.y);
+    if(!targets.length){tacticalFeedbackText('No selectable tiles for this command.');return;}
+    next=targets[i<0?(direction==='next'?0:targets.length-1):(i+(direction==='next'?1:-1)+targets.length)%targets.length];
+    tacticalFeedbackText('Selectable tile '+(targets.findIndex(p=>p.x===next.x&&p.y===next.y)+1)+' of '+targets.length+'. Press Enter or Space to select.');
+  } else {
+    const delta={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]}[direction];
+    if(!delta)return;
+    const map=tacticalMap();
+    let x=current.x+delta[0],y=current.y+delta[1];
+    while(y>=0&&y<map.length&&x>=0&&x<map[y].length){
+      if(tacticalTileExists(x,y)){next={x,y};break;}
+      x+=delta[0];y+=delta[1];
+    }
+    if(!next){tacticalFeedbackText('No navigable tile in that direction.');return;}
+    tacticalFeedbackText('');
+  }
+  if(next&&tacticalTileExists(next.x,next.y)){
+    tacticalCursor={x:next.x,y:next.y};focusTacticalCursor();
+  }
+}
+function isTacticalTile(node) {
+  return node?.dataset?.action==='tile' && (node.classList?.contains('cell')||node.classList?.contains('tile-hit')||node.classList?.contains('unit-hit'));
+}
+function adoptTacticalTile(node) {
+  if(!isTacticalTile(node)||state?.phase!=='battle')return false;
+  const [x,y]=node.dataset.value.split(',').map(Number);
+  if(!tacticalTileExists(x,y))return false;
+  tacticalCursor={x,y};tacticalCursorVisible=true;syncTacticalCursor();return true;
+}
+
 function board(unit) {
   const canMove = unit.side === 'ally' && !state.turn.moved && (!state.turn.acted || state.turn.reposition);
   const paths = new Set(mode === 'move' && canMove ? E.reachable(state, unit).map(p => coordinate(p.x, p.y)) : []);
@@ -11022,6 +11204,9 @@ function board(unit) {
   const aim = attackTargets(unit);
   const assisted = mode === 'assist' && selected ? E.unitAt(state, selected.x, selected.y) : null;
   const assistTiles = new Set(E.assistDestinations(state, assisted).map(p => coordinate(p.x, p.y)));
+  const cursor = ensureTacticalCursor(unit);
+  const candidates = tacticalTargets(unit);
+  const candidateKeys = new Set(candidates.map(p=>coordinate(p.x,p.y)));
   const grid = [];
   const hits = [];
   const actorHits = [];
@@ -11080,20 +11265,25 @@ function board(unit) {
       cover: symbol === 'C', search: symbol === 'S' || symbol === 'Q', extraction: symbol === 'X' || (mission.serviceExit && symbol === 'H'), searched: state.searched.includes(key), relay: symbol === 'R', power: symbol === 'P', lift: symbol === 'L', powered: state.powered, vault: symbol === 'V', path: paths.has(key), active: actor === unit,
       aim: supplyTarget || assistTiles.has(key) ? 'aid' : aim.tiles.has(key) ? (aim.healing ? 'aid' : 'attack') : watchedTile ? 'overwatch' : '',
       selected: selected?.x === x && selected?.y === y };
+    const isCursor=cursor.x===x&&cursor.y===y;
+    const keyboardClass=isCursor&&tacticalCursorVisible?' keyboard-cursor':'';
     drawnTiles.push(tile);
     const classes = ['cell', tile.wall && 'wall', tile.water && 'water', tile.fire && 'fire', (tile.vault || tile.power || tile.lift || tile.relay || tile.search || tile.extraction || tile.logHere || tile.booth || tile.tracePanel || gate || breaker || tile.station) && 'vault',
       escalationEntry && 'escalation-entry', pickup && 'pickup', carriesLog && 'cargo-carrier', tile.aim && 'aim-' + tile.aim, tile.path && 'path', threat && 'threat', actor?.side,
-      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', gridControl && 'grid-control-tile', gridControl?.used && 'grid-control-spent', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step'].filter(Boolean).join(' ');
-    const label = [terrain, escalationEntry?'Reserve entry tile':'', gridControl ? gridControl.title+' · '+(gridControl.used?'Spent':'Ready') : '', pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '', key]
+      tile.highGround && 'high-ground', pulseMarked && 'command-pulse', gridSurge && 'grid-surge', gridControl && 'grid-control-tile', gridControl?.used && 'grid-control-spent', controlZone && 'control-zone', controlZone?.held && 'zone-held', (lockedExit||keyLocked)&&'objective-locked', shieldRelay && 'shield-relay', tile.coverFacing && 'cover-' + tile.coverFacing, tile.active && 'active', tile.selected && 'target', route.get(key) && 'planned-step', isCursor&&tacticalCursorVisible&&'keyboard-cursor'].filter(Boolean).join(' ');
+    const label = [terrain, escalationEntry?'Reserve entry tile':'', gridControl ? gridControl.title+' · '+(gridControl.used?'Spent':'Ready') : '', pulseMarked ? 'Command pulse target' : '', gridSurge ? 'Grid surge · 4 HP at activation end (2 with Guard)' : '', tile.highGround ? 'High ground' : '', tile.coverFacing ? 'Cover faces ' + tile.coverFacing : '', danger?.length ? 'Threatened by ' + danger.map(enemy => enemy.name).join(', ') : '', tile.aim === 'aid' ? 'Valid support target' : tile.aim === 'attack' ? 'Valid attack target' : tile.aim === 'overwatch' ? 'Overwatch coverage' : '', candidateKeys.has(key)?'Selectable for '+tacticalModeName():'',tile.path?'Reachable destination':'',tile.selected?'Selected':'', pickup || '', tile.active ? 'Active unit' : '', carriesLog ? 'Carrying ' + cargo : '', actor ? actor.name + ' ' + actor.hp + ' HP ' + statusText(actor) : '',key]
       .filter(Boolean).join(' · ');
+    tile.label=label;
     const attributes = ' title="' + label + '" aria-label="' + label + '"';
+    const gridTab=' tabindex="'+(flatView&&isCursor&&!tile.wall&&!tile.water?'0':'-1')+'"';
+    const sceneTab=' tabindex="'+(!flatView&&isCursor?'0':'-1')+'"';
     grid.push(button('tile', actor ? actor.name[0] + '<span class="hp">' + actor.hp + '</span>' + effectMarkers(actor) + (carriesLog ? ' ◆' : '')
       : escalationEntry?'↳':gridControl ? (gridControl.used?'×':gridControl.id==='ground'?'⊥':'⇄') : controlZone ? '◎' : lockedExit||keyLocked?'×':gridSurge ? 'ϟ' : pulseMarked ? '!' : tile.traceOnline ? '✓' : logHere ? '◆' : pickup ? '+' : gate ? (gateState === 'open' ? '▱' : ['damaged', 'sealed'].includes(gateState) ? '×' : '▥') : breaker ? (callerConsole || mission.logLockdown ? '◆' : symbol === 'a' ? 'Ⅰ' : 'Ⅱ') : ({ H: '↥', K: '▲', E: '!', N: 'Ⅰ', T: 'Ⅱ', U: '≋', W: '≈', '~': '▲', V: '◇', C: '▧', P: 'ϟ', L: '⇧', R: '◈', S: tile.searched ? '✓' : '?', Q: tile.searched ? '✓' : '?', X: '↥', J: '◆', F: '◆' }[symbol] ?? ''), key,
-      'class="' + classes + '"' + attributes + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
+      'class="' + classes + '"' + attributes + gridTab + (route.get(key) ? ' data-step="' + route.get(key) + '"' : '') + (tile.wall || tile.water ? ' disabled' : '')));
     if (tile.wall || tile.water) return;
     const region = Scene.hitRegion(projection, x, y, actor, tile.elevation);
-    hits.push(button('tile', '', key, 'class="tile-hit' + (tile.selected ? ' picked' : '') + '" style="' +
-      region.floor + '"' + attributes));
+    hits.push(button('tile', '', key, 'class="tile-hit' + (tile.selected ? ' picked' : '') + keyboardClass + '" style="' +
+      region.floor + '"' + attributes + sceneTab));
     if (actor) actorHits.push(button('tile', '', key, 'class="unit-hit' + (tile.selected ? ' picked' : '') + '" style="' + region.unit + '"' +
       attributes + ' tabindex="-1" aria-hidden="true"'));
   }));
@@ -11115,12 +11305,12 @@ function board(unit) {
         button('camera-pan', icon, direction, 'aria-label="Pan ' + direction + '"')).join('') + '</div>' : '') +
     '<label class="scene-detail">3D graphics ' + select('scene-detail', option('enhanced','Enhanced',sceneDetail) +
       option('performance','Performance',sceneDetail), '3D graphics quality') + '</label>' +
-    battlePaceControls() + audioControls() + '</details></div>' +
+    battlePaceControls() + audioControls() + tacticalPreferenceControls() + '</details></div>' +
     (threatOverlay && !state.practice ? '<p class="threat-note">Coral outlines show possible enemy move-and-attack reach on the current board.</p>' : '') +
-    '<div class="' + (flatView ? 'grid-view' : '') + '"><div class="scene" aria-label="3D tactical map">' +
+    tacticalNavigator(unit,candidates) + '<div class="' + (flatView ? 'grid-view' : '') + (tacticalPreferences.visibility==='high'?' tactical-high-visibility':'') + '"><div class="scene" role="group" aria-label="3D tactical map" aria-describedby="tactical-map-help"'+(flatView?' aria-hidden="true"':'')+'>' +
     '<canvas aria-hidden="true"></canvas>' + hits.join('') + actorHits.join('') +
     '<span class="field-location">Lower Section · ' + mission.location + '</span></div>' +
-    '<div class="board fallback-board" aria-label="Tactical grid">' + grid.join('') + '</div></div>' +
+    '<div class="board fallback-board" role="group" aria-label="Tactical grid" aria-describedby="tactical-map-help"'+(!flatView?' aria-hidden="true"':'')+'>' + grid.join('') + '</div></div>' +
     '<details class="field-legend" data-key="field-legend"><summary>Map legend</summary><p class="legend">Fire adds Burn +2 on arrival · + Supplies · ▧ Cover gives +12 AVO' +
     (mission.escalation ? ' · ↳ Reserve entry'+(mission.escalationBays?' · ? Terminal record':'')+(mission.defense?' · ◈ Transmission relay':'') : state.workshop ? ' · Simulation arena' : state.practice ? '' : state.episode === 'rescue' ? ' · ◇ Vault relay' : mission.cargoKeys ? ' · ? Key terminals · × Locked archive · ◆ Archive · ↥ Extraction' : mission.controlZones ? ' · ◎ Control stations · Occupy both at round end' : mission.evacuation ? ' · × Locked exit · ↥ Open exit · End activation to evacuate' : mission.tracePanels ? ' · Ⅰ North panel · Ⅱ South panel · ◈ Trace relay' : mission.defense ? ' · ◈ Evacuation relay' : mission.logLockdown ? ' · ▲ High ground · ▧ Directional cover · ◆ Log or service console · ↥ Extraction' : mission.stationLog ? ' · ◆ ' + (mission.cargoName ?? 'Station log') + ' · ↥ Extraction' : mission.sweep ? (mission.aftermath === 'command' ? ' · ? Dispatch bay' : ' · ? Maintenance bay') : mission.escort?.caller ? ' · ◆ Station console · ▥ Service exit gate · ↥ Extraction' : mission.reinforcements ? ' · ▲ High ground · ▧ Directional cover (marked edge) · Ⅰ Cargo gate console · ? Crew shelter · ! Reinforcement entry · ↥ Extraction' : mission.gates ? ' · Ⅰ North breaker · Ⅱ South breaker · ▥ Offline · ▱ Open · × Damaged · ◆ Control station' : mission.departure ? ' · ◆ Departure console · ◈ Signal · ↥ Transport' : mission.rescueWindow ? ' · ≈ Deep water · ϟ Lift power · ? Shelter · ↥ Rescue lift' : mission.escort ? ' · ? Search site · ↥ Extraction' : ' · ϟ Power junction · ⇧ Freight lift') + '</p>' +
     (['surge','gridcontrol'].includes(state.directive)?'<p class="legend">Amber ϟ = grid surge · 4 HP damage at activation end (Guard: 2); alternates each round.</p>':'') +
@@ -11384,8 +11574,7 @@ function battle() {
     combatOutcome() + squadRadioPanel(state) + '<section class="panel"><h3>Field log</h3><ol class="log">' +
     state.log.slice(0, 12).map(line => '<li>' + line + '</li>').join('') + '</ol></section></div>' +
     '<aside class="battle-sidebar" aria-label="Battle commands"><section class="panel command"><div><span class="tag">' + (enemy ? 'Enemy activation' : unit.civilian ? 'Crew activation' : 'Squad activation') +
-    '</span><h2>' + unit.name + '</h2>' + activationStatus(unit) + '</div>' + (enemy ? '<p>Resolving enemy action…</p>' : commands(unit) + '<p class="shortcut-guide"><kbd>M</kbd> Move · <kbd>A</kbd> Attack · ' +
-      '<kbd>I</kbd> Interact · <kbd>E</kbd> End activation</p>') +
+    '</span><h2>' + unit.name + '</h2>' + activationStatus(unit) + '</div>' + (enemy ? '<p>Resolving enemy action…</p>' : commands(unit) + (tacticalPreferences.shortcuts?'<p class="shortcut-guide"><kbd>M</kbd> Move · <kbd>A</kbd> Attack · <kbd>I</kbd> Interact · <kbd>1</kbd>–<kbd>3</kbd> Equipped skills · <kbd>U</kbd> Use item · <kbd>H</kbd> Hand off · <kbd>E</kbd> End activation · <kbd>Esc</kbd> Cancel pending confirmation</p>':'<p class="shortcut-guide">Single-key shortcuts off. Use the action controls and map navigation.</p>')) +
     '<p class="notice battle-notice" role="status">' + message + '</p></section><section class="panel unit-inspection"><h3>' + info.name +
     ' · ' + info.branch + '</h3><p class="muted">Initiative: ' + initiativeLabel(info) + '</p><p>' + info.hp + '/' + info.maxHP + ' HP · ' +
     (info.civilian ? 'Unarmed' : info.counter ? 'Counter available' : 'Counter spent') + '</p><p class="stats">ATK ' + stats.attack +
@@ -11464,11 +11653,17 @@ function reservePanel(unit) {
 }
 function commands(unit) {
   const { acted, moved, reposition } = state.turn;
-  const cmd = (value, label, disabled) => button('mode', label, value,
-    (mode === value ? 'class="chosen" ' : '') + (disabled ? 'disabled' : ''));
+  const cmd = (value, label, disabled) => {
+    const key={move:'M',basic:'A',interact:'I',use:'U',handoff:'H'}[value] ||
+      (value.startsWith('skill-') ? String(unit.skills.indexOf(skillByIndex(Number(value.slice(6))))+1) : '');
+    return button('mode',label,value,(mode===value?'class="chosen" ':'')+
+      (!disabled&&tacticalPreferences.shortcuts&&key&&key!=='0'?'aria-keyshortcuts="'+key+'" ':'')+
+      (disabled?'disabled':''));
+  };
+  const endAttrs='class="primary"'+(tacticalPreferences.shortcuts?' aria-keyshortcuts="E"':'');
   if (unit.civilian) return cmd('move', 'Move', moved || unit.status.root) +
     '<p>Move to safety. End this activation on the extraction tile to leave.</p>' + preview(unit) +
-    button('end', 'End activation', '', 'class="primary"');
+    button('end', 'End activation', '', endAttrs);
   let html = '<div class="row">' + cmd('move', 'Move', moved || (acted && !reposition) || unit.status.root) +
     cmd('basic', 'Basic Attack', acted) + cmd('interact', 'Interact', acted) +
     button('guard', 'Guard +' + E.guardBonus(unit) + ' DEF', '', acted ? 'disabled' : '') + '</div><div class="row">';
@@ -11487,8 +11682,8 @@ function commands(unit) {
   if (unit.technician) html += cmd('assist', 'Assist reposition', acted);
   return '<div class="action-preview">' + preview(unit) + '</div><div class="action-options">' + html + '</div>' + squadLinkPanel(unit) + tacticalOrderPanel(unit) + reservePanel(unit) + (endConfirmation ?
     '<div class="end-confirm" role="group" aria-label="Confirm end activation"><p role="status">An action is still available.</p><div class="row">' +
-      button('end-confirm', 'End anyway', '', 'class="primary"') + button('end-cancel', 'Keep playing') + '</div></div>' :
-    button('end', 'End activation', '', 'class="primary"'));
+      button('end-confirm', 'End anyway', '', 'class="primary"') + button('end-cancel', 'Keep playing', '', 'aria-keyshortcuts="Escape"') + '</div></div>' :
+    button('end', 'End activation', '', endAttrs));
 }
 
 function positionPlanner(unit) {
@@ -11550,7 +11745,7 @@ function preview(unit) {
       const surge=E.gridHazards(state).includes(coordinate(selected.x,selected.y))?'<p class="directive-inline">Grid surge · ending here deals 4 HP (2 with Guard).</p>':'';
       const exposure = pulse + surge + (threatOverlay ? destinationThreat(unit, selected) : '');
       return '<p>' + steps + (steps === 1 ? ' step' : ' steps') + ' to tile ' + coordinate(selected.x, selected.y) +
-        '.</p>' + exposure + button('confirm-move', 'Confirm move', '', 'class="primary"') + button('cancel-move', 'Cancel route');
+        '.</p>' + exposure + button('confirm-move', 'Confirm move', '', 'class="primary"') + button('cancel-move', 'Cancel route', '', 'aria-keyshortcuts="Escape"');
     }
     return '<p class="muted">' + (state.turn.moved ? 'Movement spent.' : unit.status.root ?
       'Root prevents movement.' : 'Select a highlighted tile to preview its route.') + '</p>';
@@ -11802,7 +11997,7 @@ function nextEpisode(id) {
   return Object.keys(E.episodes).find(candidate => E.episodes[candidate].requires === id && !E.episodes[candidate].aftermath);
 }
 
-function render(enemyPlayback = false) {
+function render(enemyPlayback = false, skipTacticalFocus = false) {
   if (reportBattle !== state) {
     combatReport = [];
     reportBattle = state;
@@ -11826,8 +12021,12 @@ function render(enemyPlayback = false) {
   const open = [...game.querySelectorAll('details[open]')].map(details => details.dataset.key);
   FieldAudio.setBattle(state?.phase === 'battle');
   const focus = document.activeElement;
-  const key = focus?.dataset.action ?? focus?.dataset.change;
-  const value = focus?.dataset.action ? focus.dataset.value : focus?.dataset.id;
+  const key = focus?.dataset?.action ?? focus?.dataset?.change;
+  const value = focus?.dataset?.action ? focus.dataset.value : focus?.dataset?.id;
+  const mapFocused = isTacticalTile(focus);
+  const battleFocused = Boolean(focus?.closest?.('.battle, .battle-heading'));
+  const gameFocused = Boolean(game.contains?.(focus));
+  const focusedSummary = focus?.tagName==='SUMMARY' ? focus.closest?.('details[data-key]')?.dataset.key : null;
   game.innerHTML = !state ? hub() : state.phase === 'battle' ? battle() : results();
   stopAnimation?.();
   const canvas = game.querySelector?.('.scene canvas');
@@ -11930,11 +12129,17 @@ function render(enemyPlayback = false) {
     game.querySelector('[data-action="end-cancel"]')?.focus({ preventScroll: true });
   } else if (!endConfirmation && key === 'end-cancel') {
     game.querySelector('[data-action="end"]')?.focus({ preventScroll: true });
+  } else if (focusedSummary) {
+    [...game.querySelectorAll('details[data-key]')].find(el=>el.dataset.key===focusedSummary)?.querySelector('summary')?.focus({preventScroll:true});
+  } else if (mapFocused && state?.phase==='battle') {
+    if(!skipTacticalFocus)focusTacticalCursor(true);
   } else if (key) {
-    [...game.querySelectorAll('[data-action], [data-change]')].find(el =>
-      el.getClientRects().length && ((el.dataset.action === key && el.dataset.value === value) ||
-      (el.dataset.change === key && el.dataset.id === value && (focus.type !== 'checkbox' || focus.value === el.value)))
-    )?.focus({ preventScroll: true });
+    const matching=[...game.querySelectorAll('[data-action], [data-change]')].find(el =>
+      !el.disabled && el.getClientRects().length && ((el.dataset.action === key && el.dataset.value === value) ||
+      (el.dataset.change === key && el.dataset.id === value && (focus.type !== 'checkbox' || focus.value === el.value))));
+    if(matching)matching.focus({preventScroll:true});
+    else if((battleFocused||gameFocused)&&state?.phase==='battle'&&!skipTacticalFocus)focusTacticalCursor();
+    else if(battleFocused){const heading=game.querySelector('h2');heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});}
   }
   if (state?.phase === 'battle' && E.active(state).side === 'enemy' && enemyTimer === null) {
     const current = state;
@@ -11955,6 +12160,8 @@ function resetControls() {
   inspected = null;
   message = '';
   itemIndex = 0;
+  tacticalCursor = null; tacticalFeedback = '';
+  tacticalCursorVisible = false;
 }
 
 function paintArmoryPreview(canvas, attack = '') {
@@ -11986,32 +12193,40 @@ game.addEventListener('lostpointercapture', event => {
   if (armoryDrag?.id === event.pointerId) armoryDrag = null;
 });
 
+game.addEventListener('focusin', event => { adoptTacticalTile(event.target); });
+
 document.addEventListener?.('keydown', event => {
-  if (state?.phase !== 'battle' || event.defaultPrevented || event.repeat || event.isComposing ||
-      event.altKey || event.ctrlKey || event.metaKey ||
+  if (state?.phase !== 'battle' || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.target?.closest?.('input, select, textarea, [contenteditable]:not([contenteditable="false"])')) return;
-  const unit = E.active(state);
-  if (unit.side !== 'ally') return;
-  const key = event.key.toLowerCase();
-  const { acted, moved, reposition } = state.turn;
-  let action, value;
-  if (key === 'm' && !moved && !unit.status.root && (!acted || reposition)) {
-    action = 'mode';
-    value = 'move';
-  } else if (['a', 'i'].includes(key) && !unit.civilian && !acted) {
-    action = 'mode';
-    value = key === 'a' ? 'basic' : 'interact';
-  } else if (key === 'e' && !endConfirmation) action = 'end';
-  else if (key === 'escape' && endConfirmation) action = 'end-cancel';
-  else if (key === 'escape' && movePreview()) action = 'cancel-move';
-  if (!action) return;
+  if(game.contains && !game.contains(event.target))return;
+  const key=event.key.toLowerCase();
+  if(isTacticalTile(event.target)){
+    const direction={arrowleft:'left',arrowright:'right',arrowup:'up',arrowdown:'down',home:'home',pageup:'previous',pagedown:'next'}[key];
+    if(direction){event.preventDefault();navigateTacticalCursor(direction);return;}
+  }
+  if(event.repeat||(!tacticalPreferences.shortcuts&&key!=='escape'))return;
+  const unit=E.active(state);
+  if(unit.side!=='ally')return;
+  if(endConfirmation&&key!=='escape')return;
+  const {acted,moved,reposition}=state.turn;
+  let action,value;
+  if(key==='m'&&!moved&&!unit.status.root&&(!acted||reposition)){action='mode';value='move';}
+  else if(['a','i'].includes(key)&&!unit.civilian&&!acted){action='mode';value=key==='a'?'basic':'interact';}
+  else if(['1','2','3'].includes(key)&&!unit.civilian&&!acted){
+    const skill=unit.skills[Number(key)-1];
+    if(skill&&!E.ready(unit,skill)){action='mode';value='skill-'+indexOfSkill(skill);}
+  } else if(['u','h'].includes(key)&&!unit.civilian&&!acted&&unit.items.length){
+    if(key==='h'||(!E.supplySealed(state)&&!E.gauntletSupplyBlocked(state))){action='mode';value=key==='u'?'use':'handoff';}
+  } else if(key==='e'&&!endConfirmation)action='end';
+  else if(key==='escape'&&endConfirmation)action='end-cancel';
+  else if(key==='escape'&&movePreview())action='cancel-move';
+  if(!action)return;
   event.preventDefault();
   FieldAudio.unlock();
-  handleBattle(action, value);
+  handleBattle(action,value);
   render();
-  if (endConfirmation && action === 'end') {
-    game.querySelector('[data-action="end-cancel"]')?.focus({ preventScroll: true });
-  }
+  if(endConfirmation&&action==='end')game.querySelector('[data-action="end-cancel"]')?.focus({preventScroll:true});
 });
 
 game.addEventListener('input', event => {
@@ -12028,6 +12243,11 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if(state?.phase==='battle' && ['tactical-shortcuts','tactical-visibility'].includes(operation)){
+    if(operation==='tactical-shortcuts')tacticalPreferences.shortcuts=checked===true;
+    else if(['high','standard'].includes(value))tacticalPreferences.visibility=value;
+    saveTacticalPreferences();render();return;
+  }
   if (operation.startsWith('lab-')) {
     if (!state && !suspendedBattle && menu==='lab') {editLab(operation,value,dataset.id,checked);render();}
     return;
@@ -12210,6 +12430,8 @@ game.addEventListener('click', event => {
   if (!control) return;
   FieldAudio.unlock();
   const { action, value } = control.dataset;
+  if(action==='cursor'&&state?.phase==='battle'){navigateTacticalCursor(value);return;}
+  if(action==='tile'&&state?.phase==='battle')adoptTacticalTile(control);
   if (action === 'epilogue-replay' && !state && menu === 'archive' && archiveMission === 'lastlight' && savedEpilogue()) {
     epiloguePage = 0;
     render();
@@ -12803,6 +13025,7 @@ function wireAnimations(battle) {
 }
 
 function handleBattle(action, value) {
+  tacticalFeedback = '';
   const unit = E.active(state);
   if (action === 'end-confirm' && !endConfirmation) return;
   if (action !== 'end' && action !== 'end-confirm') endConfirmation = false;
@@ -12865,6 +13088,7 @@ function handleBattle(action, value) {
     return;
   }
   if (action === 'mode') {
+    tacticalFeedback = '';
     mode = value;
     selected = null;
     message = '';

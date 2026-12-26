@@ -1,6 +1,20 @@
-> **Current build 0.59.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.60.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.60.0 · Tactical Controls & Accessibility (Enhancement 048)**
+
+The **Battlefield navigator** is available in real deployments, practice and related battle modes, in both 3D and Grid views. It uses the same coordinates and validation as the existing mouse/touch interface.
+
+- Tab onto the active map tile (one tab stop for the visible battlefield; the hidden view and duplicate 3D actor hit regions are excluded). Arrow keys follow map coordinates, skip impassable walls/deep water and stop at the edge. Home returns to the active unit; Page Up/Page Down cycle backward/forward through selectable tiles for the current command. The navigator includes equivalent focus/active/previous/next buttons for pointer or touch use. Cycling moves focus, not units, and does not select or spend an action.
+- The current tile readout includes coordinates, terrain, active/selected state, available action targets, unit HP/status and applicable objective, hazard or threat information. Cursor styling is distinct from the selected-action marker, with high-visibility pattern and standard modes. A panned/zoomed 3D view recenters a focused tile only when it would otherwise be outside the useful map area.
+- Enter/Space activates the focused tile through the normal button action. Review the existing movement route, combat forecast, interaction or support preview, then navigate to its explicit confirmation button; there is no keyboard auto-commit. Assist reposition preserves its existing two-tile selection flow, where selecting a valid destination performs the reposition. Link-assault partner choice and inventory swaps retain their original explicit controls. Tab/Shift+Tab exit the map normally.
+- M Move, A Basic Attack, I Interact, 1–3 equipped ready skills, U Use item, H Hand off and E End activation. Escape cancels a pending end confirmation or movement preview. Commands honor existing availability, cooldowns, item seals and budgets; character-key shortcuts ignore editors, modifier combinations, held keys and enemy turns. End activation retains its existing unused-action confirmation.
+- In Battle settings → Keyboard & visibility, turn single-key shortcuts off or choose cursor visibility. Arrow/Home/Page keys, Escape cancellation and native button activation remain available. Preferences use a separate browser-local key, not the campaign/save format. No engine, roster, story, art, audio, reward, difficulty or campaign save changes. The cursor itself is transient and resets for new activations/deployments.
+
+**Qualification:** 326/326 game tests (14 new DOM-contract cases), including both playable editions, exactly matching keyboard-versus-pointer movement and checkpoint evidence, plus 237 synthetic mission configurations per edition / 6,294 read-only command-target scans. All 229 Studio backend tests against the exact published 0.59.0 fixture and 96 Studio DOM tests passed (651/651 combined); actual 0.60.0 served by unchanged CIN Studios 1.22.0 with exact script/CSP parity, verification and a 21-probe zero-blocker readiness audit. Browser executable unavailable; actual Windows/mobile keyboard, screen-reader and visual acceptance, representative human play and hosted acceptance remain pending. Export a version-1 save before switching builds.
+
+---
 
 **Build 0.59.0 · Recruit Service Records & Career Progression (Enhancement 046)**
 

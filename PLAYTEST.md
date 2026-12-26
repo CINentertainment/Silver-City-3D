@@ -1,3 +1,14 @@
+# Build 0.60.0 acceptance checklist — Tactical Controls & Accessibility
+
+- Export an ordinary version-1 save backup first. Open standalone and integrated game editions, deploy and use Tab to enter the map once. Tab and Shift+Tab leave without a keyboard trap. Test Home, arrows across all four coordinate directions and edges, wall/deep-water skipping, Page Up/Page Down wrap and no-target feedback. No action or movement should be spent merely navigating.
+- In 3D and Grid views, test rotated, zoomed and panned camera, active-unit focus after new turns, visible/different cursor and selected target indicators, narrow viewports, high-visibility and standard cursor modes, pointer/touch alternatives and actual browser focus order.
+- Use Enter/Space to select a legal move, attack, skill, interaction, item target, squad link and tactical order. Confirm using the existing explicit controls; compare damage, costs, movement, inventory and checkpoint with equivalent pointer play. Assist retains its existing direct destination-selection behavior; confirm invalid destinations and partners do not trigger an action. Test sealed supplies, cooldowns and unavailable commands.
+- Use M/A/I/1–3/U/H/E and Escape. Check held keys, modifier combinations, editing controls and enemy activation. Confirm E retains the unused-action safeguard and Escape cancels. Disable the single-key shortcuts; arrow/Home/Page navigation, native buttons and Escape remain usable. Reload and verify preferences persist separately; no save schema changes.
+- Test actual Windows/Edge keyboard and a screen reader, high-contrast/forced-color mode, reduced motion and a mobile layout. Check coordinate announcements, readout, confirmation feedback, focus recovery, disabled targets and readable labels. The automated DOM harness does not certify actual browser layout, assistive technology or accessibility compliance.
+- Suspend/resume and export/import a game after using the navigator. Verify old campaign, recruit records, journal, archive, replay and battle checkpoint remain intact, while UI cursor/visibility preferences do not alter portable campaign data.
+
+---
+
 # Build 0.59.0 acceptance checklist — Recruit Service Records & Career Progression
 
 - Export a version-1 backup before upgrading. Open Service Records with a fresh or older save. Confirm the full existing recruited roster appears, current levels/mastery remain intact, and no historical career entries are inferred.
