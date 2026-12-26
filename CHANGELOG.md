@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.64.0 · Logistics & Resupply Planning Desk
+
+- Live deployed-squad pack and equipment overview, exact target consumables, existing capacity and an equipment-review route to Loadout Lab.
+- Shared-stock ledger with first-pass surplus returns, pooled allocation, duplicate-aware shortages, optional stock reserve minimums, real shop pricing and an explicit Credit ceiling. No purchases unless authorized and reviewed.
+- One explicitly confirmed candidate using ordinary inventory transfers/purchases; stale-review rejection, cancellation, failed-save rollback, optional existing saved-supply targets and contextual navigation. No automatic deployment, additional rewards, new inventory, save schema or campaign rules.
+- 374/374 game tests, including 200 seeded inventory-allocation cases, 259/259 pinned Studio backend and 119/119 Studio DOM tests (752/752 total); 385 legacy deployment configurations, 17,988 matching action transitions, 158 accepted identical settlements, deterministic builds and paired 25-probe zero-blocker audit. Actual Windows/mobile and hosted account acceptance pending.
+
+---
+
 # Silver City 3D · Build 0.63.0 · Custom Field Operations & Expedition Planner
 
 - Player-defined ordered tours of two to four distinct unlocked exact base operation variants; add, remove, reorder, save, explicitly deploy and confirm removal. Normal campaign prerequisites determine availability.

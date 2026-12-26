@@ -1,6 +1,20 @@
-> **Current build 0.63.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.64.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.64.0 · Logistics & Resupply Planning Desk (Enhancement 056)**
+
+Open **Logistics** from Field Command. Contextual links from Squad, Campaign preparation, Field Operations, Custom Field Tours and the Supply Shop return to the originating screen without starting a mission.
+
+- Initialize the draft from current carried packs, existing saved squad targets (current packs for recruits without targets), or empty target packs. Each deployed recruit's current branch/tier, equipped gear, carried items, and capacity are shown. Set exact target quantities for the six existing consumables. Vale's additional slot and ordinary deployment limits apply; gear/skills remain managed in Squad and Loadout Lab, with a direct equipment-review link. Reserve or expedition recruits and their packs are untouched.
+- Surplus carried items from all deployed recruits are returned to shared stock first. The ledger shows owned stock, planned returns and packing, a minimum remaining stock reserve of 0–12 for each supply, shortfalls, existing unit prices, total required cost, and projected stock and Credits. Shared stock and duplicate item quantities are counted once. Existing excess stock is retained; no items are sold or discarded.
+- Procurement is off by default. Explicitly authorize buying only the calculated shortages and set a maximum in-game Credit spend. Invalid quantities, over-capacity targets, empty/oversized squad, deployed expedition absence, missing procurement permission, insufficient funds or over-budget plans prevent applying any part of the plan.
+- Review and then explicitly confirm the exact current transaction. Changes to the draft, balance, shared stock, deployed recruits/packs, carry capacity, away status or saved targets invalidate the reviewed proposal. Successful confirmation uses existing purchases and transfers as one saved candidate; an exception writing the browser checkpoint rolls back the entire candidate. No mission automatically starts, no rewards are issued, and no Gauntlet/custom-tour progress changes. A new plan may be reviewed after application.
+- Optionally save the resulting quantities as the existing deployed-squad restock targets without removing other recruits' saved targets. Drafts, stock reserve preferences and review confirmations are temporary; leaving the desk discards them. Inventory order is not a target; the plan specifies item quantities. The old per-recruit/manual stock transfers and Supply Shop are unchanged. Existing campaign save key, version-1 portable backup and cloud adapter are reused. Suspended/live battle screens do not permit planner actions. Sealed supplies, relay/crew-only restrictions and other mission rules remain unchanged. This is advisory inventory preparation, not a prediction of victory.
+
+**Qualification:** 374/374 game tests (12 new), 259/259 unchanged Studio backend tests against the exact authenticated 0.63.0 fixture, and 119/119 Studio interface tests (**752/752 combined**). Includes 200 seeded item-conservation allocations; exact old purchase/transfer equivalence; stale, cancelled and failed-save paths in both editions; optional existing saved targets, backup/reload, suspended-state protection and mock web adapter. Actual integrated Silver City 0.64.0 / CIN Studios 1.26.0: exact script/CSP parity, 25 readiness probes, zero blockers. Authenticated 0.63.0 baseline ordinary/marked combat parity: 385 configurations, 17,988 matching transitions and 158 matching settlements. Both standalone and web outputs rebuilt deterministically. Actual Windows/mobile visual, keyboard, representative human play, and hosted cloud-account acceptance remain pending.
+
+---
 
 **Build 0.63.0 · Custom Field Operations & Expedition Planner (Enhancement 054)**
 

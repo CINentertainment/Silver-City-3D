@@ -1,3 +1,14 @@
+# Build 0.64.0 acceptance checklist — Logistics & Resupply
+
+- Export a version-1 backup before updating. From Home, Squad, Campaign, Field Operations, Field Tours and Supply Shop, open Logistics; confirm contextual return leaves briefing/difficulty/tour leg unchanged and starts no mission.
+- Compare current pack, branch/tier, equipment and carry limit to Squad. Switch between current, saved and empty target drafts. Confirm reserve and expedition recruits are excluded. Set duplicates across several packs; excess carried items return to shared stock before further packing. Check all six supplies, prices, quantity limits, minimum stock reserve and projected balance.
+- With procurement disabled, deliberately create a shortage; confirm the plan cannot apply. Enable procurement and test zero/too-low budget, insufficient balance, exact budget, over-capacity pack, and Vale's extra slot. Return surplus or reduce target to resolve blockers. Existing excess shared stock must never be discarded.
+- Review without applying, cancel, and change quantities/credits/stock/roster/capacity after review; require fresh approval. Simulate a checkpoint write failure; the credit balance, packs, stock and targets must remain unchanged. Retry once and compare to manual purchases/transfers; no duplicate transaction when confirm is repeated. Check optional saved targets and existing restock flow; navigation and reload discard drafts.
+- Deploy normally or from a saved custom route after applying; confirm actual packs, ordinary Sealed Supply/crew/relay restrictions, ordinary mission rewards and journal progression. Suspend/reload/resume; planner unavailable during active or suspended battles. Backup/reimport the resulting normal inventory and targets (no new save format).
+- Confirm responsive/keyboard controls, screen-reader labels, equipment review links and human usability in Windows and a narrow/mobile browser. The mock web adapter was qualified; actual hosted authentication and synchronized cloud use remain owner acceptance checks.
+
+---
+
 # Build 0.63.0 acceptance checklist — Custom Field Tours
 
 - Export an existing version-1 backup and update both packages. Check that older saves without tour data remain playable, including previously suspended ordinary and Gauntlet battles.

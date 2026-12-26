@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.63.0';
+const buildNumber = '0.64.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -12,6 +12,7 @@ let suspendedBattle = null;
 let discardSuspend = false;
 let gauntletAbandon = false;
 let tourDraft=[],tourPick='',tourConfirm=false;
+let logisticsPlan=null,logisticsReview=null,logisticsReturn='';
 let campaignReturn = null;
 let briefing = null;
 let profile = load();
@@ -1072,7 +1073,7 @@ function objectiveAction(action,value){
   hubNotice=commitProfileCandidate(candidate)?(priority===null?'Objective removed.':'Objective saved to '+(priority==='short'?'short-term':'long-term')+' priorities.'):'Could not save. Objective board was not changed.';
 }
 
-const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
@@ -1468,6 +1469,7 @@ function hub() {
   if (menu === 'yard') return top + aftermathYard();
   if (menu === 'campaign' || menu === 'squad') return top + prepare(menu === 'squad');
   if (menu === 'lab') return top + labMenu();
+  if (menu === 'logistics') return top + logisticsMenu();
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
   if (menu === 'gauntlets') return top + gauntletMenu();
@@ -1801,7 +1803,7 @@ function commandRoom() {
       '<div class="row">' + button('menu', 'Manage squad', 'squad') +
       button('menu', 'Open Armory', 'cosmetics') + '</div>') + '</div></div>' +
     '<div class="command-board"><section class="panel"><h3>Squad supplies</h3><p>' + readiness + '</p>' +
-    button('menu', 'Review squad supplies', 'squad') + '</section>' + operations +
+    button('menu', 'Review squad supplies', 'squad') + button('logistics-open','Plan resupply') + '</section>' + operations +
     (profile.expedition ? '<section class="panel"><h3>Expedition</h3><p>' +
       E.expeditions[profile.expedition.route].title + ' · ' + expeditionProgress(profile.expedition.remaining) +
       '</p>' + button('menu', profile.expedition.remaining ? 'View expedition' : 'Collect supplies', 'expeditions') + '</section>' : '') +
@@ -1992,7 +1994,7 @@ function fieldTourReadinessPanel(id){
     '<p>Minimum '+r.minSquad+' recruits. Current squad and carried supplies apply to this leg only.</p>'+
     (r.blockers.length?'<ul class="tour-blockers">'+r.blockers.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'<p class="gain">Deployment conditions met.</p>')+
     (r.advisories.length?'<ul class="muted">'+r.advisories.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'')+
-    '<div class="row">'+button('tour-squad','Manage squad')+button('menu','Supply shop','supplies')+'</div></section>';
+    '<div class="row">'+button('tour-squad','Manage squad')+button('logistics-open','Plan resupply')+button('menu','Supply shop','supplies')+'</div></section>';
 }
 function fieldTourMenu(){
   const t=profile.fieldTour,valid=E.validFieldTour(profile);
@@ -2289,8 +2291,90 @@ function cosmeticMenu() {
     '<div class="hub-grid">' + cards + '</div>';
 }
 
+function openLogistics(origin){
+  if(!['home','squad','campaign','operations','field-tours','supplies','gauntlets'].includes(origin))return;
+  logisticsReturn=origin;logisticsPlan=E.logisticsDraft(profile);logisticsReview=null;menu='logistics';hubNotice='';
+}
+function logisticsMenu(){
+  const plan=logisticsPlan??(logisticsPlan=E.logisticsDraft(profile)),report=E.logisticsPreview(profile,plan);
+  const back=logisticsReturn&&logisticsReturn!=='logistics'?button('logistics-back','Return to '+hubMenus[logisticsReturn],'','class="secondary"'):'';
+  const head='<section class="panel logistics-desk"><div class="row spread"><h2>Logistics &amp; Resupply</h2>'+back+'</div>'+
+    '<p>Set exact carried consumable quantities for the deployed squad. Return surplus to shared stock first, then pack from owned supplies. Set minimum stock reserves and optionally purchase only the remaining shortages.</p>'+
+    '<p class="muted">Nothing changes until you review and confirm. Drafts are discarded when leaving; gear, skills, reserve and expedition recruits stay unchanged.</p>'+
+    '<div class="row">'+button('logistics-template','Use current packs','current')+button('logistics-template','Use saved targets','saved')+
+    button('logistics-template','Start with empty packs','empty')+button('menu','Review equipment in Loadout Lab','lab','class="secondary"')+'</div></section>';
+  if(!report)return head+'<section class="panel"><p class="notice" role="status">Draft or inventory is invalid. Refresh from current packs, saved targets or empty packs; review your squad if the error continues.</p></section>';
+  const quantity=(n,max,action,label,attrs)=>select(action,Array.from({length:max+1},(_,i)=>option(i,String(i),n)).join(''),label,attrs);
+  const rows=report.rows.map(r=>{
+    const u=profile.units[r.id],weapon=Object.hasOwn(E.weapons,u.branch)?u.branch:'Unrecognized branch',tier=Number.isInteger(u.tier)?u.tier:'—';
+    const gear=Object.values(u.gear??{}).filter(i=>Object.hasOwn(E.gearCatalog,i)).map(i=>E.gearCatalog[i].name);
+    return '<article class="logistics-pack record"><div class="row spread"><h3>'+r.name+'</h3>'+
+    '<strong class="'+(r.target.length>r.capacity?'logistics-shortage':'')+'">'+r.target.length+' / '+r.capacity+' slots planned</strong></div>'+
+    '<p class="muted">'+weapon+' · Tier '+tier+' · Equipment: '+(gear.length?gear.join(', '):'None equipped')+'</p><p>Currently carried: '+listItems(r.current)+'</p><div class="logistics-quantities">'+E.logisticsItems.map(item=>
+      '<label>'+item+' '+quantity(r.target.filter(i=>i===item).length,6,'logistics-pack',r.name+' '+item+' quantity','data-id="'+r.id+'" data-item="'+item+'"')+'</label>').join('')+'</div>'+
+    '<p class="muted">Return: '+listItems(r.returns)+' · Pack: '+listItems(r.pack)+'</p></article>';}).join('');
+  const ledger='<div class="table-scroll"><table class="logistics-ledger"><thead><tr>'+['Supply','Owned stock','Return','Pack','Minimum reserve','Buy needed','Cost','Projected stock'].map(x=>'<th scope="col">'+x+'</th>').join('')+
+    '</tr></thead><tbody>'+report.ledger.map(r=>'<tr><th scope="row">'+r.item+'<small>'+r.price+' Credits each</small></th>'+
+      '<td>'+r.stock+'</td><td>'+r.returns+'</td><td>'+r.pack+'</td><td>'+quantity(r.reserve,E.logisticsReserveMax,'logistics-reserve',r.item+' stock reserve','data-item="'+r.item+'"')+'</td>'+
+      '<td class="'+(r.deficit?'logistics-shortage':'')+'">'+r.deficit+'</td><td>'+r.cost+'</td><td>'+r.after+'</td></tr>').join('')+'</tbody></table></div>';
+  const reviewCurrent=logisticsReview===report.signature&&report.ready;
+  return head+'<section class="panel logistics-desk"><h3>Deployed squad allocation</h3>'+
+    (rows?'<div class="logistics-pack-grid">'+rows+'</div>':'<p>No deployed recruits. Assign a squad first.</p>')+
+    '<p class="muted">Medical, relay and status items use their ordinary rules; deployment-specific restrictions still apply.</p></section>'+
+    '<section class="panel logistics-desk"><h3>Shared stock &amp; procurement</h3>'+ledger+
+    '<div class="logistics-settings"><label><input type="checkbox" data-change="logistics-procure"'+(plan.procure?' checked':'')+'> Authorize buying the calculated shortages (in-game Credits only)</label>'+
+    '<label>Maximum Credits to spend <input type="number" min="0" max="'+Number.MAX_SAFE_INTEGER+'" step="1" data-change="logistics-budget" value="'+plan.budget+'"></label>'+
+    '<label><input type="checkbox" data-change="logistics-save"'+(plan.saveTargets?' checked':'')+'> Save packed quantities as squad supply targets</label></div>'+
+    '<div class="logistics-metrics">'+[['Current Credits',report.credits],['Units to buy',report.purchases],['Required cost',report.cost],['Projected Credits',report.remaining]].map(([label,value])=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>').join('')+'</div>'+
+    (report.blockers.length?'<ul class="tour-blockers">'+report.blockers.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'<p class="gain">Plan is feasible with the selected budget and permissions.</p>')+
+    '<p class="muted">Projected stock assumes all shown shortages are purchased. Existing excess stock is retained; the stock reserve is a minimum, not a cap. Saved targets are optional and no earlier recruit targets are removed.</p>'+
+    (logisticsReview!==null?'<section class="record logistics-confirm"><h3>Confirm reviewed transaction</h3>'+
+      (reviewCurrent?'<p>Spend exactly <strong>'+report.cost+' Credits</strong>, return '+report.rows.reduce((n,r)=>n+r.returns.length,0)+' item(s), pack '+report.rows.reduce((n,r)=>n+r.pack.length,0)+' item(s)'+(plan.saveTargets?', and save these target quantities':'')+'.</p>':'<p class="notice">Inventory, balance or draft changed. Review the current plan again.</p>')+
+      '<div class="row">'+button('logistics-confirm','Confirm &amp; apply plan','',reviewCurrent?'class="primary"':'disabled')+button('logistics-cancel','Cancel review')+'</div></section>':
+      '<div class="row">'+button('logistics-review','Review transaction','',report.ready?'class="primary"':'disabled')+'</div>')+'</section>';
+}
+function logisticsEdit(operation,value,dataset,checked){
+  const p=logisticsPlan;if(!p)return;
+  logisticsReview=null;hubNotice='';
+  if(operation==='logistics-pack'||operation==='logistics-reserve'){
+    const item=dataset.item,n=Number(value),max=operation==='logistics-pack'?6:E.logisticsReserveMax;
+    if(!E.logisticsItems.includes(item)||!/^\d+$/.test(value)||!Number.isInteger(n)||n<0||n>max)return;
+    if(operation==='logistics-reserve')p.reserve[item]=n;
+    else if(Object.hasOwn(p.targets,dataset.id)){
+      const before=p.targets[dataset.id],next=before.filter(i=>i!==item).concat(Array(n).fill(item));
+      if(next.length<=6)p.targets[dataset.id]=next;
+      else hubNotice='A carried target cannot exceed six items. Reduce another quantity first.';
+    }
+  }else if(operation==='logistics-budget'){
+    const n=Number(value);if(/^\d+$/.test(value)&&Number.isSafeInteger(n)&&n>=0)p.budget=n;
+    else hubNotice='Enter a whole, nonnegative Credit budget.';
+  }else if(operation==='logistics-procure')p.procure=checked===true;
+  else if(operation==='logistics-save')p.saveTargets=checked===true;
+}
+function logisticsAction(action,value){
+  if(action==='logistics-open'){openLogistics(menu);return;}
+  if(menu!=='logistics')return;
+  if(action==='logistics-back'){
+    menu=logisticsReturn||'home';logisticsPlan=null;logisticsReview=null;logisticsReturn='';hubNotice='';return;
+  }
+  if(action==='logistics-template'&&['current','saved','empty'].includes(value)){
+    logisticsPlan=E.logisticsDraft(profile,value);logisticsReview=null;hubNotice=value==='saved'?'Saved squad targets loaded; recruits without a target retain their current pack.':'';return;
+  }
+  const report=E.logisticsPreview(profile,logisticsPlan);
+  if(action==='logistics-review'&&report?.ready){logisticsReview=report.signature;hubNotice='';}
+  if(action==='logistics-cancel'){logisticsReview=null;hubNotice='Review cancelled. No changes made.';}
+  if(action==='logistics-confirm'){
+    const candidate=E.applyLogisticsPlan(profile,logisticsPlan,logisticsReview);
+    if(!candidate){logisticsReview=null;hubNotice='Plan not applied. Review the current draft and inventory again.';return;}
+    if(commitProfileCandidate(candidate)){
+      hubNotice='Resupply completed. '+report.cost+' Credits spent; '+report.remaining+' remaining. No deployment started.';
+      logisticsPlan=null;logisticsReview=null;
+    }else hubNotice='Could not save. No logistics transaction was applied. Your reviewed plan is still available.';
+  }
+}
+
 function supplyMenu() {
-  return '<h2>Supply shop</h2><p>Purchases go to shared stock. Equip supplies from Squad or Campaign prep.</p>' +
+  return '<h2>Supply shop</h2><p>Purchases go to shared stock. Equip supplies from Squad or Campaign prep.</p>'+button('logistics-open','Plan squad resupply','', 'class="primary"') +
     '<div class="hub-grid">' + Object.entries(E.supplyShop).map(([item, cost]) =>
       '<section class="panel"><h3>' + item + '</h3><p>' + E.items[item].description + '</p>' +
       button('buy', 'Buy · ' + cost + ' Credits', item, profile.credits < cost ? 'disabled' : '') +
@@ -2541,6 +2625,7 @@ function squadSupplyOverview(assigned, context = '') {
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p>No recruits assigned.</p>') +
     '<p class="link-readiness">Squad links · <strong>'+E.linkCapacity(profile,'rescue',assigned.map(u=>u.id))+' / 2</strong> available per deployment. Bond after 3 shared surviving victories; one use per pair and round.</p>'+
     '<p class="muted">Shared stock · ' + listItems(profile.stock) + '</p><div class="row">' +
+    button('logistics-open','Plan resupply','', 'class="primary"') +
     button('supply-save', 'Save current supply plan', '', assigned.length ? '' : 'disabled') +
     button('supply-restock', 'Restock deployed squad', '', hasPlan ? 'class="primary"' : 'disabled') +
     '</div></section>';
@@ -3965,6 +4050,13 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if(operation.startsWith('logistics-')){
+    if(!state&&!suspendedBattle&&menu==='logistics'){
+      const focused=document.activeElement===event.target;logisticsEdit(operation,value,dataset,checked);render();
+      if(focused)Array.from(game.querySelectorAll('[data-change^="logistics-"]')).find(c=>c.dataset.change===operation&&c.dataset.id===dataset.id&&c.dataset.item===dataset.item)?.focus({preventScroll:true});
+    }
+    return;
+  }
   if(operation.startsWith('objective-')){
     if(!state&&!suspendedBattle&&menu==='objectives'){
       if(operation==='objective-category'&&Object.hasOwn(E.objectiveCategories,value))objectiveCategory=value;
@@ -4179,6 +4271,9 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if(action.startsWith('logistics-')){
+    if(!state&&!suspendedBattle){logisticsAction(action,value);render();}return;
   }
   if(action.startsWith('tour-')){
     if(!state&&!suspendedBattle&&menu==='field-tours'){fieldTourAction(action,value);render();}return;
@@ -4514,6 +4609,7 @@ game.addEventListener('click', event => {
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
       workshopPending=null;labPending=null;objectiveReset=false;tourConfirm=false;
+      logisticsPlan=null;logisticsReview=null;logisticsReturn='';
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
@@ -4564,7 +4660,7 @@ game.addEventListener('click', event => {
       if (action === 'save-confirm' && pendingBackup) {
         if (save(pendingBackup, null)) {
           campaignReturn = null;
-          profile = pendingBackup;tourDraft=[];tourPick='';tourConfirm=false;
+          profile = pendingBackup;logisticsPlan=null;logisticsReview=null;logisticsReturn='';tourDraft=[];tourPick='';tourConfirm=false;
           labDraft=null;labPending=null;
           briefing = null;
           missionDifficulty = 'agent';

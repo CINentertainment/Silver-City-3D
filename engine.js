@@ -2337,6 +2337,66 @@
     return report;
   }
 
+  // Hub-only preparation: reuse existing stock, shop prices and saved supply targets.
+  const logisticsItems=Object.keys(supplyShop),logisticsReserveMax=12;
+  const logisticsTeam=profile=>roster(profile).filter(u=>profile.units[u.id].deployed);
+  const logisticsCount=(list,item)=>list.filter(x=>x===item).length;
+  function logisticsDraft(profile,template='current'){
+    const targets=Object.fromEntries(logisticsTeam(profile).map(({id})=>{
+      const source=template==='saved'&&Array.isArray(profile.supplyPlan?.[id])?profile.supplyPlan[id]:profile.units[id].items;
+      return [id,template==='empty'?[]:[...source]];
+    }));
+    return {targets,reserve:Object.fromEntries(logisticsItems.map(i=>[i,0])),budget:profile.credits,procure:false,saveTargets:false};
+  }
+  function logisticsPreview(profile,plan){
+    const team=logisticsTeam(profile),blockers=[];
+    const validList=v=>Array.isArray(v)&&Array.from(v).every(x=>typeof x==='string'&&Object.hasOwn(supplyShop,x));
+    const count=v=>Number.isSafeInteger(v)&&v>=0;
+    if(!exactKeys(plan,['targets','reserve','budget','procure','saveTargets'])||
+       !layoutObject(plan.targets)||!exactKeys(plan.targets,team.map(u=>u.id))||
+       !exactKeys(plan.reserve,logisticsItems)||!logisticsItems.every(i=>count(plan.reserve[i])&&plan.reserve[i]<=logisticsReserveMax)||
+       !count(plan.budget)||typeof plan.procure!=='boolean'||typeof plan.saveTargets!=='boolean'||
+       !validList(profile.stock)||!count(profile.credits)||!team.every(({id})=>validList(profile.units[id].items)&&
+         Array.isArray(plan.targets[id])&&plan.targets[id].length<=6&&validList(plan.targets[id])))return null;
+    if(!team.length||team.length>deploymentLimit)blockers.push('Deploy one to '+deploymentLimit+' recruits before planning.');
+    const rows=team.map(({id,name})=>{
+      const current=profile.units[id].items,target=plan.targets[id],cap=capacity(profile,id);
+      if(expeditionAway(profile,id))blockers.push(name+' is away on an expedition.');
+      if(target.length>cap)blockers.push(name+' target exceeds '+cap+' carry slots.');
+      const extra=[...current],pack=[];
+      for(const item of target){const i=extra.indexOf(item);if(i<0)pack.push(item);else extra.splice(i,1);}
+      return {id,name,capacity:cap,current:[...current],target:[...target],returns:extra,pack};
+    });
+    const ledger=logisticsItems.map(item=>{
+      const stock=logisticsCount(profile.stock,item),returns=rows.reduce((n,r)=>n+logisticsCount(r.returns,item),0),
+        pack=rows.reduce((n,r)=>n+logisticsCount(r.pack,item),0),reserve=plan.reserve[item];
+      const deficit=Math.max(0,pack+reserve-stock-returns),cost=deficit*supplyShop[item];
+      return {item,price:supplyShop[item],stock,returns,pack,reserve,deficit,cost,after:stock+returns+deficit-pack};
+    });
+    const cost=ledger.reduce((n,r)=>n+r.cost,0),purchases=ledger.reduce((n,r)=>n+r.deficit,0);
+    if(purchases&&!plan.procure)blockers.push('Enable procurement or reduce the supply targets. Owned stock is insufficient.');
+    if(cost>plan.budget)blockers.push('Procurement exceeds the selected credit budget by '+(cost-plan.budget)+' Credits.');
+    if(cost>profile.credits)blockers.push('Insufficient Credits: '+(cost-profile.credits)+' additional required.');
+    // The review binds only logistics inputs. Unrelated progression may be preserved.
+    const signature=JSON.stringify([profile.credits,profile.stock,rows.map(r=>[r.id,r.current,r.capacity,expeditionAway(profile,r.id)===true]),
+      team.map(({id})=>[id,profile.supplyPlan?.[id]??null]),plan]);
+    return {rows,ledger,credits:profile.credits,cost,purchases,remaining:profile.credits-cost,
+      budget:plan.budget,blockers,ready:!blockers.length,signature};
+  }
+  function applyLogisticsPlan(profile,plan,reviewedSignature){
+    const review=logisticsPreview(profile,plan);
+    if(!review?.ready||typeof reviewedSignature!=='string'||review.signature!==reviewedSignature)return null;
+    const next=copy(profile);
+    // Return extras before allocation so every owned supply is counted exactly once.
+    for(const row of review.rows)for(const item of row.returns)if(!transfer(next,row.id,item,true))return null;
+    for(const row of review.ledger)for(let i=0;i<row.deficit;i++)if(!buySupply(next,row.item))return null;
+    for(const row of review.rows)for(const item of row.pack)if(!transfer(next,row.id,item))return null;
+    if(next.credits!==review.remaining||review.ledger.some(r=>logisticsCount(next.stock,r.item)!==r.after)||
+      review.rows.some(r=>logisticsItems.some(i=>logisticsCount(next.units[r.id].items,i)!==logisticsCount(r.target,i))))return null;
+    if(plan.saveTargets)next.supplyPlan={...next.supplyPlan,...Object.fromEntries(review.rows.map(r=>[r.id,[...next.units[r.id].items]]))};
+    return next;
+  }
+
   function tierUnlocked(unit, branch, tier = 2) {
     if (!Object.hasOwn(weapons, branch)) return false;
     if (tier === 1) return true;
@@ -5547,7 +5607,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
