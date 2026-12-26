@@ -1,3 +1,15 @@
+# Build 0.75.0 acceptance checklist — Human-Form Graphics III
+
+- [ ] Export a save and use the review HTML separately; verify build 0.75.0 and paired Studio 1.36.0.
+- [ ] Inspect all eight recruits at close-up and all four angles: distinct facial profiles, hairlines, eyes, nose, lips, bearded recruits, pouches, arms and weapon grip.
+- [ ] Inspect civilian figures, helmets, boss and all weapon/gear variants. Check clipping and readable party recognition at maximum/minimum zoom.
+- [ ] Move along straight and turning routes; verify pelvis/torso sway, foot clearance, arrival tile and attack/rest endpoints. Enable reduced motion and test.
+- [ ] Compare Enhanced and Performance plus Grid for picking/navigation, labels, glyphs, objectives and responsive behavior. Record frame rate and visual artifacts on the actual Windows device; synthetic renders are not device acceptance.
+- [ ] Continue a separately backed-up prior campaign, deploy and resume after refresh. Ensure campaign rules and progress remain unchanged.
+- [ ] No production install until owner approval advances the managed release channel.
+
+---
+
 # Build 0.74.0 acceptance checklist — Human-Form Graphics II
 
 - [ ] Export a save, then open the candidate separately; confirm game and Studio version (0.74.0 / 1.36.0).

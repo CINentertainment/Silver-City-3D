@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.75.0 · Human-Form Graphics III — Anatomy, Tailoring & Natural Stance
+
+- Individual head profiles for eight established recruits; continuous anatomical relief, curved eye surfaces, integrated lips/nose details and fitted beard, revised hairline and close-up density.
+- More fitted armor/clothing, curved contours, subdued surface highlights, utility pouches, softer draped coats, less bulky shoulder and knee guards.
+- Weight-shifted stance, articulated relaxed free-hand shape, torso twist and pelvis transfer on the existing distance-based route animation. The original held-weapon sockets, grid, combat and save rules remain unchanged.
+- Both standalone and web builds regenerated. Original procedural renderer; no external models, textures or new runtime dependencies.
+
 # Silver City 3D · Build 0.74.0 · Human-Form Graphics II — Articulation & Materials
 
 - Route-distance-based visual gait with corner-facing interpolation and exact destination; independent of the tactical engine.

@@ -1,3 +1,17 @@
+> **Current build 0.75.0 — Enhancement 078 review candidate.** Export a save backup before updating. Story, roster, gameplay engine and save key are unchanged; no new runtime dependencies.
+
+# Silver City · Lower Section Rescue 3D
+
+**Human-Form Graphics III — Anatomy, Tailoring & Natural Stance**
+
+- Individual anatomical profiles for Rook, Iven, Nera, Tarn, Vey, Cairn, Lumen and Sable. Continuous sculpted skin mesh with recessed orbits, brow ridges, nose bridge, cheek and chin contour; curved eyes, eyelids, iris, lips and fitted beard detail follow its surface.
+- Refined hairstyle and hairline contours; fitted apparel and armor silhouette, muted metal response, reduced shoulder/knee guard bulk, practical pouch geometry and coat folds.
+- Asymmetric standing stance, relaxed free hands, subtle pelvis weight transfer and shoulder counter-rotation/follow-through during existing movement and attack animations. No changes to tiles, pick geometry, action costs or save data.
+- Close-up mesh uses higher-density face samples; Enhanced and Performance keep shared landmarks, weapons and silhouette. No external assets or model downloads. These are original stylized procedural human-form meshes, not photorealistic authored or skinned characters.
+- Paired review target: CIN Studios 1.36.0, Enhancement 077's approved branch. The update channel remains at generation 77 until Enhancement 078 is approved and published. Standalone HTML is for review; export save first.
+
+---
+
 > **Current build 0.74.0.** Export a save backup before updating. The original story, roster, gameplay engine and save key are unchanged. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D

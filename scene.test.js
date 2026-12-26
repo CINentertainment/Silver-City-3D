@@ -503,3 +503,48 @@ test('route-based gait and close-up material raster produce distinct finite fram
   assert.notDeepEqual(frames[2].data,frames[3].data);
   for(const frame of frames)assert.ok(frame.data.some((v,i)=>i%4===3&&v===255));
 });
+
+test('Phase III face sculpt preserves differentiated anatomical profiles and continuous surfaces',()=>{
+  const S=loadScene(), ids=['rook','iven','nera','tarn','vey','cairn','lumen','sable'];
+  const signatures=new Set();
+  for(const id of ids){
+    const a=S.faceSculpt(id);
+    const sig=[a.jaw,a.cheek,a.eyeX,a.eyeZ,a.noseWidth,a.front(0,894)].join(',');
+    signatures.add(sig);
+    for(let z=846;z<994;z+=2){
+      const [w,d,cy]=a.section(z);
+      assert.ok(w>0&&d>0&&Number.isFinite(cy));
+      for(const f of [-.8,-.4,0,.4,.8]){
+        const x=w*f,y=cy+d*Math.sqrt(1-f*f),p=a.sculpt([x,y,z]);
+        assert.ok(p.every(Number.isFinite));
+        assert.equal(p[0],x);assert.equal(p[2],z);
+        assert.ok(Math.abs(p[1]-a.front(x,z))<1e-6);
+        assert.ok(Math.abs(a.front(x,z+.001)-a.front(x,z))<.1);
+      }
+      const back=a.sculpt([0,cy-d,z]);
+      assert.ok(Math.abs(back[1]-(cy-d))<1e-8);
+    }
+    assert.ok(a.front(0,894)>a.front(14,894),'nasal bridge relief is sculpted');
+    assert.ok(a.front(a.eyeX,a.eyeZ)<a.front(a.eyeX,a.eyeZ+12),'orbit is recessed below brow');
+  }
+  assert.equal(signatures.size,8);
+  assert.ok(S.faceSculpt('tarn').jaw>S.faceSculpt('nera').jaw);
+});
+
+test('Phase III full roster facial and apparel models have finite, distinct geometry at all camera angles',()=>{
+  const S=loadScene({performance:{now:()=>0},Silver:E});
+  const profile=E.newProfile();
+  const roster=E.roster(profile);
+  assert.ok(roster.length>=4);
+  const distinct=new Set();
+  for(const recruit of roster){
+    for(let angle=0;angle<4;angle++){
+      let count=0;const coords=[];
+      const ctx={beginPath(){},moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));count++;if(coords.length<800)coords.push(x,y);},lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));count++;if(coords.length<800)coords.push(x,y);},closePath(){},fill(){},stroke(){},setTransform(){},clearRect(){},fillRect(){},fillText(){}};
+      S.paintArmory({isConnected:true,getContext:()=>ctx},angle,recruit,null,{zoom:1.2});
+      assert.ok(count>1000&&count<1500000);
+      if(angle===1)distinct.add(JSON.stringify(coords)+':'+count);
+    }
+  }
+  assert.ok(distinct.size>=4);
+});

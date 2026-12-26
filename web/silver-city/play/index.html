@@ -9318,6 +9318,52 @@ const Scene = (() => {
     queue(entry);
   }
 
+  // Original role-specific anatomical proportions, in standing-height units.
+  // The face is a continuous sculpted surface, not separate primitive cheeks,
+  // nose and chin; both detail levels use the same landmark positions.
+  const faceProfiles=Object.freeze({
+    rook:[36,52,22,0,1,1], iven:[39,51,21,1,.91,1.10],
+    nera:[31,49,23,1,.94,.91], tarn:[44,55,21,-2,1.17,1.12],
+    vey:[34,50,22,-1,1.11,.95], cairn:[43,56,23,-1,1.05,1.13],
+    lumen:[30,48,22,2,.90,.89], sable:[33,50,23,0,1.07,.98]
+  });
+  const bell=(x,z,cx,cz,wx,wz)=>Math.exp(-(((x-cx)/wx)**2+((z-cz)/wz)**2));
+  function faceSculpt(id,heavy=false,slim=false) {
+    const [jaw,cheek,eyeX,eyeLift,noseWidth,noseDepth]=faceProfiles[id]||
+      [slim?31:heavy?42:36,slim?49:heavy?56:52,22,0,1,1];
+    const eyeZ=915+eyeLift;
+    // Each knot is [height, width, depth, forward offset].
+    const knots=[[845,15,22,34],[851,jaw*.68,34,24],[861,jaw,43,17],
+      [874,jaw+5,49,12],[888,cheek-2,54,9],[901,cheek,57,6],
+      [913,cheek+1,57,6],[925,cheek-1,59,4],[937,cheek+1,61,2],
+      [952,cheek,62,0],[969,47,55,0],[983,35,43,0],[992,17,25,0],[995,4,7,0]];
+    function section(z){
+      let i=0; while(i<knots.length-2&&z>knots[i+1][0])i++;
+      const a=knots[i],b=knots[i+1],t=Math.max(0,Math.min(1,(z-a[0])/(b[0]-a[0])));
+      return [1,2,3].map(k=>a[k]+(b[k]-a[k])*t);
+    }
+    function relief(x,z){
+      const orbit=-5.6*bell(Math.abs(x),z,eyeX,eyeZ,14,8);
+      const ridge=3.1*bell(Math.abs(x),z,eyeX,eyeZ+12,15,6);
+      const zygoma=2.9*bell(Math.abs(x),z,cheek*.58,898,16,10);
+      const nose=noseDepth*(6.0*bell(x,z,0,910,5.2*noseWidth,15)+
+        11*bell(x,z,0,894,7.8*noseWidth,7)+4.4*bell(Math.abs(x),z,6*noseWidth,890,4,4.7));
+      const muzzle=2.7*bell(x,z,0,875,17,8),chin=2.1*bell(x,z,0,859,18,6);
+      return orbit+ridge+zygoma+nose+muzzle+chin;
+    }
+    function front(x,z){
+      const [w,d,cy]=section(z);
+      return cy+d*Math.sqrt(Math.max(0,1-(x/w)**2))+relief(x,z);
+    }
+    function sculpt([x,y,z]){
+      const [w,d,cy]=section(z);
+      // Fade into the unmodified profile at the temples and back of the skull.
+      const f=Math.max(0,(y-cy)/d);
+      return [x,y+relief(x,z)*Math.min(1,f*3.5),z];
+    }
+    return {eyeX,eyeZ,noseWidth,cheek,jaw,section,front,sculpt};
+  }
+
   function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss) {
     const tris=[], sine=Math.sin(angle), cosine=Math.cos(angle);
     // Close-up models use denser sculpted ring geometry; the tactical and
@@ -9331,7 +9377,17 @@ const Scene = (() => {
       return [x*cosine-d*sine,x*sine+d*cosine,h];
     }
     function projectVertex(point){
-      const [x,d,h]=rotate(point);
+      // Subtle pelvis transfer, shoulder counter-rotation and torso follow-through.
+      // All attached clothing and weapon vertices share this presentation transform.
+      let [px,py,pz]=point;
+      const upper=smooth01((pz-430)/330),walk=pose.gaitTurn||0;
+      const twist=upper*(walk*.12+Math.max(-.15,Math.min(.15,pose.weapon*.075)));
+      const cos=Math.cos(twist),sin=Math.sin(twist);
+      const weight=!step&&!pose.weapon&&!pose.crouch&&pose.dx===undefined&&!pose.fall?
+        (['iven','nera','vey','sable'].includes(unit.id)?-1:1)*11:0;
+      const drift=(walk*8+weight)*smooth01((pz-70)/430)*(1-.44*smooth01((pz-510)/450));
+      const transformed=[px*cos-py*sin+drift,px*sin+py*cos,pz];
+      const [x,d,h]=rotate(transformed);
       return [x*localScale,(d*pitch-h)*localScale,d+h*pitch];
     }
     // Warm key, cool sky fill and a narrow violet edge light. Material gloss
@@ -9346,7 +9402,7 @@ const Scene = (() => {
       const [x,y,z]=unit3(rotate(n));
       const key=Math.max(0,-.55*x+.59*y+.59*z);
       const fill=Math.max(0,.62*x+.53*y+.37*z);
-      const ambient=.39+.15*Math.max(0,z)+.035*Math.max(0,-y);
+      const ambient=.43+.15*Math.max(0,z)+.065*Math.max(0,-y);
       const rim=Math.max(0,.86*x-.40*y+.32*z)**3;
       // A broad fabric/skin response and sharper, anisotropic-looking
       // enamel/steel highlights; never change emissive interface inks.
@@ -9354,9 +9410,9 @@ const Scene = (() => {
       const sheen=(gloss||0)*100*reflect**(9+gloss*17);
       const bounce=Math.max(0,.18*x+.63*y-.75*z)*.075;
       const diffuse=ambient+.72*key+.24*fill+bounce;
-      const r=Math.min(255,(rgb>>16)*diffuse+rim*35+sheen+key*11+3);
-      const g=Math.min(255,((rgb>>8)&255)*diffuse+rim*48+sheen+key*5+4);
-      const b=Math.min(255,(rgb&255)*(diffuse+.07)+rim*72+sheen+fill*12+5);
+      const r=Math.min(255,(rgb>>16)*diffuse+rim*28+sheen+key*10+3);
+      const g=Math.min(255,((rgb>>8)&255)*diffuse+rim*38+sheen+key*5+4);
+      const b=Math.min(255,(rgb&255)*(diffuse+.045)+rim*54+sheen+fill*10+5);
       return (r<<16)|(g<<8)|Math.floor(b);
     }
     function panel(points,color,gloss=.08){
@@ -9367,14 +9423,14 @@ const Scene = (() => {
     }
     // A loft is a series of elliptical cross sections along a bone.
     // Row format is [center, lateral radius, front radius].
-    function loft(rows,color,gloss=.08,n=rings,axis=[0,0,1]){
+    function loft(rows,color,gloss=.08,n=rings,axis=[0,0,1],deform=null){
       const along=unit3(axis);
       const right=Math.abs(along[0])>.93 ? unit3(cross3([0,0,1],along)) : unit3(cross3([0,1,0],along));
       const lateral=right[0]||right[1]||right[2]?right:[1,0,0];
       const front=unit3(cross3(along,lateral));
       const loop=circle(n);
       const rowPoints=rows.map(([center,w,d=w])=>loop.map(([x,y])=>
-        add3(add3(center,lateral,x*w),front,y*d)));
+        {const point=add3(add3(center,lateral,x*w),front,y*d);return deform?deform(point):point;}));
       const projected=rowPoints.map(row=>row.map(projectVertex));
       const vertexInks=rowPoints.map((row,j)=>row.map((point,i)=>{
         const prev=(i+n-1)%n,next=(i+1)%n;
@@ -9434,9 +9490,14 @@ const Scene = (() => {
     const color=uniform?.[2]||unit.appearance?.uniform||(
       civilian?'#a6794d':enemy?(sentinel?'#664896':'#873c42'):
       ({rook:'#553b79',iven:'#3d6486',nera:'#71345d',tarn:'#69616b',vey:'#81714b',cairn:'#976e44',lumen:'#766198',sable:'#733952'})[id]||'#515974');
+    const blend=(a,b,t)=>{
+      const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);
+      const rgb=[16,8,0].map(shift=>Math.round(((x>>shift)&255)*(1-t)+((y>>shift)&255)*t));
+      return '#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('');
+    };
     const cloth=uniform?.[1]||'#23263b', lining=uniform?.[0]||'#b7c7dc';
     const tint=sentinel?'#e6afff':enemy?'#ff715b':civilian?'#ffdb91':palette[unit.spirit]||'#b3ceff';
-    const steel=enemy?'#71657a':outfit==='silverline'?'#cdd5ec':heavy?'#9eaebf':'#778aa5';
+    const steel=enemy?'#71657a':outfit==='silverline'?'#c1cbdf':heavy?'#8596aa':'#74859e';
     const ink='#131624', boot='#292b3a', clasp=boss||outfit==='gauntletcoat'?'#efb86f':'#c2cadb';
     const skin=unit.appearance?.skin||({rook:'#cc9271',iven:'#edcbbc',nera:'#ad755a',tarn:'#d3a782',
       vey:'#d2a07e',cairn:'#c58f68',sable:'#d4a391',lumen:'#a67158'})[id]||'#c49077';
@@ -9450,16 +9511,18 @@ const Scene = (() => {
     const hipZ=495-bend;
     const swing=pose.weapon;
     const attack=pose.dx!==undefined;
+    const idle=!attack&&!step&&!pose.fall&&!pose.crouch&&!swing;
+    const stanceBias=['iven','nera','vey','sable'].includes(id)?-1:1;
     const height=z=>z-bend;
 
     // Solve the knees from planted ankles, then loft boots, calves and
     // thighs along the solved links. The trailing ankle lifts during a step.
     const knees=[];
     for(const s of sides){
-      const heel=-s*step-s*43;
+      const heel=-s*step-s*43+(idle?s*stanceBias*19:0);
       const lift=pose.footLift===undefined?Math.max(0,s*step*.41):Math.max(0,s*pose.footLift)*38;
-      const footX=s*stance;
-      const hip=[s*(waist*.61),0,hipZ],ankle=[footX,heel,74+lift];
+      const footX=s*stance+(idle&&s===stanceBias?10*s:0);
+      const hip=[s*(waist*.61),0,hipZ+(idle?s*stanceBias*5:0)],ankle=[footX,heel,74+lift];
       const span=sub3(ankle,hip), reach=Math.hypot(...span);
       const knee=add3(mid3(hip,ankle),unit3(cross3(span,[-1,0,0])),
         Math.sqrt(Math.max(0,217**2-reach**2/4)));
@@ -9477,7 +9540,7 @@ const Scene = (() => {
         [lift+39,35,68,4*s,24],[lift+52,31,52,2*s,11],[lift+73,28,39],
         [lift+101,29,34]],boot,.20);
       const k=add3(knee,[0,27,0]), guard=heavy||enemy?steel:'#495571';
-      joint(k,32,19,39,guard,.45);
+      joint(k,29,14,35,guard,.26, fine?24:12);
       if(enhanced){
         if(fine){
           const seamA=add3(mid3(hip,knee,.17),[s*(thigh-6),17,0]);
@@ -9496,7 +9559,7 @@ const Scene = (() => {
         tube(mid3(ankle,knee,.58),mid3(ankle,knee,.69),42,44,color);
         tube(mid3(knee,hip,.31),mid3(knee,hip,.36),thigh*.82,thigh*.87,ink,.04);
         if(fine){
-          tube(add3(k,[-19,21,0]),add3(k,[19,21,0]),3,3,clasp,.8);
+          tube(add3(k,[-12,14,3]),add3(k,[12,14,3]),1.8,1.8,clasp,.35);
           for(const level of [46,60,82])tube([footX-23,heel+100-level*.8,level+lift],[footX+23,heel+100-level*.8,level+lift],4,4,'#575971');
         }
       }
@@ -9506,8 +9569,9 @@ const Scene = (() => {
         tube(add3(socket,[0,15,0]),add3(knee,[s*40,17,-40]),6,6,tint,2);
       }
     }
-    function body(sections,material,gloss,n){
-      shell(0,0,sections.map(([z,...row])=>[height(z),...row]),material,gloss,n);
+    function body(sections,material,gloss,n,deform=null){
+      loft(sections.map(([z,w,d,dx=0,dy=0])=>[[dx,dy,height(z)],w,d]),
+        material,gloss,n,[0,0,1],deform);
     }
     const at=(x,y,z)=>[x,y,height(z)];
     // Split coat panels are flared clear of the moving legs.
@@ -9517,19 +9581,19 @@ const Scene = (() => {
         const tail=hem+(s>0?60:0)+Math.abs(step)*.28;
         const clothAt=(t,z)=>{
           const fold=(562-z)/(562-tail);
-          const drape=Math.sin(t*Math.PI*4)*fold*9;
+          const drape=Math.sin(t*Math.PI*5)*fold*12+Math.sin(t*Math.PI*2+.4)*fold*8;
           return at(s*(7+t*(94+72*fold)),(-80-128*fold)+(62+68*fold)*t*t+
             fold*(s*step*.28+drape),z);
         };
         const slices=fine?12:enhanced?8:5;
         for(let i=0;i<slices;i++){
           const u=i/slices,v=(i+1)/slices,mid=tail+(562-tail)*.44;
-          panel([clothAt(u,562),clothAt(v,562),clothAt(v,mid),clothAt(u,mid)],i%2?color:cloth,.04);
-          panel([clothAt(u,mid),clothAt(v,mid),clothAt(v,tail),clothAt(u,tail)],i%2?color:cloth,.04);
-          if(fine)tube(clothAt(u,mid),clothAt(u,tail),1.9,1.3,cloth,.025,6);
+          panel([clothAt(u,562),clothAt(v,562),clothAt(v,mid),clothAt(u,mid)],color,.04);
+          panel([clothAt(u,mid),clothAt(v,mid),clothAt(v,tail),clothAt(u,tail)],color,.04);
+          if(fine&&i%3===0)tube(clothAt(u,mid),clothAt(u,tail),1.4,.8,cloth,.025,6);
         }
-        tube(clothAt(1,562),clothAt(1,tail),3.5,4,lining,.22);
-        if(enhanced)for(let i=0;i<slices;i++)tube(clothAt(i/slices,tail),clothAt((i+1)/slices,tail),2,2,lining,.15,6);
+        tube(clothAt(1,562),clothAt(1,tail),2.2,2.4,cloth,.07);
+        if(enhanced)for(let i=0;i<slices;i++)tube(clothAt(i/slices,tail),clothAt((i+1)/slices,tail),1.4,1.4,cloth,.05,6);
       }
     }
     body([[449,waist*.82,47],[478,hipWidth,64],[506,hipWidth,72],
@@ -9539,26 +9603,33 @@ const Scene = (() => {
       [790,chest*.83,65],[811,chest*.56,49],[825,40,40]],color,.05);
     const armored=enemy||heavy||gear.armor==='reinforced-vest'||outfit==='silverline';
     if(!civilian){
-      const bib=armored?steel:gear.armor==='fieldweave'?'#485e7a':cloth;
-      body([[642,chest*.68,75],[675,chest*.91,85],[710,chest+1,94],
-        [745,chest+3,93],[771,chest*.95,83],[795,chest*.77,66],[814,49,47]],bib,armored?.37:.13);
+      const bib=armored?blend(steel,cloth,.12):gear.armor==='fieldweave'?'#485e7a':blend(color,cloth,.24);
+      body([[642,chest*.68,75],[675,chest*.91,85],[710,chest+1,87],
+        [745,chest+3,87],[771,chest*.95,83],[795,chest*.77,66],[814,49,47]],bib,armored?.24:.045,rings,
+        ([x,y,z])=>{
+          const h=z+bend,front=Math.max(0,y/80);
+          const chestShape=3.5*bell(Math.abs(x),h,chest*.43,734,chest*.40,34)-3.7*bell(x,h,0,736,12,41);
+          return [x,y+Math.min(1,front)*chestShape,z];
+        });
       for(const s of sides){
         const width=chest*.90;
         // Tailored chest panel and narrow piping follow the curved chest.
         // Previously a wide planar polygon cut through the curved bib.
-        const seamPoints=[at(s*12,97,742),at(s*44,91,754),at(s*72,77,767),at(s*width,54,782)];
+        const seamPoints=[at(s*12,91,742),at(s*44,85,754),at(s*72,77,767),at(s*width,54,782)];
         for(let i=1;i<seamPoints.length;i++)
-          tube(seamPoints[i-1],seamPoints[i],5.1,4.6,armored?color:lining,.36);
+          tube(seamPoints[i-1],seamPoints[i],3.1,2.6,armored?color:cloth,.19);
         if(enhanced){
-          const lower=[at(s*10,97,701),at(s*46,87,704),at(s*74,74,716)];
+          const lower=[at(s*10,89,701),at(s*46,83,704),at(s*74,74,716)];
           for(let i=1;i<lower.length;i++)tube(lower[i-1],lower[i],2.2,1.5,armored?'#52677e':'#53596d',.18);
         }
-        if(enhanced){
-          if(armored)tube(at(s*width,56,781),at(s*72,78,767),3.5,3,clasp,.42);
+        if(enhanced&&armored){
+          tube(at(s*width,56,781),at(s*72,78,767),3.5,3,clasp,.42);
           for(let i=0;i<3;i++){
-            const z=570+i*31;
-            panel([at(s*6,79+i*5,z),at(s*waist*.84,47,z+7),at(s*waist*.88,50,z+34),at(s*6,82+i*5,z+26)],
-              armored?'#535b71':cloth,.4);
+            const z=574+i*27;
+            const y=65+i*3,wide=waist*.78;
+            panel([at(s*6,y+3,z),at(s*wide,49,z+5),at(s*wide,50,z+23),at(s*6,y+5,z+20)],
+              blend(steel,cloth,.48),.23);
+            tube(at(s*6,y+5,z+20),at(s*wide,50,z+23),1.2,1.0,cloth,.04,6);
           }
         }
         if(gear.armor==='scout-harness'||outfit==='glasslinecoat')
@@ -9586,19 +9657,23 @@ const Scene = (() => {
           joint(at(0,76,z),4,4,4,clasp,.50,8);
         }
       }
-      joint(at(0,104,742),18,9,24,clasp,.72,6);
-      joint(at(0,111,742),11,5,17,tint,2,6);
+      joint(at(0,101,742),13,6,18,clasp,.48,8);
+      joint(at(0,106,742),7,4,11,tint,.34,8);
       if(id==='vey'||id==='lumen'||gear.armor==='scout-harness')
         joint(at(0,-92,686),89,40,111,cloth,.12,8);
     }
     body([[517,waist+15,79],[555,waist+11,74]],ink,.25);
-    joint(at(0,78,534),30,11,20,clasp,.68,8);
-    tube(at(-15,89,535),at(15,89,535),6,6,ink);
+    joint(at(0,78,534),23,8,14,clasp,.45,10);
+    tube(at(-12,86,535),at(12,86,535),4,4,ink);
     for(let j=1;j<Math.min(5,unit.tier||1);j++)
       tube(at(26+10*j,77,524),at(26+10*j,77,543),3,3,'#edc77f',2);
     for(const s of sides){
-      joint(at(s*(waist-9),55,505),25,23,id==='nera'&&s<0?62:35,boot,.18,6);
-      if(enhanced)tube(at(s*(waist-26),79,516),at(s*(waist+6),79,516),4,4,clasp,.5);
+      const pouchX=s*(waist-9),pouchHeight=id==='nera'&&s<0?68:43;
+      shell(pouchX,62,[[height(526-pouchHeight),17,13],[height(529-pouchHeight),24,20],
+        [height(519),24,20],[height(531),20,17]],boot,.045, fine?12:8);
+      if(fine)panel([at(pouchX-19,83,520),at(pouchX+19,83,520),
+        at(pouchX+15,84,507),at(pouchX-16,84,507)],cloth,.03);
+      if(enhanced)tube(at(pouchX-8,85,510),at(pouchX+8,85,510),2.7,2.7,clasp,.3);
     }
 
     // Arms pivot at the shoulder. Two-handed weapons share a second socket
@@ -9612,9 +9687,9 @@ const Scene = (() => {
     const barrel=unit3([twoHand?-.63:.14,Math.cos(tilt),Math.sin(tilt)]);
     const muzzle=add3(palm,[0,0,42]);
     const other=twoHand?add3(add3(muzzle,barrel,218),[0,0,-33]):
-      at(-chest-49,(branch==='Daggers'?136:57)-step*.48,(branch==='Daggers'?549:464));
+      at(-chest-(idle?35:49),(branch==='Daggers'?136:45)-step*.48,(branch==='Daggers'?549:456));
     for(const s of sides){
-      const shoulder=at(s*(chest+7),0,772);
+      const shoulder=at(s*(chest+7),0,772+(idle?s*stanceBias*5:0));
       const hand=s===1?palm:other;
       const span=sub3(hand,shoulder);
       const pole=[s*.52,-.67,-.79];
@@ -9626,15 +9701,15 @@ const Scene = (() => {
         [mid3(shoulder,elbow,.33),radius+5],[mid3(shoulder,elbow,.55),radius],
         [mid3(shoulder,elbow,.78),radius*.84],[elbow,radius*.69]],color,.045,rings,sub3(elbow,shoulder));
       joint(elbow,radius*.79,radius*.79,radius*.82,cloth);
-      const pad=heavy||outfit==='pumpjacket'||enemy?56:39;
+      const pad=heavy||outfit==='pumpjacket'||enemy?49:31;
       const shoulderPlate=s<0&&outfit==='nightwatch'?clasp:armored?steel:color;
-      const cap=add3(shoulder,[s*11,0,3]);
-      shell(cap[0],0,[[cap[2]-36,pad*.84,pad*.95],[cap[2]-20,pad,pad*1.05],
-        [cap[2]-3,pad+1,pad*1.08],[cap[2]+14,pad*.87,pad*.95,-s*4],
-        [cap[2]+28,pad*.59,pad*.68,-s*10],[cap[2]+36,pad*.28,pad*.36,-s*16]],shoulderPlate,.32);
+      const cap=add3(shoulder,[s*7,0,3]);
+      shell(cap[0],0,[[cap[2]-36,pad*.90,pad*.95],[cap[2]-20,pad,pad*1.05],
+        [cap[2]-3,pad,pad*1.02],[cap[2]+14,pad*.87,pad*.95,-s*4],
+        [cap[2]+28,pad*.59,pad*.68,-s*10],[cap[2]+29,pad*.26,pad*.35,-s*16]],shoulderPlate,.32);
       if(!civilian){
         shell(cap[0],0,[[cap[2]-37,pad*.85,pad*.96],[cap[2]-32,pad*.90,pad]],outfit==='cinder'?tint:clasp,.43);
-        tube(add3(cap,[s*pad*.82,8,11]),add3(cap,[s*pad*.10,pad*1.12,-4]),5,7,tint,2);
+        tube(add3(cap,[s*pad*.82,8,11]),add3(cap,[s*pad*.10,pad*1.12,-4]),2.5,3.4,tint,2);
       }
       const armAxis=sub3(hand,elbow);
       loft([[elbow,radius*.73],[mid3(elbow,hand,.18),radius*.91],
@@ -9664,8 +9739,20 @@ const Scene = (() => {
         joint(mid3(a,b),20,33,45,steel,.8);
         tube(add3(a,[s*14,18,0]),add3(b,[s*14,18,0]),9,7,tint,2);
       }
-      joint(hand,23,24,29,civilian?skin:boot,.09);
-      if(fine){
+      const free=civilian||(!twoHand&&s===-1&&branch!=='Daggers'&&branch!=='Shield');
+      if(free){
+        const along=unit3(sub3(hand,wrist)),right=unit3(cross3([0,1,0],along));
+        const forward=unit3(cross3(along,right)),handColor=civilian?skin:boot;
+        loft([[add3(hand,along,-15),17,13],[hand,19,13],[add3(hand,along,13),16,10]],handColor,.07,fine?16:10,along);
+        if(fine)for(let j=0;j<4;j++){
+          const base=add3(add3(hand,along,10),right,(j-1.5)*9);
+          const tip=add3(add3(base,along,17-(j===0?3:0)),forward,6);
+          tube(base,tip,4.1,3.6,handColor,.05,10);
+          tube(tip,add3(add3(tip,along,7),forward,4),3.6,2.8,handColor,.05,8);
+        }
+        tube(add3(hand,right,s*15),add3(add3(hand,right,s*21),along,14),6.3,4.9,handColor,.06,10);
+      }else joint(hand,23,24,29,civilian?skin:boot,.09);
+      if(fine&&!free){
         for(let j=0;j<4;j++){
           const knuckle=add3(hand,[s*9,15,17-11*j]);
           const finger=add3(knuckle,[-s*13,7,-2]);
@@ -9768,7 +9855,7 @@ const Scene = (() => {
     }
     body([[791,42,40],[874,34,36]],skin);
     body([[781,70,62],[807,68,63],[833,56,54]],enemy?steel:id==='sable'?'#9a3653':color,.25);
-    body([[808,69,66],[817,67,61]],civilian?lining:tint,.32);
+    body([[809,68,64],[814,66,60]],civilian?lining:blend(tint,color,.35),.14);
     if(enemy){
       body([[841,44,48,0,15],[873,63,62,0,10],[929,68,69],[962,63,64],[995,39,39],[1001,17,25]],steel,.52);
       body([[872,57,63,0,18],[935,67,76,0,12]],ink,.25);
@@ -9781,43 +9868,48 @@ const Scene = (() => {
       if(ranged)joint(at(-39,74,927),21,13,21,tint,2);
       if(branch==='Staff'||boss)tube(at(0,0,976),at(0,-37,1057),37,6,color);
     }else{
-      const jaw=slim?30:heavy?43:36, cheek=slim?49:heavy?56:52;
-      body([[845,15,22,0,34],[851,jaw*.68,34,0,24],[861,jaw,43,0,17],
-        [874,jaw+6,49,0,12],[888,cheek-2,54,0,9],[901,cheek,59,0,6],
-        [913,cheek+1,58,0,6],[925,cheek-1,59,0,4],[937,cheek+1,61,0,2],
-        [952,cheek,62],[969,47,55],[983,35,43],[992,17,25],[995,4,7]],skin,.035,fine?36:enhanced?18:10);
+      const anatomy=faceSculpt(id,heavy,slim), {cheek,eyeX,eyeZ,noseWidth}=anatomy;
+      const faceRows=Array.from({length:fine?51:enhanced?24:15},(_,i)=>{
+        const z=845+150*i/((fine?51:enhanced?24:15)-1),[w,d,y]=anatomy.section(z);
+        return [[0,y,height(z)],w,d];
+      });
+      loft(faceRows,skin,.035,fine?56:enhanced?24:12,[0,0,1],([x,y,z])=>{
+        const q=anatomy.sculpt([x,y,z+bend]);return [q[0],q[1],height(q[2])];
+      });
+      const faceAt=(x,z,offset=1)=>at(x,anatomy.front(x,z)+offset,z);
       if(fine){
-        // Eyelids, iris, iris glint, cheek, nose bridge, chin and lip line.
-        for(const s of sides){
-          joint(at(s*cheek,2,903),7,10,17,skin,.035,18);
-          joint(at(s*(cheek+2),7,903),3,6,10,'#a36e5c',.025,12);
-          if(slim||id==='rook')joint(at(s*(cheek+1),8,890),2.6,3.5,4.2,clasp,.52,12);
-          const eye=at(s*22,62,915);
-          // Recessed almond-shaped eyes, softer brows and lips, non-emissive
-          // sclera and separate pupil catchlights.
-          panel([at(s*9,65,914),at(s*18,63,918),at(s*29,57,918),
-            at(s*36,51,915),at(s*27,57,912),at(s*16,63,911)],'#d9c9be');
-          joint(eye,4.8,3.9,4.4,id==='iven'?'#7d9da6':id==='nera'?'#725c43':'#604b3e',.12,12);
-          joint(add3(eye,[0,3,0]),2.6,1.7,3.0,ink,.12,10);
-          joint(add3(eye,[-1,4,1.8]),.9,.8,.9,'#fff2de',2,6);
-          const upper=[at(s*9,65,914),at(s*17,65,918),at(s*26,60,919),at(s*36,51,915)];
-          const lower=[at(s*9,65,914),at(s*18,64,911),at(s*28,57,912),at(s*36,51,915)];
-          for(let j=1;j<upper.length;j++){
-            tube(upper[j-1],upper[j],1.05,j===upper.length-1?.65:1.15,'#62464a',.04,8);
-            tube(lower[j-1],lower[j],.75,.6,'#9c685f',.025,8);
+        for(const side of sides){
+          const sign=side;
+          joint(at(sign*(cheek-1),2,903),8,11,16,skin,.035,18);
+          joint(at(sign*(cheek+2),7,903),3,5,9,'#a36e5c',.025,12);
+          if(slim||id==='rook')joint(at(sign*(cheek+1),8,890),2.1,2.8,3.5,clasp,.45,12);
+          // Eye surface is curved into the sculpted socket; facets follow the skin.
+          const eye=(dx,dz,offset=2)=>faceAt(sign*(eyeX+dx),eyeZ+dz,offset);
+          const outline=[[-11,-.1],[-6,3.2],[1,3.9],[8,2.4],[12,-.2],[6,-2.5],[-2,-2.8],[-8,-1.9]];
+          const center=eye(0,0,2.7);
+          for(let i=0;i<outline.length;i++){
+            const a=outline[i],b=outline[(i+1)%outline.length];
+            panel([center,eye(a[0],a[1]),eye(b[0],b[1])],'#cbbcb0',.025);
           }
-          const brow=[at(s*9,65,925),at(s*19,63,929),at(s*29,57,929),at(s*39,49,925)];
-          for(let j=1;j<brow.length;j++)tube(brow[j-1],brow[j],j===1?1.8:2.1,j===3?.65:2.1,id==='iven'?'#80767a':hair,.035,8);
-          // Anatomical lip corners and subtle philtrum; no painted-on flat smile.
-          tube(at(0,67,874),at(s*5,67,876),1.4,1.5,'#99655e',.025,10);
-          tube(at(s*5,67,876),at(s*13,61,874),1.45,.55,'#805052',.025,10);
-          tube(at(0,67,872),at(s*12,62,873),.9,.55,'#754b49',.035,8);
-          tube(at(0,67,869),at(s*10,63,870),1.6,.65,'#b97769',.035,10);
-          joint(at(s*6,70,890),2.7,3,2.1,skin,.025,12);
-          tube(at(s*4,66,879),at(s*3,68,883),.7,.7,'#a97665',.025,8);
+          const ir=eye(-.8,-.2,3.8), iris=id==='iven'?'#71949e':id==='nera'?'#746444':id==='lumen'?'#765743':'#5b4940';
+          joint(ir,4.6,2.9,4.2,iris,.045,16);
+          joint(add3(ir,[0,2.2,0]),2.35,1.5,2.8,ink,.08,12);
+          joint(add3(ir,[-1.1,3,1.5]),.85,.7,.85,'#fff2de',2,8);
+          for(let j=0;j<outline.length;j++){
+            const a=outline[j],b=outline[(j+1)%outline.length];
+            tube(eye(...a,2.7),eye(...b,2.7),j<4?1.15:.62,j<4?1.0:.62,j<4?'#5b3f42':'#a16c61',.03,8);
+          }
+          const brow=[[-12,11],[-5,13],[3,13.5],[10,10.7],[15,8.9]];
+          for(let i=1;i<brow.length;i++)tube(eye(...brow[i-1],1.6),eye(...brow[i],1.5),
+            i===1?1.5:1.7,i===4?.55:1.5,id==='iven'?'#82777b':hair,.03,8);
+          const lip=[faceAt(0,875,1.2),faceAt(sign*5,876,1.75),faceAt(sign*13,873.5,.95)];
+          tube(lip[0],lip[1],1.3,1.4,'#93625b',.02,10);
+          tube(lip[1],lip[2],1.4,.55,'#895954',.02,10);
+          tube(faceAt(0,872.7,1.4),faceAt(sign*13,873.5,1.15),.82,.48,'#744c49',.02,10);
+          tube(faceAt(0,869.2,1.6),faceAt(sign*10,870.9,1.3),1.45,.55,'#b07868',.03,10);
+          // Subtle nostrils are on the sculpted nose rather than nose spheres.
+          joint(faceAt(sign*5.6*noseWidth,889.7,.55),2.3,1.15,1.2,'#82594f',.02,12);
         }
-        body([[884,4,4,0,62],[890,7,7,0,67],[895,8,8,0,71],[902,6,7,0,66],
-          [914,4,5,0,61],[925,3,3,0,59]],skin,.035,18);
         if(id==='vey'||gear.module==='targeting-lens'){
           const glass=gear.module==='targeting-lens'?'#88e4ff':'#f0d095';
           for(const s of id==='vey'?sides:[1]){
@@ -9827,14 +9919,26 @@ const Scene = (() => {
           }
         }
         if(id==='cairn'||id==='tarn'){
-          body([[832,20,24,0,33],[847,42,48,0,19],[865,47,49,0,17]],hair);
-          for(const s of sides){
-            tube(at(s*44,31,863),at(s*49,22,903),13,4,hair);
-            tube(at(s*3,69,884),at(s*26,62,874),4,5,hair);
+          // A fitted beard skin follows the jaw contour and tapers into
+          // sideburns: no floating cone or oversized cylindrical moustache.
+          const beardRows=Array.from({length:8},(_,i)=>{
+            const z=848+i*2.8,[w,d,cy]=anatomy.section(z);
+            return [[0,cy,height(z)],w+1.5,d+1.35];
+          });
+          loft(beardRows,hair,.025,32,[0,0,1],([x,y,z])=>{
+            const h=z+bend,q=anatomy.sculpt([x,y,h]);return [q[0],q[1]+1.4,height(h)];
+          });
+          for(const side of sides){
+            const points=[faceAt(side*(cheek-4),901,1),faceAt(side*(cheek-7),882,1),
+              faceAt(side*(anatomy.jaw-4),867,2)];
+            for(let j=1;j<points.length;j++)tube(points[j-1],points[j],4.1,3.0,hair,.025,12);
+            tube(faceAt(side*2,882,1.5),faceAt(side*14,879,1.5),2.4,1.5,hair,.025,12);
+            tube(faceAt(side*14,879,1.5),faceAt(side*20,873,1.4),1.5,.7,hair,.025,10);
           }
         }
       }else{
-        for(const s of sides)tube(at(s*9,67,916),at(s*35,55,919),5,5,ink);
+        for(const side of sides)tube(faceAt(side*(eyeX-9),eyeZ+1,1.8),
+          faceAt(side*(eyeX+11),eyeZ+2,1.5),2.4,2.0,'#49333a',.03,8);
         if(gear.module==='targeting-lens')joint(at(25,65,916),19,9,17,'#88e4ff',2,6);
       }
       if(civilian){
@@ -9870,19 +9974,19 @@ const Scene = (() => {
         }
         if(style!=='crop'){
           const dir=id==='iven'||id==='sable'?-1:1;
-          for(let j=-4;j<=4;j++){
-            const x=j*12+Math.sin(j*1.8)*2.6, z=991-Math.abs(j)*4+(style==='crest'?13:0)+Math.cos(j*1.7)*4;
-            const tip=style==='braid'?950:947+j*2+Math.sin(j*2.1)*4;
+          for(let j=-5;j<=5;j++){
+            const x=j*10+Math.sin(j*1.8)*2.0, z=991-Math.abs(j)*4+(style==='crest'?13:0)+Math.cos(j*1.7)*4;
+            const tip=style==='braid'?957:949+j*2.5+Math.sin(j*1.4)*6;
             const strandColor=j%3===0?(id==='iven'?'#d0dce5':id==='sable'?'#804158':hair):hair;
-            shell(x*dir,0,[[height(tip),1.4,1.8,-dir*12,65-j*j*1.35],
-              [height(tip+13),7,8,-dir*9,64-j*j*1.35],
-              [height(z-10),11,14,-dir*4,55-j*j*1.4],
-              [height(z+4),13,21,dir*4,35-j*j*.8],
+            shell(x*dir,0,[[height(tip),1.4,1.8,-dir*12,65-j*j*.88],
+              [height(tip+13),6,6,-dir*9,63-j*j*.88],
+              [height(z-10),9,12,-dir*4,53-j*j*.9],
+              [height(z+4),11,19,dir*4,34-j*j*.62],
               [height(z+12),10,22,dir*10,8],[height(z+13),3,6,dir*15,-17]],
               strandColor,.18,fine?20:10);
             if(fine){
-              const path=[at(x*dir-dir*8,66-j*j*1.3,tip+11),at(x*dir-dir*4,65-j*j*1.25,z-15),
-                at(x*dir+dir*6,52-j*j*.75,z+7),at(x*dir+dir*13,24,z+14)];
+              const path=[at(x*dir-dir*8,65-j*j*.87,tip+11),at(x*dir-dir*4,62-j*j*.85,z-15),
+                at(x*dir+dir*6,50-j*j*.56,z+7),at(x*dir+dir*13,24,z+14)];
               for(let k=1;k<path.length;k++)tube(path[k-1],path[k],1.1,.8,strandColor,.38,8);
             }
           }
@@ -10872,7 +10976,7 @@ const Scene = (() => {
     return paint(canvas, angle, tiles, [], [], new Map(), false, false, !reveal);
   }
 
-  return { width, height, angles, camera, hitRegion, obscuresUnit, routePose, paint, paintCommand, paintArmory, paintComparison, paintEstate, palette };
+  return { width, height, angles, camera, hitRegion, obscuresUnit, routePose, faceSculpt, paint, paintCommand, paintArmory, paintComparison, paintEstate, palette };
 })();
 
 'use strict';
@@ -11282,7 +11386,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.74.0';
+const buildNumber = '0.75.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
