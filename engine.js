@@ -2703,6 +2703,76 @@
     return { cleared, total: variants.length, mastered: cleared === variants.length };
   }
 
+  // Advisory, read-only ledger. Use exactly the settlement's recorded
+  // Standard/Agent identity, family progress, bonuses and current Command Post.
+  // No forecast mutates a profile or serves as a reward admission path.
+  function operationRewardForecast(profile,id,directive='') {
+    if(!profile||typeof id!=='string'||!Object.hasOwn(operations,id)||
+       typeof directive!=='string'||directive&&!Object.hasOwn(fieldDirectives,directive))return null;
+    const op=operations[id],unlocked=operationUnlocked(profile,id),cleared=Boolean(profile.records?.[id]);
+    const progress=operationProgress(profile,id),firstClear=!cleared;
+    const prerequisites=[...new Set(['rescue',op.requires].filter(Boolean))].filter(key=>!episodeClears(profile,key));
+    // Each prerequisite for this catalog follows the main campaign chain.
+    const target=prerequisites[0];
+    let nextCampaign=target;
+    while(nextCampaign&&!episodeUnlocked(profile,nextCampaign)){
+      const prior=episodes[nextCampaign]?.requires;
+      if(!prior||prior===nextCampaign){nextCampaign=null;break;}
+      nextCampaign=prior;
+    }
+    const directiveReady=!directive||directiveUnlocked(profile,id,directive);
+    const completedDirectives=Object.keys(fieldDirectives).filter(d=>directivesFor(profile,id).includes(d));
+    const directiveFirst=Boolean(directive&&directiveReady&&!completedDirectives.includes(directive));
+    const masteryNext=unlocked&&firstClear&&progress.cleared===progress.total-1;
+    const campCredits=8*campLevel(profile,'command'),base=op.rewards;
+    const repeat=unlocked?{credits:base.credits+campCredits,styleTokens:0,levels:base.levels,supplies:[...base.supplies]}:null;
+    const next=unlocked&&directiveReady?{
+      credits:base.credits+campCredits+(firstClear?operationFirstClear.credits:0)+(masteryNext?operationMastery.credits:0),
+      styleTokens:(masteryNext?operationMastery.styleTokens:0)+(directiveFirst?directiveReward:0),
+      levels:base.levels,supplies:[...base.supplies,...(firstClear?operationFirstClear.supplies:[])]
+    }:null;
+    const assigned=roster(profile).filter(u=>profile.units[u.id].deployed);
+    const blockers=[];
+    if(!unlocked)blockers.push('Campaign prerequisite outstanding');
+    if(!directiveReady)blockers.push('Clear this exact ordinary difficulty to unlock the directive');
+    if(assigned.length<(op.minSquad??1))blockers.push('Assign at least '+(op.minSquad??1)+' recruits');
+    if(assigned.length>deploymentLimit)blockers.push('Squad exceeds deployment limit');
+    if(assigned.some(u=>profile.units[u.id].items.length>capacity(profile,u.id)))blockers.push('Carried supply capacity exceeded');
+    if(assigned.some(u=>expeditionAway(profile,u.id)))blockers.push('Assigned recruit away on expedition');
+    return {id,group:op.group,name:op.name,difficulty:op.difficulty,unlocked,cleared,progress,firstClear,masteryNext,
+      prerequisites,nextCampaign,directive,directiveReady,directiveFirst,completedDirectives,
+      campCredits,baseCredits:base.credits,firstCredits:firstClear&&unlocked?operationFirstClear.credits:0,
+      masteryCredits:masteryNext?operationMastery.credits:0,repeat,next,assigned:assigned.length,minSquad:op.minSquad??1,
+      blockers,ready:blockers.length===0};
+  }
+
+  const operationPlanningFocus=['mastery','credits','supplies','levels','directives'];
+  function operationMasteryBoard(profile,focus='mastery',directive='') {
+    if(!profile||!operationPlanningFocus.includes(focus)||typeof directive!=='string'||
+       directive&&!Object.hasOwn(fieldDirectives,directive))return null;
+    const rows=Object.keys(operations).map(id=>operationRewardForecast(profile,id,directive));
+    const families=rows.filter(r=>r.difficulty==='agent').map(r=>{
+      const members=rows.filter(v=>v.group===r.group),remaining=members.filter(v=>!v.cleared);
+      // A route of ordinary remaining first clears gets the family bonus
+      // exactly once. No aggregation of independent "next" mastery bonuses.
+      const remainingCredits=r.unlocked&&!r.progress.mastered?
+        remaining.reduce((sum,v)=>sum+v.baseCredits+v.campCredits+operationFirstClear.credits,operationMastery.credits):null;
+      return {group:r.group,name:r.name,unlocked:r.unlocked,progress:r.progress,remaining:remaining.map(v=>v.id),
+        remainingCredits,remainingStyleTokens:remainingCredits!==null?operationMastery.styleTokens:null};
+    });
+    const order=Object.keys(difficulties);
+    const ready=rows.filter(r=>r.ready&&r.next);
+    const priority=r=>r.masteryNext?0:!r.cleared?1:r.directiveFirst?2:3;
+    const value=r=>focus==='credits'?r.next.credits:focus==='supplies'?r.next.supplies.length:
+      focus==='levels'?r.next.levels:focus==='directives'?Number(r.directiveFirst):0;
+    ready.sort((a,b)=>value(b)-value(a)||priority(a)-priority(b)||
+      (focus==='mastery'?b.progress.cleared-a.progress.cleared:0)||
+      order.indexOf(a.difficulty)-order.indexOf(b.difficulty)||a.id.localeCompare(b.id));
+    return {rows,families,recommendations:ready.slice(0,3).map(r=>r.id),focus,directive,
+      counts:{total:rows.length,available:rows.filter(r=>r.unlocked).length,cleared:rows.filter(r=>r.cleared).length,
+        mastered:families.filter(r=>r.progress.mastered).length,ready:ready.length}};
+  }
+
   function startOperation(profile, id, formation, directive='', patrol='') {
     if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive)||
        patrol&&(directive||!patrolUnlocked(profile,id,patrol)))return null;
@@ -5688,7 +5758,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { equipmentDraft, equipmentPreview, applyEquipmentPlan, logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { operationRewardForecast, operationMasteryBoard, operationPlanningFocus, equipmentDraft, equipmentPreview, applyEquipmentPlan, logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,

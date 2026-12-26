@@ -1,3 +1,14 @@
+# Build 0.66.0 acceptance checklist — Field Operations Mastery & Rewards
+
+- Export a version-1 backup; open Mastery & rewards before and after the rescue, then with progressed saves. Confirm eight families / 32 variants, legacy Standard = Agent, and exact cleared/missing difficulty status. Follow a locked variant's next reachable prerequisite to the campaign briefing without launching a battle.
+- Inspect remaining family clears and totals at different Command Post levels. Verify base Credits, first-clear Medkit and Credits, final-mastery Credits and Style Tokens, repeated ordinary clear rewards, level grants, and quantities of duplicate supplies. Compare actual results after an ordinary clear and replay. The one-time reward must disappear after settlement.
+- Try every Field Directive: not eligible before exact base clear, first directive reward once, ordinary repeat afterwards. Select Credit, supply, level, mastery and directive priorities; confirm recommendations match the displayed forecast and squad requirements, not a guarantee of victory.
+- Filter by family, difficulty and recorded status; move through pages, inspect a family card and check focus. Review an eligible exact operation and selected directive, then review a locked directive (ordinary operation instead). Verify previously selected patrol is reset when navigating from the planner. No mission starts without the normal explicit Deploy button.
+- Compare a two-recruit minimum, over-capacity packs and unavailable expedition members; fix the squad in existing Squad/Logistics. Confirm displayed forecasts are gross on victory, not net after consumables or Gauntlet payouts. During a live/suspended battle, the desk and forged navigation controls are unavailable.
+- Verify no profile/save mutation from viewing forecasts or filters/navigation; restore an existing backup, test actual local and hosted sync, Windows/mobile styling, keyboard focus and assistive-technology acceptance. Automated DOM/storage contracts do not replace actual visual or human playtesting.
+
+---
+
 # Build 0.65.0 acceptance checklist — Equipment Procurement & Refinement
 
 - Export a version-1 backup before updating. Open Equipment from the hub, Squad, Campaign, Logistics, Base Camp and Loadout Lab; verify contextual return preserves briefing and starts no mission. Reset/leave/reload without changing any owned gear.

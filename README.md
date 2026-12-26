@@ -1,6 +1,20 @@
-> **Current build 0.65.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.66.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.66.0 · Field Operations Mastery & Reward Planning Desk (Enhancement 060)**
+
+Open **Mastery & rewards** from the hub, Home's Field Operations card or the Field Operations screen. The desk is read-only and includes all eight original operation families and 32 existing difficulty variants; it respects the original Agent/Standard save identity.
+
+- See which exact difficulties have recorded first clears, unlocked/locked families, current mastery, outstanding campaign prerequisites and the next reachable campaign briefing. A locked or directive-ineligible variant does not show an eligible next-clear estimate. The minimum squad, deployed count, carry capacity and expedition absences are advisory checks, not a combat-success prediction.
+- Compare the gross Credits, Style Tokens, level grants and counted shared-stock supplies for the next successful clear against an ordinary repeat. The ledger itemizes base Credits, current Command Post bonus, once-only first clear and final family mastery bonuses. Stage filters distinguish actual recorded clears from uncleared or locked variants. First-directive rewards are conditional on the exact ordinary clear and the saved directive record. Patrol variants use ordinary repeat rewards; the existing Field Operations selection remains separate.
+- Family cards show the total gross Credits and mastery Style Tokens for completing remaining ordinary first clears once, assuming the current Command Post level. The one-time family mastery award is included exactly once. No supply costs, additional Gauntlet payouts, unrelated campaign rewards, odds or simulated outcomes are included.
+- Choose a recommendation focus: family mastery, Credits, quantity of awarded supplies, recruit levels or first clear of a selected Field Directive. Eligible candidates are ranked by the selected objective, with deterministic tie breaking. Suggestions span all families independently of catalog filters (family, difficulty and clear status). The variant catalog pages eight at a time.
+- Review an exact operation with the mode and difficulty preselected (an ineligible directive opens its ordinary variant instead and is labeled accordingly); navigation does not deploy, award or spend anything. Campaign navigation opens the next reachable prerequisite. The player confirms deployment in the existing screen. No new reward pathway, campaign canon, mechanics, save schema, save key or dependency. Planner selections are transient and read from current profile state.
+
+**Qualification:** 399/399 game tests including 13 new; all 32 ordinary first-clear and repeat forecasts and all 128 first/repeat directive combinations matched controlled settlement (synthetic terminal fixtures). Both generated editions tested for exact navigation and byte-unchanged saved profile. Full paired and baseline qualification below in CHANGELOG.md. Actual Windows/mobile visual, representative human play and hosted synchronization remain pending.
+
+---
 
 **Build 0.65.0 · Equipment Procurement & Refinement Planner (Enhancement 058)**
 

@@ -1,3 +1,12 @@
+# Silver City 3D · Build 0.66.0 · Field Operations Mastery & Reward Planning Desk
+
+- All eight operation families / 32 exact difficulty variants with current first clear, mastery, campaign unlock and directive-eligibility evidence, gross next-success versus ordinary repeat forecasts, current Command Post bonus, one-time mastery and first-directive bonus and exact stock quantity / participant level grants.
+- Family totals count the mastery reward once for the remaining ordinary first-clear path. Ranking by mastery, Credits, supply quantity, levels or a selected directive's first clear; catalog filters and pagination, exact difficulty/mode and campaign prerequisite navigation with no auto-deployment or save mutation. Existing settlement, progression and reward rules remain unchanged.
+- 399/399 game tests (13 new), 271/271 paired Studio backend tests (single expected game-version assertion changed in disposable copy of published 1.28.0), 128/128 unchanged Studio DOM tests (**798/798 combined**). All 32 ordinary first/repeat and 128 first/repeat directive combinations matched the production settlement on controlled terminal fixtures; failure, exact navigation, selection/filter, live/suspended state and save byte parity tested in both generated editions. Initial assertion used a JSON copy that omitted existing undefined fields; corrected to a structural clone before final tests. No game defect from this fixture mismatch.
+- Verified published 0.65.0 combat baseline over 385 configurations, 17,988 identical action transitions, 158 identical accepted settlements. Both generated editions rebuild deterministically. Actual 1.28.0/0.66.0 loopback pairing served exact script and CSP hashes; 27 launch-readiness probes, zero blockers, preserved private triage and prior flows. Actual Windows/mobile browser visual, keyboard/assistive acceptance, representative human play and hosted sync remain pending (browser executable absent).
+
+---
+
 # Silver City 3D · Build 0.65.0 · Equipment Procurement & Refinement Planner
 
 - Roster-wide armor/module selection, current and proposed neutral stats, owned/refined/level and expedition status, exact purchase and refinement costs, separate Credit and Alloy ceilings and a transaction receipt.

@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.65.0';
+const buildNumber = '0.66.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -58,6 +58,7 @@ let squadView = 'all';
 let squadSpirit = '';
 let squadWeapon = '';
 let fieldDifficulty = 'all';
+let rewardFamily='all',rewardDifficulty='all',rewardStatus='all',rewardFocus='mastery',rewardDirective='',rewardPage=0,rewardReveal='',rewardCatalogReveal=false;
 let fieldDirective = '';
 let fieldPatrol = '';
 let bannerStar = 0;
@@ -1075,7 +1076,7 @@ function objectiveAction(action,value){
   hubNotice=commitProfileCandidate(candidate)?(priority===null?'Objective removed.':'Objective saved to '+(priority==='short'?'short-term':'long-term')+' priorities.'):'Could not save. Objective board was not changed.';
 }
 
-const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', equipment: 'Equipment', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', equipment: 'Equipment', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', mastery: 'Mastery &amp; rewards', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
@@ -1475,6 +1476,7 @@ function hub() {
   if (menu === 'equipment') return top + equipmentMenu();
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
+  if (menu === 'mastery') return top + rewardPlannerMenu();
   if (menu === 'gauntlets') return top + gauntletMenu();
   if (menu === 'field-tours') return top + fieldTourMenu();
   if (menu === 'expeditions') return top + expeditionMenu();
@@ -1775,7 +1777,7 @@ function commandRoom() {
     fieldProgress.filter(progress => progress.mastered).length + ' / ' + fieldGroups.length + ' operations mastered</p>' +
     '<p class="muted">' + (openGroups.length === fieldGroups.length ? 'All operation families unlocked.' :
       (fieldGroups.length - openGroups.length) + ' more operations unlock through the campaign.') + '</p>' +
-    button('menu', 'Open Field Operations', 'operations') + '</section>' : '';
+    button('menu', 'Open Field Operations', 'operations') + button('menu','Mastery &amp; rewards','mastery') + '</section>' : '';
   const aftermath = E.aftermathRoutes[profile.annexAftermath];
   const decisionPending = !next && E.episodeClears(profile, 'annexcommander') && !aftermath;
   const arcComplete = aftermath && E.episodeClears(profile, aftermath.episode);
@@ -2108,9 +2110,97 @@ function gauntletResultPanel() {
       result.status==='advanced'?'Leg cleared · '+E.gauntletRemaining(profile)+' shared uses remain. Injuries carry into the next leg.':'Tour ended · '+(state.phase==='victory'?'A registered recruit fell; ordinary operation rewards retained.':'Operation failed; no tour reward.'))+
     '</p></section>';
 }
+const rewardFocusLabels={mastery:'Complete mastery',credits:'Credits',supplies:'Supply quantity',levels:'Recruit levels',directives:'First directive clear'};
+const rewardStatusLabels={all:'All states',available:'Unlocked',uncleared:'Unlocked, not cleared',cleared:'Cleared',locked:'Locked'};
+function rewardItems(items){
+  const counts=new Map();for(const item of items)counts.set(item,(counts.get(item)??0)+1);
+  return [...counts].map(([item,n])=>journalEscape(item)+' ×'+n).join(' · ');
+}
+function rewardAmounts(reward){
+  return '<strong>'+reward.credits+' Credits</strong> · '+reward.styleTokens+' Style Tokens · +'+reward.levels+
+    ' level'+(reward.levels===1?'':'s')+' per participant<p class="muted">'+rewardItems(reward.supplies)+'</p>';
+}
+function rewardRow(r){
+  const status=!r.unlocked?'Campaign locked':!r.directiveReady?'Directive locked':r.cleared?'Cleared · replay':'First clear';
+  const showReward=r.next?'<div class="reward-comparison"><div><small>Next successful clear</small>'+rewardAmounts(r.next)+
+    '<p class="muted">Base '+r.baseCredits+' · Command Post +'+r.campCredits+(r.firstCredits?' · First clear +'+r.firstCredits:'')+
+    (r.masteryCredits?' · Final mastery +'+r.masteryCredits:'')+(r.directiveFirst?' · First directive +'+E.directiveReward+' Style Tokens':'')+
+    '</p></div><div><small>Ordinary repeat (after first clear)</small>'+rewardAmounts(r.repeat)+'</div></div>':
+    '<p class="muted">No eligible forecast for the selected mode. '+(!r.unlocked?'Unlock this operation first.':'Complete the ordinary difficulty first.')+'</p>';
+  return '<article class="panel reward-variant"><div class="row spread"><h3>'+journalEscape(r.name)+' · '+E.difficulties[r.difficulty].label+
+    '</h3><span class="tag">'+status+'</span></div><p>'+r.progress.cleared+' / '+r.progress.total+' family clears'+
+    (r.masteryNext?' · <strong class="gain">Final mastery clear</strong>':r.progress.mastered?' · Mastered':'')+'</p>'+
+    showReward+'<p class="muted">Field directives: '+r.completedDirectives.length+'/'+Object.keys(E.fieldDirectives).length+
+    (r.completedDirectives.length?' · '+r.completedDirectives.map(id=>E.fieldDirectives[id].title).join(', '):'')+'</p>'+
+    '<p>Minimum squad '+r.minSquad+' · '+r.assigned+' assigned</p>'+
+    (r.blockers.length?'<ul class="reward-blockers">'+r.blockers.map(b=>'<li>'+journalEscape(b)+'</li>').join('')+'</ul>':'')+
+    (!r.unlocked?'<p>Required: '+r.prerequisites.map(id=>journalEscape(E.episodes[id].title)).join(' · ')+'</p>'+
+      (r.nextCampaign?button('reward-prerequisite','Open next campaign briefing',r.id,'class="secondary"'):''):
+      button('reward-open',r.directiveReady?'Open exact operation':'Open ordinary operation',r.id,'class="primary"'))+'</article>';
+}
+function rewardPlannerMenu(){
+  const board=E.operationMasteryBoard(profile,rewardFocus,rewardDirective);
+  const {counts,families,rows}=board;
+  const filtered=rows.filter(r=>(rewardFamily==='all'||r.group===rewardFamily)&&
+    (rewardDifficulty==='all'||r.difficulty===rewardDifficulty)&&
+    (rewardStatus==='all'||rewardStatus==='available'&&r.unlocked||rewardStatus==='uncleared'&&r.unlocked&&!r.cleared||
+     rewardStatus==='cleared'&&r.cleared||rewardStatus==='locked'&&!r.unlocked));
+  const pages=Math.max(1,Math.ceil(filtered.length/8));rewardPage=Math.min(rewardPage,pages-1);
+  const seen=Object.fromEntries(rows.map(r=>[r.id,r]));
+  return '<section class="panel reward-heading"><h2>Field Operations Mastery &amp; Reward Planning</h2>'+
+    '<p>Compare rewards from a successful ordinary or directive clear using your current save. Nothing is granted or deployed from this desk.</p>'+
+    '<div class="performance-metrics"><div><small>Unlocked variants</small><strong>'+counts.available+' / '+counts.total+
+    '</strong></div><div><small>Recorded clears</small><strong>'+counts.cleared+' / '+counts.total+
+    '</strong></div><div><small>Families mastered</small><strong>'+counts.mastered+' / '+families.length+
+    '</strong></div><div><small>Meets squad &amp; unlock checks</small><strong>'+counts.ready+'</strong></div></div>'+
+    '<p class="muted">Gross rewards on victory, not net profit or guaranteed success. Excludes supply use, Gauntlet payouts and unrelated campaign rewards. Patrol replays use ordinary repeat rewards; configure them in Field Operations. Levels apply to deployed participants; no clear reward on failure. Forecasts update with the current save.</p>'+
+    '<div class="row">'+button('menu','Field Operations','operations')+button('menu','Command objectives','objectives')+
+    button('menu','Manage squad','squad')+button('menu','Logistics','logistics')+'</div></section>'+
+    '<section class="panel reward-recommendations"><h3>Suggested next operations</h3><div class="row reward-filters">'+
+    '<label>Prioritize '+select('reward-focus',Object.entries(rewardFocusLabels).map(([id,label])=>option(id,label,rewardFocus)).join(''),'Reward priority')+'</label>'+
+    '<label>Mode '+select('reward-directive',option('','Ordinary operation',rewardDirective)+Object.entries(E.fieldDirectives).map(([id,d])=>option(id,d.title,rewardDirective)).join(''),'Operation mode')+'</label></div>'+
+    (rewardFocus==='directives'&&!rewardDirective?'<p class="muted">Select a Field Directive to prioritize its first-clear Style Token reward.</p>':'')+
+    (board.recommendations.length?'<div class="reward-suggestions">'+board.recommendations.map(id=>{
+      const r=seen[id];return '<div class="record"><h4>'+journalEscape(r.name)+' · '+E.difficulties[r.difficulty].label+'</h4><p>'+
+      (r.masteryNext?'Final mastery clear':!r.cleared?'New difficulty clear':r.directiveFirst?'First directive clear':'Repeat clear')+
+      ' · '+r.next.credits+' Credits · '+r.next.styleTokens+' Style Tokens</p>'+button('reward-open','Review operation',id)+'</div>';
+    }).join('')+'</div>':'<p>No currently ready operation in this mode. Review campaign, squad and directive requirements below.</p>')+
+    '<p class="muted">Suggestions rank eligible variants by selected priority; ties favor final mastery, first clears and lower difficulty. These are not combat-success predictions. Suggestions use all families, regardless of catalog filters.</p></section>'+
+    '<section class="panel"><h3>Family mastery</h3><div class="reward-family-grid">'+families.map(f=>
+      '<article class="record"><div class="row spread"><h4>'+journalEscape(f.name)+'</h4><span class="tag">'+(!f.unlocked?'Locked':f.progress.mastered?'Mastered':'In progress')+
+      '</span></div><div class="operation-progress"><progress max="'+f.progress.total+'" value="'+f.progress.cleared+'" aria-label="'+journalEscape(f.name)+' clear progress"></progress><span>'+
+      f.progress.cleared+'/'+f.progress.total+'</span></div>'+
+      (f.remainingCredits!==null?'<p>Remaining ordinary first clears: <strong>'+f.remainingCredits+' Credits · '+f.remainingStyleTokens+' Style Tokens</strong></p><p class="muted">Includes family mastery once, at current Command Post level.</p>':
+      '<p class="muted">'+(f.progress.mastered?'Mastery bonus already earned.':'Unlock family to forecast remaining first-clear rewards.')+'</p>')+
+      button('reward-family', 'Inspect family',f.group)+'</article>').join('')+'</div></section>'+
+    '<section class="panel reward-library"><h3 tabindex="-1">Difficulty and reward catalog</h3><div class="row reward-filters">'+
+    '<label>Family '+select('reward-family-filter',option('all','All families',rewardFamily)+families.map(f=>option(f.group,journalEscape(f.name),rewardFamily)).join(''),'Operation family')+'</label>'+
+    '<label>Difficulty '+select('reward-difficulty',option('all','All difficulties',rewardDifficulty)+Object.entries(E.difficulties).map(([id,d])=>option(id,d.label,rewardDifficulty)).join(''),'Operation difficulty')+'</label>'+
+    '<label>Status '+select('reward-status',Object.entries(rewardStatusLabels).map(([id,l])=>option(id,l,rewardStatus)).join(''),'Clear status')+'</label></div>'+
+    '<p role="status">'+filtered.length+' matching variants · Page '+(rewardPage+1)+' of '+pages+'</p><div class="reward-variants">'+
+    (filtered.slice(rewardPage*8,rewardPage*8+8).map(rewardRow).join('')||'<p>No matching operations.</p>')+'</div>'+
+    (pages>1?'<div class="row">'+button('reward-page','Previous','prev',rewardPage===0?'disabled':'')+button('reward-page','Next','next',rewardPage>=pages-1?'disabled':'')+'</div>':'')+'</section>';
+}
+function rewardPlannerAction(action,value){
+  if(menu!=='mastery')return;
+  if(action==='reward-page'&&['prev','next'].includes(value)){rewardPage=Math.max(0,rewardPage+(value==='next'?1:-1));return;}
+  if(action==='reward-family'&&Object.values(E.operations).some(op=>op.group===value)){
+    rewardFamily=value;rewardDifficulty='all';rewardStatus='all';rewardPage=0;rewardCatalogReveal=true;return;
+  }
+  const row=E.operationRewardForecast(profile,value,rewardDirective);
+  if(!row)return;
+  if(action==='reward-open'&&row.unlocked){
+    fieldDifficulty=row.difficulty;fieldDirective=row.directiveReady?rewardDirective:'';fieldPatrol='';rewardReveal=row.id;
+    menu='operations';hubNotice='';return;
+  }
+  if(action==='reward-prerequisite'&&!row.unlocked&&row.nextCampaign&&E.episodeUnlocked(profile,row.nextCampaign)){
+    episode=row.nextCampaign;missionDifficulty='agent';reconEnemy='';menu='campaign';hubNotice='';
+  }
+}
+
 function operationMenu() {
   const header = '<section class="panel briefing"><h2>Field Operations</h2>';
-  if (!E.operationsUnlocked(profile)) return header + '<p>Clear Episode 1 to unlock repeatable operations.</p></section>';
+  if (!E.operationsUnlocked(profile)) return header + '<p>Clear Episode 1 to unlock repeatable operations.</p>'+button('menu','View mastery &amp; unlocks','mastery')+'</section>';
   const assigned = E.roster(profile).filter(unit => profile.units[unit.id].deployed);
   const ready = assigned.length > 0 && assigned.length <= E.deploymentLimit &&
     assigned.every(unit => profile.units[unit.id].items.length <= E.capacity(profile, unit.id));
@@ -2119,7 +2209,7 @@ function operationMenu() {
   return header + '<p>Earn recruit levels and supplies for the shared stockpile. Through level 7, recruits gain 1 max HP per level and 1 Attack every three levels.</p>' +
     '<p>' + assigned.length + '/' + E.deploymentLimit + ' recruits assigned' +
     (ready ? '.' : ' · Assign a valid squad and check carried supplies.') + '</p>' +
-    '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + button('menu','Custom Field Tours','field-tours') + returnToCampaignButton() +
+    '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Mastery &amp; rewards','mastery','class="primary"') + button('menu','Field Command Gauntlets','gauntlets') + button('menu','Custom Field Tours','field-tours') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
     '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post per deployment: '+E.orderCapacity(profile,'field-supply-standard')+' orders · '+E.reserveCapacity(profile,'field-supply-standard')+' Reserve Activations.':'Build a Command Post to enable tactical orders and Reserve Activations.')+'</p></section>' + directiveSelector() + patrolSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
@@ -2148,7 +2238,7 @@ function operationMenu() {
           const previewMission=fieldPatrol?E.patrolMission(operation.id,fieldPatrol):fieldDirective?E.directiveMission(operation.id,fieldDirective):operation;
           const adaptive=E.adaptiveEligible(operation.id,operation.difficulty);
           const specialistRestricted=E.specialistEncounter(fieldPatrol)&&!adaptive;
-          return '<div class="record"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
+          return '<div class="record" data-reward-operation="'+operation.id+'" tabindex="-1"><h4>' + label + (record ? ' <span class="operation-cleared">Cleared</span>' : '') +
             '</h4><p>' + operation.objective + '</p>' + missionHonorsPanel(operation.id,true) +
             directiveStatus(profile,operation.id) +
             (fieldDirective?'<p class="directive-inline">'+(!directiveReady?'Locked · Clear this difficulty first.':directiveDone?'Directive cleared · standard replay rewards.':'First directive clear · +'+E.directiveReward+' Style Tokens.')+'</p>':'') +
@@ -4010,6 +4100,11 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
     const card=[...game.querySelectorAll('[data-objective-key]')].find(el=>el.dataset.objectiveKey===objectiveFocus);
     const target=card??game.querySelector('.objective-library h3');
     target?.setAttribute('tabindex','-1');target?.focus();objectiveFocus='';
+  } else if(rewardCatalogReveal){
+    game.querySelector('.reward-library h3')?.focus();rewardCatalogReveal=false;
+  } else if(rewardReveal){
+    const target=[...game.querySelectorAll('[data-reward-operation]')].find(el=>el.dataset.rewardOperation===rewardReveal);
+    target?.focus();rewardReveal='';
   } else if(revealObjectiveOperation){
     const target=game.querySelector('[data-objective-operation="'+revealObjectiveOperation+'"]');
     target?.focus();revealObjectiveOperation='';
@@ -4142,6 +4237,17 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if(operation.startsWith('reward-')){
+    if(!state&&!suspendedBattle&&menu==='mastery'){
+      if(operation==='reward-family-filter'&&(value==='all'||Object.values(E.operations).some(op=>op.group===value)))rewardFamily=value;
+      if(operation==='reward-difficulty'&&(value==='all'||Object.hasOwn(E.difficulties,value)))rewardDifficulty=value;
+      if(operation==='reward-status'&&Object.hasOwn(rewardStatusLabels,value))rewardStatus=value;
+      if(operation==='reward-focus'&&E.operationPlanningFocus.includes(value))rewardFocus=value;
+      if(operation==='reward-directive'&&(value===''||Object.hasOwn(E.fieldDirectives,value)))rewardDirective=value;
+      rewardPage=0;render();
+      [...game.querySelectorAll('[data-change^="reward-"]')].find(c=>c.dataset.change===operation)?.focus({preventScroll:true});
+    }return;
+  }
   if(operation.startsWith('equipment-')){
     if(!state&&!suspendedBattle&&menu==='equipment'){
       const focused=document.activeElement===event.target;equipmentEdit(operation,value,dataset,checked);render();
@@ -4369,6 +4475,9 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if(action.startsWith('reward-')){
+    if(!state&&!suspendedBattle&&menu==='mastery'){rewardPlannerAction(action,value);render();}return;
   }
   if(action.startsWith('equipment-')){
     if(!state&&!suspendedBattle){equipmentAction(action,value);render();}return;
