@@ -1,6 +1,26 @@
-> **Current build 0.68.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.69.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.69.0 · Lower Section Infrastructure Restoration & Power Routing Operations (Enhancement 066)**
+
+Open **Field Operations** after its campaign prerequisite. Three original optional mission families extend the catalog to **17 families / 68 variants**. Each requires at least two recruits and has Recruit, Agent (Standard), Veteran and Commander variants.
+
+| Mission | Unlock | Ordered objectives | Deadline (rounds, by difficulty) |
+| --- | --- | --- | --- |
+| Lumen Grid Restart | Service Line clear | Intake → upper or lower route → lampworks terminal | 18 / 17 / 17 / 16 |
+| Flowworks Service Restart | Blackout Junction clear | Intake → upper or lower distributor → flow regulator → service terminal | 20 / 19 / 19 / 18 |
+| Beaconline Reroute | Relay Under Siege clear | Intake → high or low path → phase regulator → beacon console | 20 / 19 / 19 / 18 |
+
+- Interact on or adjacent to the next unoccupied-by-enemy node, using one action per activation. The stage-two choice cannot be reversed during that attempt; its alternative is bypassed. Selecting a branch repositions exposed native arc tiles. Standing on an active arc at activation end inflicts 4 HP (2 with Guard); coincident directive hazards do not double the damage. Directive grounding suppresses its own overlay, not the native route hazard. Successful final activation shuts down native arcs and completes the mission even with surviving hostiles; total squad loss or expiry fails the mission without a clear reward. The deadline includes the final round.
+- Mission brief, Grid/3D markers, live stage, selected route, arc coordinates, remaining time and results identify what to do next. Checkpoints and archive use bounded ordered interaction receipts (stage node, actor, round and coordinates); validation rejects inconsistent stages, branch, deadline, actor and terminal evidence. Replays and backup validation recognize the new metrics. Receipts are game-state evidence, not cryptographic proof.
+- Existing first-clear, repeat, mastery, command objectives, alternate patrols, Field Directives, reward planner and custom Field Tours are extended to these operations. No new story chapter, external assets, dependencies or save key. Back up before switching; do not downgrade after generating new operation records.
+- **Qualification:** 426/426 game tests, including nine added tests. Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol variants with legal actions and a three-leg custom tour. Controlled settlement checks cover all 68 first/repeat and 272 first/repeat directive reward forecasts. Both editions rebuild deterministically. Actual human play with normally progressed recruits, Windows/mobile visual and hosted synchronization acceptance remain pending.
+
+**Paired qualification:** CIN Studios 1.31.0 backend 295/295 and interface 141/141; total **862/862** across both applications. All 268 published Studio source paths remain identical; the disposable test copy changes only its expected game-version assertion. Loopback integration: exact script/CSP parity, 30 readiness probes and zero blockers, prior package-library/localization workflows verified. Against verified published 0.68.0 engine: **589 existing deployment configurations, 27,835 identical action transitions, 266 identical accepted settlements and replay/journal records**. No owner data or real saves touched.
+
+
+---
 
 **Build 0.68.0 · Lower Section Containment & Defense Operations (Enhancement 064)**
 

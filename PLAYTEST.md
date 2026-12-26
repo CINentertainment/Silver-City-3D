@@ -1,3 +1,22 @@
+# Build 0.69.0 acceptance checklist — Lower Section Infrastructure Restoration & Power Routing Operations
+
+Use a disposable version-1 backup and a normally progressed squad. Automated prepared-squad tests do not establish representative player balance.
+
+- [ ] Verify standalone and integrated CIN Studios 1.31.0 build 0.69.0, preserved existing profile and campaign milestones.
+- [ ] Confirm Lumen Grid Restart unlocks after Service Line, Flowworks Service Restart after Blackout Junction and Beaconline Reroute after Relay Under Siege. Each has four difficulties and blocks solo deployment.
+- [ ] In each family activate only the next ready node; investigate locked, enemy-occupied, already active and bypassed nodes. Choose each branch on separate deployments and compare arc tiles; no mid-attempt change. Check Grid and Enhanced/Performance 3D markers, status text and keyboard/touch navigation.
+- [ ] End activation on native arcs with and without Guard. Verify 4/2 HP, non-stacking overlapping directive arc, Ground control suppressing only directive hazards. Verify arc updates after choosing a path.
+- [ ] Activate the final terminal while enemies survive. Verify success on the exact deadline and failure when incomplete or the squad is lost; no clear reward on failed runs.
+- [ ] Try all difficulties, four directives, alternate patrols, three-leg custom tour and normal first-clear/repeat/mastery rewards. Suspend after branch selection, reload, verify the exact node history, replay, archive and elapsed round.
+- [ ] Export and reimport a version-1 backup with restoration records; no downgrade after new records. Validate responsive/keyboard presentation, actual Windows/mobile rendering and hosted synchronization with a test account before deployment.
+
+Automated qualification: 426 game tests passed, including nine new tests; twelve base, 48 directive, 42 eligible patrol trials and three-leg tour using prepared synthetic squads. Actual human balance and visual/hosted acceptance are not claimed.
+
+**Paired qualification:** CIN Studios 1.31.0 backend 295/295 and interface 141/141; total **862/862** across both applications. All 268 published Studio source paths remain identical; the disposable test copy changes only its expected game-version assertion. Loopback integration: exact script/CSP parity, 30 readiness probes and zero blockers, prior package-library/localization workflows verified. Against verified published 0.68.0 engine: **589 existing deployment configurations, 27,835 identical action transitions, 266 identical accepted settlements and replay/journal records**. No owner data or real saves touched.
+
+
+---
+
 # Build 0.68.0 acceptance checklist — Lower Section Containment & Defense Operations
 
 Use a disposable backup and a normally progressed squad. These manual checks complement the automated synthetic tests.

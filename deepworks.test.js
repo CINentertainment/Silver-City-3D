@@ -217,6 +217,7 @@ function trialProfile(){
 }
 function goalTiles(state){
   const mission=E.battleMission(state);
+  if(mission.routing)return E.routingStatus(state).nodes.filter(n=>n.status==='ready'&&E.unitAt(state,n.x,n.y)?.side!=='enemy');
   const symbols=mission.commander?state.commander.relays:mission.tracePanels?
     Object.keys(mission.tracePanels).filter(s=>!state.traceActivated.includes(s)):mission.logisticsPack==='escort'?['S']:['Q'];
   const goals=[];
@@ -277,7 +278,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
       if(state.phase!=='battle')continue;
       positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
     }
-    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y));
+    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y)&&!E.routingHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
     if(mission.logisticsPack==='escort'&&(actor.civilian||(!foes.length&&state.searched.length))){
@@ -532,7 +533,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 56 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 68 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -587,7 +588,7 @@ test('Recon & Recovery pack: all 12 first clears and three mastery awards using 
 });
 test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
   let seed=53000;
-  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment)){
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing)){
     let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
     p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     for(const directive of ['reinforced','sealed','surge']){
@@ -708,4 +709,33 @@ test('Containment pack: seeded legal actions across non-grid directives and all 
       console.log('Containment patrol legal-action:',op.id,patrol,state.round);
     }
   }
+});
+
+test('Infrastructure restoration: all 12 base variants and all 36 non-grid directives using legal moves and actions',()=>{
+  let seed=66000;
+  for(const m of Object.values(E.operations).filter(o=>o.routing)){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+    for(const directive of ['', 'reinforced','sealed','surge']){
+      const {state,moves,interactions}=playTrial(p,m.id,m.difficulty,seed++,false,directive);
+      assert.equal(state.phase,'victory',JSON.stringify({id:m.id,directive,round:state.round,log:state.log.slice(0,12)}));
+      assert.ok(moves>0&&interactions===m.routing.stages.length);assert.ok(E.validTacticalState(state));
+      p=E.settle(state);assert.ok(p);assert.ok(E.validCampaignProgression(p));assert.ok(E.validBattleReplay(p));assert.ok(p.battleReplay?.mission===m.id);assert.ok(E.validRoutingArchive(p.runHistory[m.id][0],m.id));
+      console.log('Restoration legal-action:',m.id,directive||'base','rounds',state.round,'branch',E.missionSummary(state).routeBranch);
+    }
+  }
+});
+
+test('Infrastructure three-leg custom tour preserves exact route receipts, replay and ordinary rewards across save/reload',()=>{
+ let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+ const route=['field-restartgrid-standard','field-flowworks-veteran','field-beaconline-commander'];
+ p=E.registerFieldTour(p,route);assert.ok(p);
+ for(const [i,id] of route.entries()){
+   const {state,interactions}=playTrial(p,id,E.operations[id].difficulty,66800+i,false,'',false,false,false,'',false,true);
+   assert.equal(state.phase,'victory');assert.equal(interactions,E.operations[id].routing.stages.length);
+   p=E.settle(state);assert.ok(p);assert.ok(E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
+   assert.equal(p.fieldTour.results[i].last.won,true);
+   assert.ok(E.validRoutingArchive(p.runHistory[id][0],id));
+   p=JSON.parse(JSON.stringify(p));
+ }
+ assert.equal(E.fieldTourNext(p.fieldTour),-1);
 });

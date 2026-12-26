@@ -1,3 +1,15 @@
+# Silver City 3D · Build 0.69.0 · Lower Section Infrastructure Restoration & Power Routing Operations
+
+- Three original 11×8 maps and twelve difficulty variants: Lumen Grid Restart, Flowworks Service Restart, Beaconline Reroute. 17 operation families / 68 variants, minimum two recruits, exact existing campaign unlocks.
+- Ordered three- or four-stage restoration with one irreversible routing choice, native arc repositioning, Guard reduction, non-stacking directive hazard overlap, inclusive 16–20 round deadlines and final-node victory without requiring elimination. Grid Control affects the directive overlay only.
+- Bounded checkpoint and archive routing receipts plus replay metrics; validated stage order, branch, actor, location, deadline and terminal conditions. Both generated editions provide mission briefing, objective HUD, route and arc indicator, results, archive and suspend/resume. Normal rewards, mastery, command objectives, directives, alternate patrols, tours and backup flow retain existing semantics. No new external resources, story chapters, dependency or save key.
+- 426/426 game tests; nine added, expanded catalog coverage. All twelve base, 48 directive and 42 eligible alternate patrol trial configurations completed using seeded legal actions with prepared squads; three-leg custom tour. 68 ordinary first/repeat and 272 directive first/repeat controlled reward forecasts. Initial regression corrected an archive round-field typo, absent test-fixture records and outdated specialist/recon catalog counts; final suite clean. Human balance, Windows/mobile visual and hosted sync remain pending.
+
+**Paired qualification:** CIN Studios 1.31.0 backend 295/295 and interface 141/141; total **862/862** across both applications. All 268 published Studio source paths remain identical; the disposable test copy changes only its expected game-version assertion. Loopback integration: exact script/CSP parity, 30 readiness probes and zero blockers, prior package-library/localization workflows verified. Against verified published 0.68.0 engine: **589 existing deployment configurations, 27,835 identical action transitions, 266 identical accepted settlements and replay/journal records**. No owner data or real saves touched.
+
+
+--- 
+
 # Silver City 3D · Build 0.68.0 · Lower Section Containment & Defense Operations
 
 - Add Shelter Relay Defense, Twin Junction Hold and Pressure Lock Containment: 3 original 11×8 maps, 12 difficulty variants, 14 total families / 56 variants.
