@@ -453,3 +453,15 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .replay-metrics dd{margin:3px 0 0;font-size:1.1rem;font-weight:bold;font-variant-numeric:tabular-nums}
 .replay-panel .record{margin-bottom:12px;min-width:0;overflow-wrap:anywhere}
 @media(max-width:720px){.replay-split{grid-template-columns:minmax(0,1fr)}.replay-nav .row{flex-wrap:wrap}}
+
+/* 0.59.0 · Recruit service dossier */
+.career-header,.career-identity{display:grid;gap:.65rem;min-width:0}
+.career-header label{max-width:36rem;display:grid;gap:.45rem}
+.career-identity .recruit-header{align-items:center}
+.career-milestones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.6rem}
+.career-milestone{padding:.7rem;border-radius:8px;background:rgba(21,17,34,.46);border:1px solid rgba(172,146,224,.22);display:grid;gap:.55rem;min-width:0}
+.career-milestone strong,.career-milestone span{overflow-wrap:anywhere}
+.career-milestone progress{width:100%;height:.65rem;accent-color:#c6acef}
+.career-event{min-width:0;overflow-wrap:anywhere}
+.career-event-stats{font-variant-numeric:tabular-nums;color:#d7c9ed}
+@media(max-width:600px){.career-header label,.career-header select{max-width:100%;width:100%}.career-milestone .row{align-items:start;gap:.35rem}}

@@ -1938,7 +1938,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -4685,6 +4685,147 @@
   }
 
 
+  // Service dossiers are observational records, never a source of XP, rewards,
+  // permissions or combat stats. Start with the first real settlement in this
+  // build, even when the battle was suspended in an earlier version.
+  const careerLimit=10;
+  const careerBudget=150000;
+  const careerCounts=['attempts','wins','survived','measured','firstClears','eliteClears'];
+  const careerRoster=[...recruits,technician,...summonPool];
+  const careerExact=(v,keys)=>layoutObject(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  const careerHonorKeys=Object.keys(missionHonors);
+  const careerZero=keys=>Object.fromEntries(keys.map(k=>[k,0]));
+  const careerHonorList=e=>Array.isArray(e)&&new Set(e).size===e.length&&e.every(k=>Object.hasOwn(missionHonors,k));
+  const careerTotals=()=>careerZero(combatFields);
+  const careerRow=first=>({first,...careerZero(careerCounts),honors:careerZero(careerHonorKeys),branches:{},totals:careerTotals(),recent:[]});
+  const sameList=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+  function careerAdd(row,event){
+    row.attempts++;row.wins+=Number(event.won);row.survived+=Number(event.survived);
+    row.measured+=Number(event.combat!==null);row.firstClears+=Number(event.firstClear);
+    row.eliteClears+=Number(event.won&&['veteran','commander'].includes(event.difficulty));
+    for(const h of event.honors)row.honors[h]++;
+    const branch=row.branches[event.branch]??={attempts:0,wins:0};
+    branch.attempts++;branch.wins+=Number(event.won);
+    if(event.combat!==null)combatFields.forEach((k,i)=>row.totals[k]+=event.combat[i]);
+  }
+  function careerCombatValid(values){
+    if(values===null)return true;
+    if(!Array.isArray(values)||values.length!==combatFields.length||!values.every(combatCount))return false;
+    const r=Object.fromEntries(combatFields.map((k,i)=>[k,values[i]]));
+    return r.hits<=r.strikes&&r.criticalHits<=r.hits&&r.counterStrikes<=r.strikes&&r.finishes<=r.hits&&
+      r.damageDealt>=r.finishes&&(r.hits>0||r.damageDealt===0);
+  }
+  function careerEvent(run,id,unit){
+    const r=run.combat?.recruits?.[unit.id];
+    return {n:run.journalSequence,mission:id,difficulty:run.difficulty,won:run.won,
+      firstClear:run.firstClear,branch:unit.branch,survived:unit.hp>0,
+      honors:[...(run.honors??[])],combat:r?combatFields.map(k=>r[k]):null};
+  }
+  function validCareer(profile){
+    const c=profile.career;
+    if(c===undefined)return true;
+    if(!careerExact(c,['version','first','through','count','recruits'])||c.version!==1||
+      !positive(c.first)||!positive(c.through)||!positive(c.count)||c.first>c.through||
+      c.count>c.through-c.first+1||!layoutObject(profile.units)||!layoutObject(c.recruits)||
+      !profile.journal||!validJournal(profile)||c.through>profile.journal.total)return false;
+    const entries=Object.entries(c.recruits);
+    if(!entries.length||entries.length>careerRoster.length)return false;
+    const journal=new Map(profile.journal.entries.map(e=>[e.n,e]));
+    const details=new Map(Object.entries(profile.runHistory??{}).flatMap(([id,runs])=>runs
+      .filter(r=>positive(r.journalSequence)).map(r=>[r.journalSequence,{id,run:r}])));
+    const events=new Map();
+    let total=0,min=Infinity,max=0;
+    for(const [id,row] of entries){
+      const unit=careerRoster.find(u=>u.id===id);
+      if(!unit||!Object.hasOwn(profile.units,id)||!careerExact(row,['first',...careerCounts,'honors','branches','totals','recent'])||
+        !positive(row.first)||row.first<c.first||!careerCounts.every(k=>nonnegative(row[k]))||!row.attempts||row.attempts>c.count||
+        row.wins>row.attempts||row.survived>row.attempts||row.measured>row.attempts||
+        row.firstClears>row.wins||row.eliteClears>row.wins||
+        !careerExact(row.honors,careerHonorKeys)||!careerHonorKeys.every(k=>nonnegative(row.honors[k])&&row.honors[k]<=row.wins)||
+        !careerExact(row.totals,combatFields)||!combatFields.every(k=>nonnegative(row.totals[k])&&row.totals[k]<=row.measured*1000000000)||
+        row.totals.hits>row.totals.strikes||row.totals.criticalHits>row.totals.hits||
+        row.totals.counterStrikes>row.totals.strikes||row.totals.finishes>row.totals.hits||
+        row.totals.finishes>row.totals.damageDealt||(!row.totals.hits&&row.totals.damageDealt!==0)||
+        !layoutObject(row.branches)||!Object.keys(row.branches).length||
+        !Object.entries(row.branches).every(([branch,b])=>unit.branches.includes(branch)&&careerExact(b,['attempts','wins'])&&
+          positive(b.attempts)&&b.attempts<=row.attempts&&nonnegative(b.wins)&&b.wins<=b.attempts)||
+        Object.values(row.branches).reduce((n,b)=>n+b.attempts,0)!==row.attempts||
+        Object.values(row.branches).reduce((n,b)=>n+b.wins,0)!==row.wins||
+        !Array.isArray(row.recent)||row.recent.length!==Math.min(careerLimit,row.attempts))return false;
+      const recent=careerRow(row.first);
+      let prev=Infinity;
+      for(const e of row.recent){
+        if(!careerExact(e,['n','mission','difficulty','won','firstClear','branch','survived','honors','combat'])||
+          !positive(e.n)||e.n<row.first||e.n>c.through||e.n>=prev||
+          !journalMission(profile,e.mission)||!Object.hasOwn(difficulties,e.difficulty)||
+          (operations[e.mission]&&operations[e.mission].difficulty!==e.difficulty)||
+          typeof e.won!=='boolean'||typeof e.firstClear!=='boolean'||e.firstClear&&!e.won||
+          typeof e.survived!=='boolean'||!unit.branches.includes(e.branch)||
+          !careerHonorList(e.honors)||e.honors.length&&!e.won||!careerCombatValid(e.combat))return false;
+        if(e.won&&!clearedDifficulties(profile,e.mission).includes(e.difficulty))return false;
+        const j=journal.get(e.n),d=details.get(e.n);
+        if(j&&(j.mission!==e.mission||j.difficulty!==e.difficulty||j.won!==e.won||j.firstClear!==e.firstClear))return false;
+        if(d){
+          const r=d.run,member=Array.isArray(r.squad)?r.squad.find(u=>u?.id===id):null,telemetry=r.combat?.recruits?.[id];
+          if(d.id!==e.mission||r.difficulty!==e.difficulty||r.won!==e.won||r.firstClear!==e.firstClear||
+            !member||member.branch!==e.branch||!careerHonorList(r.honors??[])||!sameList(r.honors??[],e.honors)||
+            (telemetry?(e.combat===null||telemetry.survived!==e.survived||!sameList(combatFields.map(k=>telemetry[k]),e.combat)):e.combat!==null))return false;
+        }
+        const group=events.get(e.n)??{sample:e,count:0,standing:0};
+        if(group.sample.mission!==e.mission||group.sample.difficulty!==e.difficulty||group.sample.won!==e.won||
+          group.sample.firstClear!==e.firstClear||!sameList(group.sample.honors,e.honors))return false;
+        group.count++;group.standing+=Number(e.survived);events.set(e.n,group);
+        if(group.count>deploymentLimit||j&&(group.count>j.deployed||group.standing>j.standing||
+          group.count-group.standing>j.deployed-j.standing))return false;
+        careerAdd(recent,e);prev=e.n;
+      }
+      const missing=row.attempts-recent.attempts,oldMeasured=row.measured-recent.measured;
+      const oldWins=row.wins-recent.wins,oldSurvived=row.survived-recent.survived;
+      if(row.recent[0].n-row.first+1<row.attempts||
+        (missing===0?row.recent.at(-1).n!==row.first:row.recent.at(-1).n<=row.first)||
+        careerCounts.some(k=>row[k]<recent[k]||row[k]-recent[k]>missing)||
+        row.firstClears-recent.firstClears>oldWins||row.eliteClears-recent.eliteClears>oldWins||
+        oldWins<0||oldSurvived<0||oldMeasured<0||
+        careerHonorKeys.some(k=>row.honors[k]<recent.honors[k]||row.honors[k]-recent.honors[k]>row.wins-recent.wins)||
+        combatFields.some(k=>row.totals[k]<recent.totals[k]||row.totals[k]-recent.totals[k]>oldMeasured*1000000000)||
+        Object.entries(recent.branches).some(([k,b])=>!row.branches[k]||row.branches[k].attempts<b.attempts||
+          row.branches[k].wins<b.wins||row.branches[k].attempts-b.attempts>missing||
+          row.branches[k].wins-b.wins>oldWins||row.branches[k].wins-b.wins>row.branches[k].attempts-b.attempts))return false;
+      total+=row.attempts;min=Math.min(min,row.first);max=Math.max(max,row.recent[0].n);
+    }
+    const last=events.get(c.through),j=journal.get(c.through);
+    return total>=c.count&&total<=c.count*deploymentLimit&&min===c.first&&max===c.through&&events.size<=c.count&&
+      (!j||last.count===j.deployed&&last.standing===j.standing)&&JSON.stringify(c).length<=careerBudget;
+  }
+  function recordCareer(profile,state,run,previousValid){
+    if(!previousValid||!positive(run.journalSequence))return;
+    const n=run.journalSequence;
+    const current=profile.career;
+    if(current&&n<=current.through)return;
+    const next=current?copy(current):{version:1,first:n,through:n,count:0,recruits:{}};
+    const squad=state.units.filter(u=>u.side==='ally'&&!u.civilian);
+    if(!squad.length||new Set(squad.map(u=>u.id)).size!==squad.length)return;
+    for(const u of squad){
+      if(!careerRoster.some(r=>r.id===u.id&&r.branches.includes(u.branch))||!Object.hasOwn(profile.units,u.id))return;
+      const e=careerEvent(run,state.episode,u),row=next.recruits[u.id]??=careerRow(n);
+      careerAdd(row,e);row.recent=[e,...row.recent].slice(0,careerLimit);
+    }
+    next.through=n;next.count++;
+    if(validCareer({...profile,career:next}))profile.career=next;
+  }
+  // Deterministic descriptive accomplishments from recorded service only.
+  function careerMilestones(row){
+    if(!row)return [];
+    const t=row.totals;
+    return [
+      ['First deployment',row.attempts,1],['First clearance',row.wins,1],
+      ['Field experience',row.attempts,10],['Seasoned service',row.wins,10],
+      ['Elite deployments cleared',row.eliteClears,3],['Survived deployments',row.survived,10],
+      ['Field medic · HP restored',t.healing,100],['Direct finishes',t.finishes,20],
+      ['Objective interactions',t.interactions,10],['Squad coordination',t.assists+t.orders+t.links+t.reserves,15]
+    ].map(([label,value,target])=>({label,value,target,achieved:value>=target}));
+  }
+
   function archiveRun(profile, state, details = {}) {
     const history = profile.runHistory ??= {};
     const previous = history[state.episode] ?? [];
@@ -4712,8 +4853,10 @@
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
     };
+    const careerValid=validCareer(profile);
     recordJournal(profile,state.episode,run);
     history[state.episode] = [run, ...previous].slice(0, archiveLimit);
+    recordCareer(profile,state,run,careerValid);
     archiveReplay(profile,state,run);
     return profile;
   }
@@ -5002,7 +5145,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,

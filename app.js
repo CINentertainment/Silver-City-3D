@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.58.0';
+const buildNumber = '0.59.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const paceKey = 'silver-city-battle-pace';
 const cameraKey = 'silver-city-battle-camera';
@@ -22,6 +22,7 @@ let decorSelection = 'bed';
 let archiveMission = 'rescue';
 let archiveContextIndex = 0;
 let replayIndex = 0;
+let careerRecruit = 'rook';
 let archiveReveal = '';
 let journalSection = 'timeline';
 let journalCategoryFilter = 'all';
@@ -166,7 +167,8 @@ function sameGauntletCheckpoint(battle,campaign) {
 
 function sameJournalCheckpoint(battle,campaign) {
   return E.validJournal(campaign)&&E.validJournal(battle.snapshot)&&
-    JSON.stringify(battle.snapshot.journal??null)===JSON.stringify(campaign.journal??null);
+    JSON.stringify(battle.snapshot.journal??null)===JSON.stringify(campaign.journal??null)&&
+    JSON.stringify(battle.snapshot.career??null)===JSON.stringify(campaign.career??null);
 }
 
 function load() {
@@ -903,8 +905,81 @@ function openJournalArchive(value){
   menu='archive';return true;
 }
 
+function careerResultPanel(){
+  if(!state?.settled||!profile.career||!E.validCareer(profile))return '';
+  const n=profile.runHistory?.[state.episode]?.[0]?.journalSequence;
+  if(!n||profile.career.through!==n)return '';
+  const recorded=state.units.filter(u=>u.side==='ally'&&!u.civilian&&profile.career.recruits[u.id]?.recent[0]?.n===n);
+  if(!recorded.length)return '';
+  const milestones=recorded.flatMap(u=>{
+    const prior=new Set(E.careerMilestones(state.snapshot.career?.recruits[u.id]).filter(m=>m.achieved).map(m=>m.label));
+    return E.careerMilestones(profile.career.recruits[u.id]).filter(m=>m.achieved&&!prior.has(m.label)).map(m=>[u.name,m.label]);
+  });
+  return '<section class="record career-result"><h3>Recruit service records updated</h3><p>'+recorded.length+' '+(recorded.length===1?'recruit':'recruits')+' added this settled deployment to their service history.</p>'+
+    (milestones.length?'<h4>New recorded milestones</h4><ul>'+milestones.map(([name,m])=>'<li>'+journalEscape(name)+' · '+journalEscape(m)+'</li>').join('')+'</ul>':'')+
+    '<p class="muted">Descriptive accomplishments only; ordinary campaign rewards are unchanged.</p></section>';
+}
+function careerMenu(){
+  const roster=E.roster(profile),c=profile.career;
+  if(!E.validCareer(profile))return '<section class="panel"><h2>Recruit Service Records</h2><p role="alert" class="notice">Service record data is invalid. Existing campaign progression and other mission records remain independent. Restore a valid save backup to recover these dossiers.</p>'+button('menu','Open mission archive','archive')+'</section>';
+  const selected=roster.find(u=>u.id===careerRecruit)??roster[0];
+  if(!selected)return '<section class="panel"><h2>Recruit Service Records</h2><p>No recruited squad members.</p></section>';
+  careerRecruit=selected.id;
+  const row=c?.recruits[selected.id],loadout=profile.units[selected.id];
+  const facts=(entries)=>'<div class="performance-metrics">'+entries.map(([label,value])=>'<div><small>'+journalEscape(label)+'</small><strong>'+journalEscape(value)+'</strong></div>').join('')+'</div>';
+  const journalTotal=Number.isSafeInteger(profile.journal?.total)&&profile.journal.total>=0?profile.journal.total:0;
+  const gaps=c?Math.max(0,journalTotal-c.first+1-c.count):0;
+  const header='<section class="panel career-header"><h2>Recruit Service Records &amp; Career Progression</h2>'+
+    '<p>Review the actual recorded service of every recruited squad member. Campaign, Field Operations, challenge attempts and Gauntlet legs enter the record only when settled.</p>'+
+    facts([['Recorded field attempts',c?.count??0],['Recruits with records',Object.keys(c?.recruits??{}).length+' / '+roster.length],
+      ['Earlier journal attempts excluded',c?c.first-1:journalTotal],['Unrecorded later journal attempts',gaps]])+
+    '<p class="muted">Lifetime totals begin with service recording in 0.59.0, not the beginning of an older campaign. Unfinished, abandoned, training, Academy, Workshop and expedition activity are excluded. Career milestones are descriptive; they grant no new stats, currency, ranks or unlocks.</p>'+
+    '<label>Recruit dossier '+select('career-recruit',roster.map(u=>option(u.id,journalEscape(u.name)+(c?.recruits[u.id]?' · '+c.recruits[u.id].attempts+' recorded':' · no record'),selected.id)).join(''),'Recruit dossier')+'</label>'+
+    '<div class="row">'+button('menu','Manage squad','squad')+button('menu','Open campaign journal','journal')+'</div></section>';
+  const identity='<section class="panel career-identity"><div class="recruit-header">'+portrait(selected)+'<div><h3>'+journalEscape(selected.name)+'</h3><small class="unit-color '+selected.spirit.toLowerCase()+'">'+journalEscape(selected.spirit)+' · '+recruitStars(selected)+'</small><p class="role">'+journalEscape(selected.bio??squadRoles[selected.id]??'Field recruit')+'</p></div></div>'+
+    facts([['Current level',loadout.level],['Promotion',loadout.promotion+' / '+E.promotionMax],['Current branch',loadout.branch],['Weapon tier',loadout.tier]])+
+    '<p class="muted">Current loadout and levels are existing campaign progression, independent of recorded service history.</p></section>';
+  if(!row)return header+identity+'<section class="panel"><h3>Service history</h3><p>No recorded deployments for this recruit yet. Deploy this recruit and settle a real field attempt to begin a dossier. Earlier records remain in the mission archive.</p></section>';
+  const outcomes=facts([['Deployments',row.attempts],['Cleared',row.wins],['Failed',row.attempts-row.wins],
+    ['Clear rate',percent(row.wins,row.attempts)],['Standing at outcome',row.survived+' / '+row.attempts],
+    ['First clear participation',row.firstClears],['Veteran / Commander clears',row.eliteClears],
+    ['Combat measured',row.measured+' / '+row.attempts]]);
+  const combat=row.measured?facts(tacticalMetrics(row.totals))+
+    '<details class="record"><summary>More contribution statistics</summary>'+facts([
+      ['Direct critical hits',row.totals.criticalHits],['Counter strikes',row.totals.counterStrikes],
+      ['Interactions',row.totals.interactions],['Guard actions',row.totals.guards],['Overwatch set',row.totals.overwatch],
+      ['Handoffs',row.totals.handoffs],['Assists',row.totals.assists],['Tactical orders',row.totals.orders],
+      ['Links initiated',row.totals.links],['Reserve activations',row.totals.reserves]])+'</details>':
+    '<p class="muted">No combat measurements recorded. Outcome and participation counts are still valid.</p>';
+  const branches=selected.branches.map(branch=>{
+    const b=row.branches[branch];
+    return [journalEscape(branch),b?.attempts??0,b?.wins??0,b?percent(b.wins,b.attempts):'—',journalEscape(loadout.progress?.[branch]??0)];
+  });
+  const honors=Object.entries(E.missionHonors).map(([id,h])=>[journalEscape(h.title),row.honors[id]]);
+  const milestones=E.careerMilestones(row);
+  const recent=row.recent.map(e=>{
+    const mission=E.missionFor(e.mission), retained=(profile.runHistory?.[e.mission]??[]).some(r=>r.journalSequence===e.n);
+    const t=e.combat?Object.fromEntries(E.combatFields.map((k,i)=>[k,e.combat[i]])):null;
+    return '<article class="journal-entry career-event"><header class="row spread"><div><p class="tag">Attempt '+e.n+' · '+journalCategories[E.journalCategory(e.mission)]+'</p><h4>'+journalEscape(mission.title)+'</h4></div><span class="journal-status '+(e.won?'cleared':'failed')+'">'+(e.won?'Cleared':'Failed')+'</span></header>'+
+      '<p>'+journalEscape(E.difficulties[e.difficulty].label)+' · '+journalEscape(e.branch)+' · '+(e.survived?'Standing':'Down')+(e.firstClear?' · First clear':'')+'</p>'+
+      (t?'<p class="career-event-stats">Hits '+t.hits+'/'+t.strikes+' · HP dealt '+t.damageDealt+' · HP restored '+t.healing+' · Finishes '+t.finishes+'</p>':'<p class="muted">Combat not measured for this deployment.</p>')+
+      (e.honors.length?'<p>Squad honors: '+e.honors.map(k=>journalEscape(E.missionHonors[k].title)).join(' · ')+'</p>':'')+
+      (retained?button('career-archive','Open after-action report',e.mission+':'+e.n):'<small class="muted">Detailed mission report no longer retained.</small>')+'</article>';
+  }).join('');
+  return header+identity+'<section class="panel"><h3>Recorded service outcomes</h3>'+outcomes+
+    '<p class="muted">First and latest recorded participation: attempts '+row.first+' and '+row.recent[0].n+'. Standing is HP above zero at settlement, including extracted allies. A squad clear need not mean this recruit survived.</p>'+
+    '<h3>Combat contribution totals</h3>'+combat+'<p class="muted">Measured attempts only; direct hits, HP changed, movement and actions reflect existing combat telemetry. No missing combat is treated as measured zero.</p></section>'+
+    '<section class="panel"><h3>Weapon-branch service</h3>'+tacticalTable('Recorded deployments by fielded branch',['Branch','Deployments','Clears','Clear rate','Current mastery clears'],branches)+
+    '<h3>Squad honor participation</h3>'+tacticalTable('Deployments with a recorded squad honor',['Honor','Participations'],honors)+
+    '<p class="muted">These are appearances in honored squad deployments, not unique personal awards. Current mastery may include service before dossier recording.</p></section>'+
+    '<section class="panel"><h3>Career milestones</h3><div class="career-milestones">'+milestones.map(m=>
+      '<article class="career-milestone"><div class="row spread"><strong>'+journalEscape(m.label)+'</strong><span class="journal-status '+(m.achieved?'cleared':'')+'">'+(m.achieved?'Achieved':m.value+' / '+m.target)+'</span></div>'+
+      '<progress value="'+Math.min(m.value,m.target)+'" max="'+m.target+'" aria-label="'+journalEscape(m.label)+' milestone"></progress></article>').join('')+
+    '</div></section><section class="panel"><h3>Recent service</h3><p class="muted">Latest '+row.recent.length+' of '+row.attempts+' recorded deployments; lifetime totals retain older contributions after these summaries roll off.</p><div class="journal-list">'+recent+'</div></section>';
+}
+
 const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
-  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', archive: 'Archive', replay: 'Battle Replay' };
+  summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
   return '<div class="row" role="group" aria-label="Audio settings">' +
@@ -1307,6 +1382,7 @@ function hub() {
   if (menu === 'archive') return top + archiveMenu();
   if (menu === 'replay') return top + replayMenu();
   if (menu === 'journal') return top + journalMenu();
+  if (menu === 'career') return top + careerMenu();
   if (menu === 'challenges') return top + challengeMenu();
   if (menu === 'training') return top + trainingMenu();
   if (menu === 'academy') return top + academyMenu();
@@ -2369,7 +2445,7 @@ function prepare(squadOnly = false) {
     const stats = E.stats({ ...unit, ...loadout, status: {} });
     html += '<section class="panel"><div class="recruit-header">' + portrait(unit) + '<div><h3>' + unit.name + '</h3><small class="unit-color ' +
       unit.spirit.toLowerCase() + '">' + unit.spirit + ' · Lv ' + loadout.level + ' · ' + recruitStars(unit) + '</small>' +
-      '<p class="role">' + (unit.bio ?? squadRoles[unit.id]) + '</p></div></div>' + promotionMeter(loadout) +
+      '<p class="role">' + (unit.bio ?? squadRoles[unit.id]) + '</p></div></div>' + promotionMeter(loadout) + button('career-open','View service record',unit.id) +
       '<label><input type="checkbox" data-change="deploy-unit" data-id="' + unit.id + '"' +
       (loadout.deployed ? ' checked' : assigned.length >= E.deploymentLimit || E.expeditionAway(profile, unit.id) ? ' disabled' : '') +
       '> ' + (loadout.deployed ? 'Deployed' : E.expeditionAway(profile, unit.id) ? 'On expedition' : 'Reserve') + '</label><label>Weapon branch ' +
@@ -3250,6 +3326,7 @@ function results() {
       (state.honorCosmetics?.length?'<p class="gain">Armory unlocked · '+state.honorCosmetics.map(id=>E.cosmetics[id].name).join(' · ')+'</p>':'')+'</section>':'') +
     linkHistory(state.links?.used,new Map(state.units.map(u=>[u.id,u.name])))+
     reserveHistory(state.reserve?.used,new Map(state.units.map(u=>[u.id,u.name])))+
+    careerResultPanel() +
     (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
@@ -3263,7 +3340,7 @@ function results() {
     (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery || mission.escalation) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
-    (state.replay&&profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)?button('results-replay','Review recorded battle','','class="primary"'):'') + button('results-journal','View campaign journal') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
+    (state.replay&&profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)?button('results-replay','Review recorded battle','','class="primary"'):'') + button('results-journal','View campaign journal') + button('results-career','View recruit service records') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
 }
 
 function nextEpisode(id) {
@@ -3569,6 +3646,9 @@ game.addEventListener('change', event => {
     if(operation==='journal-difficulty'&&(value==='all'||Object.hasOwn(E.difficulties,value)))journalDifficulty=value;
     journalPage=0;render();return;
   }
+  if (operation==='career-recruit'&&!state&&!suspendedBattle&&menu==='career') {
+    if(E.roster(profile).some(u=>u.id===value))careerRecruit=value;render();return;
+  }
   if (operation === 'replay-event' && !state && menu === 'replay') {
     const i=Number(value);if(Number.isSafeInteger(i)&&i>=0&&i<(profile.battleReplay?.frames.length??0))replayIndex=i;render();return;
   }
@@ -3743,7 +3823,7 @@ game.addEventListener('click', event => {
     if(state)wireAnimations(state);
     resetControls();render();return;
   }
-  if(state?.workshop&&['deploy','retry','abort','prep','next','suspend-battle','results-journal','results-home','review-loadout','yard-open','readiness-operations'].includes(action))return;
+  if(state?.workshop&&['deploy','retry','abort','prep','next','suspend-battle','results-journal','results-career','results-home','review-loadout','yard-open','readiness-operations'].includes(action))return;
   if (!state && menu === 'journal' && action.startsWith('journal-')) {
     if(action==='journal-section'&&Object.hasOwn(journalSections,value)){
       journalSection=value;journalPage=0;journalDossier='';
@@ -3759,6 +3839,19 @@ game.addEventListener('click', event => {
       episode=value;menu='campaign';rememberBriefing();reconEnemy='';swapRecruit='';
     }
     render();return;
+  }
+  if(!state&&!suspendedBattle&&['squad','campaign'].includes(menu)&&action==='career-open'){
+    if(E.roster(profile).some(u=>u.id===value)){careerRecruit=value;menu='career';hubNotice='';}
+    render();return;
+  }
+  if(!state&&menu==='career'&&action==='career-archive'&&E.validCareer(profile)){
+    const e=profile.career?.recruits[careerRecruit]?.recent.find(r=>r.mission+':'+r.n===value);
+    if(e&&(profile.runHistory?.[e.mission]??[]).some(r=>r.journalSequence===e.n))openJournalArchive(value);
+    render();return;
+  }
+  if(action==='results-career'&&state&&!state.practice&&!state.workshop&&!state.academy&&state.settled&&state.phase!=='battle'){
+    careerRecruit=state.units.find(u=>u.side==='ally'&&!u.civilian)?.id??'rook';
+    state=null;menu='career';resetControls();render();return;
   }
   if (!state && menu==='replay' && action==='replay-step') {
     const i=Number(value);if(Number.isSafeInteger(i)&&i>=0&&i<(profile.battleReplay?.frames.length??0))replayIndex=i;render();return;

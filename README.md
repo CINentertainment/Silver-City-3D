@@ -1,6 +1,21 @@
-> **Current build 0.58.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.59.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.59.0 · Recruit Service Records & Career Progression (Enhancement 046)**
+
+Open **Service Records** from Field Command, choose a recruit, or open a dossier from Squad, Campaign preparation or a settled field result.
+
+- Persistent individual service totals: settled deployments, clear/failure counts, clear rate, surviving at outcome, first-clear participation, Veteran/Commander clears, weapon-branch participation, and participation in the existing squad's earned mission honors. The current level, promotion, branch, tier and branch mastery are displayed independently of career statistics.
+- Per-recruit cumulative actual combat telemetry (strikes/hits, enemy HP removed, HP lost/restored, direct finishes, movement, supplies, interactions, and other tactical contributions). Legacy suspended missions can record actual participation and final survival without claiming missing combat measurements. The UI shows measured-attempt coverage explicitly.
+- Ten descriptive career milestones earned from recorded service, including first deployment/clear, experience, elite clears, survival, healing, finishes, interactions and coordination. Result view identifies newly achieved milestones; none unlock mechanics, modify recruits or change campaign rewards.
+- Retains the latest ten individual deployment summaries, including branch, mission, difficulty, outcome, recorded contribution, and squad honor participation. Link to the matching detailed after-action archive only while it is retained. Totals persist beyond individual summaries and the existing journal/archive retention limits. No previous history is inferred; if a prior executable preserved optional fields but created journal-only attempts, the gap is displayed instead of retroactively crediting them.
+- Records update once when a real campaign, Field Operation, challenge or Gauntlet leg settles; reserve/expedition members not deployed are excluded. Training, Workshop, Academy, expeditions, unfinished and abandoned battles do not create service records. The current save key, optional version-1 backup format and suspended checkpoint remain compatible. Career state is validated against retained journal and archive evidence, bounded to 150,000 serialized characters and ten recent summaries per recruited character; malformed optional data is isolated, not repaired or silently overwritten. Recover using an intact backup. Validation is structural, not cryptographic proof of past local gameplay.
+- No new server, service, asset or dependency. Service history is private campaign save data and does not change the original story, recruit roster, AI or rewards.
+
+**Qualification:** 312/312 game tests, 218/218 paired CIN Studios 1.21.0 Python tests against their exact 0.58.0 pinned game fixture, and 94/94 Studio DOM tests (624/624 combined). The actual 0.59.0 game was separately served by unchanged Studio 1.21.0: successful isolated launcher, game script/CSP parity, readiness audit with 21 probes and zero blockers, and owner checklist stale-invalidation workflow. Against authenticated 0.58.0 source, 240 legacy configurations plus 24 corrected Glassline fixture rechecks, 16,434 exact action transitions, and 113 accepted settlements with identical non-career state and valid career records. Both engines rejected the same 19 initially inconsistent Glassline fixture terminals; correction qualified all 19. Deterministic HTML builds. Actual interactive Windows visual/keyboard, representative human play and hosted deployment acceptance remain pending; browser binary unavailable in this test environment.
+
+---
 
 **Build 0.58.0 · Battle Replay & Tactical Review (Enhancement 044)**
 

@@ -76,7 +76,7 @@ test('timeline retention is global and independent of the existing per-mission d
 
 test('legacy saves keep old archives and records unchanged without inferred chronology',()=>{
   let p=settle(E.newProfile());
-  delete p.journal;delete p.runHistory.rescue[0].journalSequence;delete p.runHistory.rescue[0].combat;
+  delete p.career;delete p.journal;delete p.runHistory.rescue[0].journalSequence;delete p.runHistory.rescue[0].combat;
   p=E.copy(p);
   const snapshot=E.copy(p);
   assert.ok(E.validCampaignProgression(p));

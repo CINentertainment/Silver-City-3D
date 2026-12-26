@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.59.0 · Recruit Service Records & Career Progression
+
+- Persistent per-recruit settled deployment, clearance and survival totals, first/elite clears, branch service, squad honor participation, exact measured combat contribution, ten descriptive milestones and latest ten personal deployment summaries.
+- Accessible read-only dossiers from the main menu, squad and field results; current levels and mastery shown separately; exact links to retained mission reports. Legacy saves and missed-recording gaps are explicit rather than inventing past service. Abandoned, unfinished, practice and expedition activity excluded. No reward, combat, story, save-key, or server change.
+- 312 game, 218 Studio backend (pinned 0.58 fixture) and 94 Studio DOM tests passed (624 combined). 16,434 exact action transitions and 113 accepted settlement comparisons against 0.58.0; 19 initial inconsistent fixtures rejected by both, then corrected and passed. Deterministic builds; actual 0.59 paired local HTTP/launch/CSP and readiness audit passed. Actual Windows interactive visual/human play and hosted acceptance pending.
+
+---
+
 # Silver City 3D · Build 0.58.0 · Battle Replay & Tactical Review
 
 - New read-only replay timeline with deployment, accepted squad actions, grouped enemy activations, and terminal outcome. Recorded battlefield positions, HP, stances, objective state, actual log lines, per-event changes and squad performance. Navigation from the result and After-Action Archive.

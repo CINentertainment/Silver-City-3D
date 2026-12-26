@@ -77,7 +77,7 @@ test('invalid telemetry rejects malformed version, roster, counts, and impossibl
   delete a.runHistory.rescue[0].combat;
   // Replay is independent observational data; compare all gameplay/reward fields.
   assert.ok(E.validBattleReplay(a)&&E.validBattleReplay(b));
-  delete a.battleReplay;delete b.battleReplay;assert.deepEqual(a,b);
+  delete a.battleReplay;delete b.battleReplay;delete a.career;delete b.career;assert.deepEqual(a,b);
   const bad=E.copy(b.runHistory.rescue[0]);bad.combat=report;bad.combat.recruits.rook.survived=false;
   assert.equal(E.validCombatArchive(bad),false);
 });

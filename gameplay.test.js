@@ -1075,7 +1075,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
 
   test(file+' journal pagination, old save migration, and suspended snapshot relationship',()=>{
     let p=E.newProfile(),s=E.start(p);s.phase='victory';p=E.settle(s);
-    delete p.journal;delete p.runHistory.rescue[0].journalSequence;
+    delete p.career;delete p.journal;delete p.runHistory.rescue[0].journalSequence;
     let game=openGame(file,new Map([[saveKey,JSON.stringify(p)]]));
     game.click('menu','journal');
     assert.match(game.panel.innerHTML,/Earlier detailed records \(not ordered\)/);

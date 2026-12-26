@@ -1,3 +1,14 @@
+# Build 0.59.0 acceptance checklist — Recruit Service Records & Career Progression
+
+- Export a version-1 backup before upgrading. Open Service Records with a fresh or older save. Confirm the full existing recruited roster appears, current levels/mastery remain intact, and no historical career entries are inferred.
+- Settle a clear and failure, with different deployed weapons, different roster membership, a downed recruit and ordinary actual combat actions. Compare personal deployment totals, branch, standing, first/elite clear and direct contributions to the matching After-Action Archive. Confirm reserve and away recruits receive no record and descriptive milestones do not grant any reward.
+- Complete a Field Operation, a challenge and a Gauntlet leg. Confirm each counts once. Start and abandon a mission, complete Training, Workshop, Academy, and claim an expedition: none adds career service.
+- Suspend and reload a real deployment, finish it and verify exactly one result. A legacy checkpoint lacking combat telemetry records actual survival/outcome only; measured-attempt coverage stays accurate. Confirm the result milestone panel reflects only newly reached thresholds.
+- After more than ten recorded attempts for one recruit, check the personal history rolls off while cumulative totals persist. The exact detailed after-action link is offered only while its report is retained. Preserve old career history when using the ordinary portable backup; reject malformed fields or mismatched suspension snapshots.
+- In standalone and Studio-served editions, inspect actual Windows browser navigation, keyboard focus, table scroll, progress bar labels, wide and narrow layouts. The automated DOM and parity tests do not replace representative human play or live hosted acceptance.
+
+---
+
 # Build 0.58.0 acceptance checklist — Battle Replay & Tactical Review
 
 - Start a real mission with an existing or clean campaign. Move, strike, use a field item, Guard, end activation and let an opposing activation resolve. Interact with the mission objective. Finish successfully or fail; open the new result action and compare the exact observed positions, HP, counters, event logs and objective changes against the live battle. Confirm invalid actions and previews create no events.
