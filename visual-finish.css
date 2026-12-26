@@ -485,3 +485,31 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .tactical-high-visibility .fallback-board .cell.keyboard-cursor.target{outline-style:double;outline-width:5px}
 @media(max-width:550px){.tactical-navigation-controls button{flex:1 1 44%;min-height:44px}.tactical-navigator{padding:9px}}
 @media(forced-colors:active){.scene .tile-hit.keyboard-cursor,.fallback-board .cell.keyboard-cursor{outline:3px solid Highlight!important;forced-color-adjust:auto}}
+
+/* 0.61 · Command objectives — use the existing CIN palette and controls. */
+.objectives-home,.objectives-header,.objective-lane,.objective-library{margin-block:12px}
+.objective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.objective-card{padding:16px;border:1px solid #564868;border-radius:10px;background:linear-gradient(145deg,#262138,#1a1926);min-width:0;display:flex;flex-direction:column;gap:8px}
+.objective-card h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.objective-card p{margin:0;overflow-wrap:anywhere}
+.objective-status{font-size:.77rem;font-weight:700;border:1px solid #7c6c96;border-radius:5px;padding:4px 8px;color:#e6d8ff;white-space:normal}
+.objective-status.complete{border-color:#b5a2eb;color:#e9e1ff;background:#392d55}
+.objective-status.ready{border-color:#a690bf;color:#e1ccff}
+.objective-status.blocked{border-color:#b68a64;color:#ffdfb7}
+.objective-checks{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.objective-checks li{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #554765}
+.objective-checks strong{font-size:.85rem;text-align:right}
+.objective-met strong{color:#d6c3ff}.objective-unmet strong{color:#ffddb8}
+.objective-actions{margin-top:auto;flex-wrap:wrap}
+.objective-actions button,.objective-pagination button,.objectives-home button{min-height:38px}
+.objective-filters{flex-wrap:wrap;align-items:end;gap:12px}
+.objective-filters label{display:grid;gap:4px;min-width:min(160px,100%)}
+.objective-filters select{max-width:100%}
+.objective-preview{padding-left:20px;margin-bottom:0}.objective-preview small{color:#c2afd9;margin-left:6px}
+.objective-pagination{margin-top:14px;justify-content:center;align-items:center}
+.objective-card button:focus-visible,.objective-filters select:focus-visible,[data-objective-operation]:focus-visible{outline:3px solid #e1c4ff;outline-offset:3px}
+@media (max-width:540px){.objective-card{padding:12px}.objective-actions button{flex:1 1 132px}.objective-filters label{flex:1 1 100%}}
+@media(forced-colors:active){.objective-card,.objective-status,.objective-checks li{border-color:CanvasText}.objective-card button:focus-visible,.objective-filters select:focus-visible,[data-objective-operation]:focus-visible{outline-color:Highlight}}
+
+.objective-card:focus-visible,.objective-library h3:focus-visible{outline:3px solid #e1c4ff;outline-offset:3px}
+@media(forced-colors:active){.objective-card:focus-visible,.objective-library h3:focus-visible{outline-color:Highlight}}

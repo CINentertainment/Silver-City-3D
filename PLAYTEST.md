@@ -1,3 +1,15 @@
+# Build 0.61.0 acceptance checklist — Campaign Command Objectives & Progress Tracker
+
+- Export a normal version-1 backup before updating. On a fresh and established campaign, open Objectives from Home and the main navigation. Track short- and long-term goals, move them between priorities, remove and re-add, filter categories, recruit and status, page through the catalog and check the 12-pin cap. Reload both playable editions and verify the same campaign and pins.
+- Track the opening rescue and a locked later mission; open the next available prerequisite briefing without deploying. Clear several difficulties (including the same one twice) and confirm mastery uses distinct existing difficulty clears. Check Field Operation family progression, the Annex decision, the chosen route only, and the later gated arcs.
+- Track a recruit level, weapon-branch tier-3 unlock and specialization. Progress each by ordinary gameplay. Confirm the tracker never automatically equips a weapon or selects a specialization. Check an away recruit and return from an expedition.
+- Track gear purchase and refinement. Review level, exact credit/alloy cost, ownership and Workshop level; spend currency elsewhere and confirm that outstanding requirements change. Acquire/refine with the existing loadout controls, not the objective board. A completed ownership goal remains complete without reserving credits.
+- Save squad supply targets containing duplicate items; allocate some items, consume them, restock using existing controls, and test stock shortage, no free slots, empty targets, missing plans and changing deployed recruits. Readiness should not complete when there are no meaningful targets.
+- Check pin actions are unavailable for active/suspended battles. Suspend and reload a real game, settle it, and check goals update without duplicate progression or rewards. Export/import ordinary backup with pins. A malformed objective import must be rejected; if using a deliberately damaged disposable local fixture, confirm the explicit metadata-only reset and cancellation.
+- On actual Windows/Edge and a narrow mobile view, inspect the board, styled controls, wrapping, focus after moving/removing a pin, filter labels, keyboard access and high-contrast mode. Verify direct navigation and actual assistive-technology announcements. The automated VM harness is not a substitute for human/browser acceptance.
+
+---
+
 # Build 0.60.0 acceptance checklist — Tactical Controls & Accessibility
 
 - Export an ordinary version-1 save backup first. Open standalone and integrated game editions, deploy and use Tab to enter the map once. Tab and Shift+Tab leave without a keyboard trap. Test Home, arrows across all four coordinate directions and edges, wall/deep-water skipping, Page Up/Page Down wrap and no-target feedback. No action or movement should be spent merely navigating.

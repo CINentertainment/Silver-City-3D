@@ -1,6 +1,19 @@
-> **Current build 0.60.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.61.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.61.0 · Campaign Command Objectives & Progress Tracker (Enhancement 050)**
+
+Open **Objectives** from the main menu or the Command objectives panel on Home. Pin up to 12 objectives, organized into short- and long-term priorities. These are player-selected priorities, not deadlines or new quests.
+
+- Browse campaign first clears and all-difficulty mastery, the Annex aftermath (without revealing the unchosen route), Field Operation mastery, recruited characters’ level 3/5/7 and branch tier-3 unlocks, specialization selection, gear acquisition/refinement, and deployed squad supply targets. Filter by objective category, recruit and status; browse eight untracked suggestions per page. Locked campaign prerequisites point to the next available briefing.
+- Each card shows live completion and requirement counts, applicable credit and Field Alloy deficits, Workshop level, recruit availability, and actual supply coverage. Supply readiness accounts for shared stock, duplicate item targets, capacity and missing plans; it is not a promise of mission success. Available balances are not reserved across pins; gear costs exclude facility construction or upgrades. Readiness can decrease as items or currency are used.
+- Explicitly move an objective between priority groups or remove it. Open the appropriate mission/difficulty, Field Operation family, recruit loadout, expedition or squad preparation screen without deploying, purchasing or restocking. The tracked board and its Home summary update from ordinary campaign state, including older difficulty credit as represented by the existing engine.
+- Only versioned objective identifiers and priorities are saved in the existing campaign checkpoint and version-1 portable save. No new save key, reward, unlock, combat action, stat, asset, server or dependency changes. Objective edits are hub-only; failed checkpoint writes roll back. Invalid imported metadata is rejected, and invalid local metadata can be explicitly reset without deleting other campaign progress. A recoverable local suspended battle retains its combat state; its pin metadata is synchronized from the outer campaign. Cloud checkpoint validation rejects inconsistent pins.
+
+**Qualification:** 341/341 game tests (15 new objective tests), 241/241 Studio backend tests against the exact published 0.60.0 fixture, 106/106 Studio interface tests, 688/688 combined. Against the authenticated 0.60.0 engine, 132 synthetic deployment configurations plus 12 corrected Glassline checks, 6,995 exactly matching transitions and 48 accepted settlements with identical game progression after excluding only the new pins. Nine inconsistent initial Glassline fixtures were rejected by both engines and all nine passed with the correction. Both HTML builds deterministic; actual 0.61.0 paired with unchanged CIN Studios 1.23.0, exact served script/CSP and 22-probe zero-blocker readiness audit. Actual Windows/mobile visuals, assistive technology, representative human play and hosted acceptance remain pending; Chromium's executable was absent.
+
+---
 
 **Build 0.60.0 · Tactical Controls & Accessibility (Enhancement 048)**
 

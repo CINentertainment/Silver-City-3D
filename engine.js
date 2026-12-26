@@ -1935,10 +1935,157 @@
     return Math.min(2, [...new Set(partners)].filter(other => other !== id &&
       Object.hasOwn(profile.units,other) && bondCount(profile,id,other) >= bondClearTarget).length);
   }
+  // Planning only: pins store identity and priority; progress is always computed
+  // from the existing campaign. No objective-specific currency or reward path.
+  const objectiveLimit = 12;
+  const objectiveCategories = { campaign:'Campaign', operations:'Field Operations', recruits:'Recruit development', equipment:'Equipment', readiness:'Supply readiness' };
+  function objectiveMissionVisible(profile,id) {
+    const m=episodes[id];
+    if(m.aftermath || m.expedition) return episodeUnlocked(profile,id);
+    if(m.glassline) return glasslineUnlocked(profile);
+    if(m.deepworks) return deepworksUnlocked(profile);
+    if(m.recovery) return recoveryUnlocked(profile);
+    return true;
+  }
+  function objectiveKeys(profile,category,recruitId) {
+    const keys=[];
+    if(!category || category==='campaign'){
+      keys.push('aftermath');
+      for(const id of Object.keys(episodes)) if(objectiveMissionVisible(profile,id)) keys.push('clear:'+id,'master:'+id);
+    }
+    if(!category || category==='operations') for(const o of Object.values(operations)) if(o.difficulty==='agent') keys.push('operation:'+o.id);
+    for(const r of roster(profile).filter(r=>!recruitId||r.id===recruitId)){
+      if(!category||category==='recruits'){
+        keys.push('level:'+r.id+':3','level:'+r.id+':5','level:'+r.id+':7','specialize:'+r.id);
+        for(const branch of r.branches) keys.push('mastery:'+r.id+':'+branch);
+      }
+      if(!category||category==='equipment') for(const gear of Object.keys(gearCatalog)) keys.push('gear:'+r.id+':'+gear,'refine:'+r.id+':'+gear);
+    }
+    if(!category||category==='readiness')keys.push('supplies');
+    return keys;
+  }
+  function validCommandObjectives(profile) {
+    const data=profile.commandObjectives;
+    if(data===undefined)return true;
+    if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==2||
+      data.version!==1||!Array.isArray(data.pins)||data.pins.length>objectiveLimit)return false;
+    const allowed=new Set(objectiveKeys(profile)),seen=new Set();
+    return data.pins.every(pin=>{
+      if(!pin||typeof pin!=='object'||Array.isArray(pin)||Object.keys(pin).length!==2||
+        !allowed.has(pin.key)||!['short','long'].includes(pin.priority)||seen.has(pin.key))return false;
+      seen.add(pin.key);return true;
+    });
+  }
+  function editCommandObjective(profile,key,priority) {
+    if(!validCommandObjectives(profile)||!objectiveKeys(profile).includes(key)||!['short','long',null].includes(priority))return null;
+    const pins=profile.commandObjectives?.pins??[],index=pins.findIndex(p=>p.key===key);
+    if(priority===null && index<0 || priority!==null && index>=0 && pins[index].priority===priority)return profile;
+    if(priority!==null && index<0 && pins.length>=objectiveLimit)return null;
+    const next=pins.map(p=>({...p}));
+    if(priority===null)next.splice(index,1);
+    else if(index<0)next.push({key,priority});
+    else next[index].priority=priority;
+    return {...profile,commandObjectives:{version:1,pins:next}};
+  }
+  function objectiveMissionTarget(profile,id) {
+    const m=episodes[id];
+    if(episodeUnlocked(profile,id))return {menu:'campaign',id};
+    if(m.glassline&&!glasslineUnlocked(profile)){
+      const next=deepworksEpisodes.find(x=>!episodeClears(profile,x));if(next)return objectiveMissionTarget(profile,next);
+    }
+    if(m.deepworks&&!deepworksUnlocked(profile)){
+      const next=recoveryEpisodes.find(x=>!episodeClears(profile,x));if(next)return objectiveMissionTarget(profile,next);
+    }
+    if(m.recovery&&!recoveryUnlocked(profile)){
+      if(!episodeClears(profile,'annexcommander'))return objectiveMissionTarget(profile,'annexcommander');
+      const route=aftermathRoutes[profile.annexAftermath];
+      return route?objectiveMissionTarget(profile,route.episode):{menu:'yard'};
+    }
+    if(m.expedition)return {menu:'expeditions'};
+    if(m.requires)return objectiveMissionTarget(profile,m.requires);
+    return {menu:'campaign'};
+  }
+  function commandObjective(profile,key,known=false) {
+    if(!known&&!objectiveKeys(profile).includes(key))return null;
+    const [kind,id,arg]=key.split(':');
+    let title,category,complete=false,ready=false,checks=[],target={menu:'campaign'},detail='';
+    const check=(label,current,required)=>({label,current,required,met:current>=required});
+    const req=(label,met)=>({label,current:Number(Boolean(met)),required:1,met:Boolean(met)});
+    if(kind==='clear'||kind==='master'){
+      const m=episodes[id],clears=clearedDifficulties(profile,id);
+      category='campaign';title=(kind==='clear'?'Clear ':'Master ')+m.title;
+      checks=[kind==='clear'?check('Mission clears',Number(episodeClears(profile,id)>0),1):check('Distinct difficulties cleared',clears.length,Object.keys(difficulties).length)];
+      complete=checks[0].met;ready=episodeUnlocked(profile,id);
+      if(!ready){
+        if(m.requires&&!episodeClears(profile,m.requires))checks.push(req('Clear '+episodes[m.requires].title,false));
+        else checks.push(req('Unlock campaign or expedition route',false));
+      }
+      target=objectiveMissionTarget(profile,id);
+      if(target.id&&kind==='master'&&target.id===id)target.difficulty=Object.keys(difficulties).find(d=>!clears.includes(d))??'agent';
+      detail=kind==='master'?'Clear each difficulty at least once.':'Settle a successful campaign deployment.';
+    }else if(kind==='aftermath'){
+      category='campaign';title='Resolve the Annex aftermath';const route=aftermathRoutes[profile.annexAftermath];
+      checks=[req('Clear Annex Commander',episodeClears(profile,'annexcommander')),req('Choose a route',route),req('Clear the chosen route',route&&episodeClears(profile,route.episode))];
+      complete=checks.every(c=>c.met);ready=checks[0].met;
+      target=!ready?objectiveMissionTarget(profile,'annexcommander'):route?objectiveMissionTarget(profile,route.episode):{menu:'yard'};
+      detail='Follow the freight yard decision and complete the resulting mission.';
+    }else if(kind==='operation'){
+      const o=operations[id],p=operationProgress(profile,id);category='operations';title='Master '+o.name;
+      checks=[check('Operation difficulties cleared',p.cleared,p.total)];complete=p.mastered;ready=operationUnlocked(profile,id);
+      if(!operationsUnlocked(profile))checks.push(req('Clear Lower Section Rescue',false));
+      if(o.requires&&!episodeClears(profile,o.requires))checks.push(req('Clear '+episodes[o.requires].title,false));
+      target=ready?{menu:'operations',id}:objectiveMissionTarget(profile,!operationsUnlocked(profile)?'rescue':o.requires);
+      detail='Clear every difficulty of this Field Operation.';
+    }else if(kind==='supplies'){
+      category='readiness';title='Meet deployed squad supply targets';target={menu:'squad'};
+      const deployed=roster(profile).filter(u=>profile.units[u.id].deployed);
+      const planned=deployed.filter(u=>Array.isArray(profile.supplyPlan?.[u.id]));
+      const total=planned.reduce((n,u)=>n+profile.supplyPlan[u.id].length,0);
+      const rows=restockSquad(copy(profile)),restockable=rows.reduce((n,r)=>n+r.added.length,0),missing=rows.reduce((n,r)=>n+r.missing.length,0);
+      const validPacks=deployed.filter(u=>profile.units[u.id].items.length<=capacity(profile,u.id)).length;
+      checks=[req('At least one saved item target',total>0),check('Deployed recruits with saved targets',planned.length,deployed.length||1),
+        check('Target items packed',total-restockable-missing,total||1),check('Packs within carry capacity',validPacks,deployed.length||1)];
+      complete=checks.every(c=>c.met);ready=total>0&&planned.length===deployed.length&&validPacks===deployed.length&&missing===0;
+      const shortages=rows.flatMap(r=>r.missing.map(m=>r.name+': '+m.item+' ('+m.reason+')'));
+      detail=total?restockable+' target item(s) available in stock; '+missing+' cannot be restocked.'+(shortages.length?' '+shortages.join('; ')+'.':''):
+        'Pack supplies and save squad targets first; an empty plan is not completion.';
+    }else{
+      const r=roster(profile).find(u=>u.id===id),u=profile.units[id],away=expeditionAway(profile,id);
+      category=['gear','refine'].includes(kind)?'equipment':'recruits';target={menu:'squad',id};
+      if(kind==='level'){
+        title=r.name+' · Reach level '+arg;checks=[check('Recruit level',u.level,Number(arg))];complete=checks[0].met;ready=!away;
+        detail='Deploy this recruit in eligible real field missions.';
+      }else if(kind==='mastery'){
+        title=r.name+' · '+arg+' tier 3 unlock';checks=[check('Recruit level',u.level,5),check(arg+' mastery clears',u.progress?.[arg]??0,4)];
+        complete=tierUnlocked(u,arg,3);ready=!away;detail='Tier 3 unlock does not change the equipped weapon.';
+      }else if(kind==='specialize'){
+        title=r.name+' · Select a specialization';checks=[check('Recruit level',u.level,5),check('Weapon mastery clears',Object.keys(weapons).reduce((sum,b)=>sum+(u.progress?.[b]??0),0),4),req('Specialization selected',u.specialization)];
+        complete=Boolean(u.specialization);ready=!away&&specializationUnlocked(u);detail='Select a specialization in the recruit loadout.';
+      }else{
+        const gear=gearCatalog[arg],owned=u.gearOwned?.includes(arg),refined=u.gearRefined?.includes(arg);
+        title=r.name+' · '+(kind==='gear'?'Acquire ':'Refine ')+gear.name;
+        if(kind==='gear'){
+          complete=Boolean(owned);checks=[req('Gear owned',owned),check('Recruit level',u.level,gear.level)];
+          if(!complete)checks.push(check('Available Credits',profile.credits,gear.price));
+          ready=!away&&u.level>=gear.level&&profile.credits>=gear.price;
+        }else{
+          complete=Boolean(refined);checks=[req('Gear refined',refined),req('Gear owned',owned),check('Recruit level',u.level,5),check('Workshop level',campLevel(profile,'workshop'),2)];
+          if(!complete){
+            checks.push(check('Available Credits',profile.credits,refinementCost.credits+(owned?0:gear.price)),check('Available Field Alloy',profile.alloy,refinementCost.alloy));
+          }
+          ready=canRefineGear(profile,id,arg);
+        }
+        detail=complete?'Ownership or refinement is already recorded.':'Resource checks cover the gear costs, not facility construction or upgrades. Balances are not reserved or automatically spent.';
+      }
+      if(away&&!complete){checks.push(req('Recruit returned from expedition',false));target={menu:'expeditions'};}
+    }
+    return {key,category,title,checks,complete,status:complete?'complete':ready?'ready':'blocked',target,detail};
+  }
+
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -5145,7 +5292,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,

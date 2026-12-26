@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.60.0';
+const buildNumber = '0.61.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -24,6 +24,7 @@ let archiveMission = 'rescue';
 let archiveContextIndex = 0;
 let replayIndex = 0;
 let careerRecruit = 'rook';
+let objectiveCategory='campaign',objectiveRecruit='rook',objectiveFilter='unfinished',objectivePage=0,objectiveReset=false,revealObjectiveOperation='',objectiveFocus='';
 let archiveReveal = '';
 let journalSection = 'timeline';
 let journalCategoryFilter = 'all';
@@ -192,6 +193,10 @@ function load() {
           Array.isArray(battle.order) && battle.units.some(unit => unit.id === battle.order[battle.index]) && E.validTacticalState(battle) && sameGauntletCheckpoint(battle,campaign) && sameJournalCheckpoint(battle,campaign)) {
         if (!E.validReplayState(battle)) delete battle.replay;
         if (!E.validBattleReplay(battle.snapshot)) delete battle.snapshot.battleReplay;
+        // Objective pins are hub-only metadata. The outer local campaign is
+        // authoritative; preserve the active battle and synchronize only pins.
+        if(campaign.commandObjectives===undefined)delete battle.snapshot.commandObjectives;
+        else battle.snapshot.commandObjectives=E.copy(campaign.commandObjectives);
         suspendedBattle = suspended;
       }
       if (!E.validLab(campaign)) delete campaign.loadoutLab;
@@ -981,7 +986,88 @@ function careerMenu(){
     '</div></section><section class="panel"><h3>Recent service</h3><p class="muted">Latest '+row.recent.length+' of '+row.attempts+' recorded deployments; lifetime totals retain older contributions after these summaries roll off.</p><div class="journal-list">'+recent+'</div></section>';
 }
 
-const hubMenus = { home: 'Home', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+function objectiveCard(goal,pin,full=true){
+  const esc=journalEscape, labels={complete:'Completed',ready:'Ready to pursue',blocked:'Requirements outstanding'};
+  const checks=goal.checks.map(c=>'<li class="'+(c.met?'objective-met':'objective-unmet')+'"><span>'+esc(c.label)+'</span><strong>'+esc(c.current)+' / '+esc(c.required)+(c.met?' · Met':' · '+esc(Math.max(0,c.required-c.current))+' needed')+'</strong></li>').join('');
+  return '<article class="objective-card" tabindex="-1" data-objective-key="'+esc(goal.key)+'"><div class="row spread"><h3>'+esc(goal.title)+'</h3><span class="objective-status '+goal.status+'">'+labels[goal.status]+'</span></div>'+
+    (full?'<p>'+esc(goal.detail)+'</p><ul class="objective-checks">'+checks+'</ul>'+
+      (goal.status==='blocked'&&goal.target.menu==='campaign'&&goal.target.id?'<p class="muted">Next available briefing: '+esc(E.episodes[goal.target.id].title)+'</p>':''):'')+
+    '<div class="row objective-actions">'+button('objective-open','Open '+({campaign:'mission briefing',operations:'Field Operations',yard:'freight yard',squad:'squad',expeditions:'expeditions'}[goal.target.menu]??'preparation'),esc(goal.key),'class="primary"')+
+    (pin?button('objective-priority',pin.priority==='short'?'Move to long-term':'Move to short-term',esc(goal.key))+button('objective-remove','Remove objective',esc(goal.key)):
+      button('objective-short','Track short-term',esc(goal.key),profile.commandObjectives?.pins.length>=E.objectiveLimit?'disabled':'')+
+      button('objective-long','Track long-term',esc(goal.key),profile.commandObjectives?.pins.length>=E.objectiveLimit?'disabled':''))+'</div></article>';
+}
+function objectivesHome(){
+  const valid=E.validCommandObjectives(profile),pins=valid?profile.commandObjectives?.pins??[]:[];
+  const goals=pins.map(p=>E.commandObjective(profile,p.key));
+  return '<section class="panel objectives-home"><div class="row spread"><h3>Command objectives</h3>'+button('menu','Open objective board','objectives','class="primary"')+'</div>'+
+    (valid?(pins.length?'<p>'+goals.filter(g=>g.complete).length+' of '+pins.length+' tracked objectives complete · '+pins.filter(p=>p.priority==='short').length+' short-term</p><ul class="objective-preview">'+
+      pins.map((p,i)=>({p,g:goals[i]})).filter(x=>!x.g.complete).sort((a,b)=>Number(b.p.priority==='short')-Number(a.p.priority==='short')).slice(0,3).map(({p,g})=>'<li>'+journalEscape(g.title)+' <small>'+ (p.priority==='short'?'Short-term':'Long-term')+'</small></li>').join('')+'</ul>':
+      '<p>Choose campaign, recruit, equipment and squad readiness targets to track your next steps.</p>'):'<p role="alert">Objective metadata needs review; existing campaign progression is intact.</p>')+'</section>';
+}
+function objectivesMenu(){
+  if(!E.validCommandObjectives(profile))return '<section class="panel"><h2>Campaign Command Objectives</h2><p role="alert" class="notice">Saved objective metadata is invalid. Your campaign, recruits, supplies and records remain separate. Restore a valid backup or reset only the objective board.</p>'+
+    (objectiveReset?'<p>Remove the invalid objective metadata? No campaign progress will be removed.</p>'+button('objective-reset-confirm','Confirm objective reset','','class="primary"')+button('objective-reset-cancel','Cancel'):
+      button('objective-reset','Reset objective board'))+'</section>';
+  const pins=profile.commandObjectives?.pins??[],byKey=new Map(pins.map(p=>[p.key,p]));
+  const goals=pins.map(p=>({p,g:E.commandObjective(profile,p.key)}));
+  const categories=Object.entries(E.objectiveCategories);
+  const roster=E.roster(profile),recruit=roster.find(r=>r.id===objectiveRecruit)??roster[0];
+  const recruitFilter=['recruits','equipment'].includes(objectiveCategory);
+  const keys=E.objectiveKeys(profile,objectiveCategory,recruitFilter?recruit?.id:undefined).filter(k=>!byKey.has(k));
+  const catalog=keys.map(k=>E.commandObjective(profile,k)).filter(g=>objectiveFilter==='all'||(objectiveFilter==='unfinished'?!g.complete:g.status===objectiveFilter));
+  const pages=Math.max(1,Math.ceil(catalog.length/8));objectivePage=Math.min(objectivePage,pages-1);
+  return '<section class="panel objectives-header"><h2>Campaign Command Objectives</h2><p>Choose your own priorities. Progress and requirements update from the current campaign save. Objectives do not grant rewards, reserve currency or deploy the squad.</p>'+
+    '<div class="performance-metrics"><div><small>Tracked</small><strong>'+pins.length+' / '+E.objectiveLimit+'</strong></div><div><small>Completed</small><strong>'+goals.filter(x=>x.g.complete).length+'</strong></div><div><small>Ready to pursue</small><strong>'+goals.filter(x=>x.g.status==='ready').length+'</strong></div><div><small>Requirements outstanding</small><strong>'+goals.filter(x=>x.g.status==='blocked').length+'</strong></div></div>'+
+    '<p class="muted">Short- and long-term are planning priorities, not deadlines. Supply readiness and current resources can change as you play. Existing legacy difficulty credit is used as recorded by the campaign.</p></section>'+
+    ['short','long'].map(priority=>'<section class="panel objective-lane"><h3>'+(priority==='short'?'Short-term':'Long-term')+' objectives</h3><div class="objective-grid">'+
+      (goals.filter(x=>x.p.priority===priority).map(({p,g})=>objectiveCard(g,p)).join('')||'<p class="muted">No objectives tracked in this group.</p>')+'</div></section>').join('')+
+    '<section class="panel objective-library"><h3>Find an objective</h3><div class="row objective-filters"><label>Category '+select('objective-category',categories.map(([id,label])=>option(id,label,objectiveCategory)).join(''),'Objective category')+'</label>'+
+    (recruitFilter?'<label>Recruit '+select('objective-recruit',roster.map(r=>option(r.id,journalEscape(r.name),recruit?.id)).join(''),'Objective recruit')+'</label>':'')+
+    '<label>Status '+select('objective-filter',[['unfinished','Unfinished'],['all','All'],['ready','Ready to pursue'],['blocked','Requirements outstanding'],['complete','Completed']].map(([id,label])=>option(id,label,objectiveFilter)).join(''),'Objective status')+'</label></div>'+
+    '<p class="muted">'+catalog.length+' untracked objectives'+(pins.length===E.objectiveLimit?' · Board full. Remove an objective to add another.':'')+'</p><div class="objective-grid">'+
+    (catalog.slice(objectivePage*8,objectivePage*8+8).map(g=>objectiveCard(g,null)).join('')||'<p>No matching untracked objectives.</p>')+'</div>'+
+    (pages>1?'<nav class="row objective-pagination" aria-label="Objective catalog pages">'+button('objective-page','Previous','prev',objectivePage===0?'disabled':'')+
+      '<span>Page '+(objectivePage+1)+' of '+pages+'</span>'+button('objective-page','Next','next',objectivePage===pages-1?'disabled':'')+'</nav>':'')+'</section>';
+}
+function openObjective(goal){
+  const destination=goal.target;hubNotice='';objectiveReset=false;
+  // Navigation never buys gear, allocates supplies, or launches a deployment.
+  menu=destination.menu;labPending=null;workshopPending=null;pendingBackup=null;importRequest++;presetPreview='';squadReturn='';swapRecruit='';epiloguePage=null;
+  if(menu==='campaign'&&destination.id&&E.episodeUnlocked(profile,destination.id)){
+    episode=destination.id;missionDifficulty=destination.difficulty??'agent';reconEnemy='';rememberBriefing();
+  }else if(menu==='operations'){
+    fieldDifficulty='all';revealObjectiveOperation=destination.id??'';
+  }else if(menu==='squad'){
+    squadView='all';squadSpirit='';squadWeapon='';revealLoadout=destination.id??'';
+  }else if(menu==='yard'){
+    yardChoice='';yardConversation='';yardArrival=true;
+  }
+}
+function objectiveAction(action,value){
+  if(action==='objective-reset'&&!E.validCommandObjectives(profile)){objectiveReset=true;return;}
+  if(action==='objective-reset-cancel'){objectiveReset=false;return;}
+  if(action==='objective-reset-confirm'&&objectiveReset&&!E.validCommandObjectives(profile)){
+    const candidate={...profile};delete candidate.commandObjectives;
+    hubNotice=commitProfileCandidate(candidate)?'Objective board reset. Campaign progression unchanged.':'Could not save. Objective metadata was not changed.';
+    objectiveReset=false;return;
+  }
+  if(!E.validCommandObjectives(profile))return;
+  if(action==='objective-page'&&['prev','next'].includes(value)){objectivePage=Math.max(0,objectivePage+(value==='next'?1:-1));return;}
+  const goal=E.commandObjective(profile,value);if(!goal)return;
+  if(action==='objective-open'){openObjective(goal);return;}
+  const pin=profile.commandObjectives?.pins.find(p=>p.key===value);
+  const priority=action==='objective-short'?'short':action==='objective-long'?'long':action==='objective-remove'&&pin?null:
+    action==='objective-priority'&&pin?(pin.priority==='short'?'long':'short'):undefined;
+  if(priority===undefined)return;
+  const candidate=E.editCommandObjective(profile,value,priority);
+  if(!candidate){hubNotice='Objective board is full or this objective is unavailable.';return;}
+  if(candidate===profile)return;
+  objectiveFocus=value;
+  hubNotice=commitProfileCandidate(candidate)?(priority===null?'Objective removed.':'Objective saved to '+(priority==='short'?'short-term':'long-term')+' priorities.'):'Could not save. Objective board was not changed.';
+}
+
+const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
@@ -1386,6 +1472,7 @@ function hub() {
   if (menu === 'replay') return top + replayMenu();
   if (menu === 'journal') return top + journalMenu();
   if (menu === 'career') return top + careerMenu();
+  if (menu === 'objectives') return top + objectivesMenu();
   if (menu === 'challenges') return top + challengeMenu();
   if (menu === 'training') return top + trainingMenu();
   if (menu === 'academy') return top + academyMenu();
@@ -1688,7 +1775,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + objectivesHome() + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -1935,7 +2022,7 @@ function operationMenu() {
       const unlocked = E.operationUnlocked(profile, base.id);
       const progress = E.operationProgress(profile, base.id);
       const mastery = E.operationMastery;
-      return '<section class="panel operation-card"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
+      return '<section class="panel operation-card" data-objective-operation="'+base.id+'" tabindex="-1"><h3>' + base.name + '</h3><p class="muted">' + base.location + '</p>' +
         '<div class="operation-progress"><progress value="' + progress.cleared + '" max="' + progress.total +
         '" aria-label="' + base.name + ' mastery"></progress><span>' + progress.cleared + ' / ' + progress.total +
         ' cleared' + (progress.mastered ? ' · Mastered' : '') + '</span></div>' +
@@ -3639,6 +3726,13 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
     const target=game.querySelector('[data-key="'+archiveReveal+'"]');
     if(target){target.open=true;target.querySelector('summary')?.focus();}
     archiveReveal='';
+  } else if(objectiveFocus){
+    const card=[...game.querySelectorAll('[data-objective-key]')].find(el=>el.dataset.objectiveKey===objectiveFocus);
+    const target=card??game.querySelector('.objective-library h3');
+    target?.setAttribute('tabindex','-1');target?.focus();objectiveFocus='';
+  } else if(revealObjectiveOperation){
+    const target=game.querySelector('[data-objective-operation="'+revealObjectiveOperation+'"]');
+    target?.focus();revealObjectiveOperation='';
   } else if (revealLoadout || revealSupplies) {
     const detailKey = revealSupplies ? revealSupplies + '-items' : revealLoadout + '-load';
     const details = game.querySelector('[data-key="' + detailKey + '"]');
@@ -3768,6 +3862,14 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if(operation.startsWith('objective-')){
+    if(!state&&!suspendedBattle&&menu==='objectives'){
+      if(operation==='objective-category'&&Object.hasOwn(E.objectiveCategories,value))objectiveCategory=value;
+      if(operation==='objective-recruit'&&E.roster(profile).some(r=>r.id===value))objectiveRecruit=value;
+      if(operation==='objective-filter'&&['all','unfinished','ready','blocked','complete'].includes(value))objectiveFilter=value;
+      objectivePage=0;render();
+    }return;
+  }
   if(state?.phase==='battle' && ['tactical-shortcuts','tactical-visibility'].includes(operation)){
     if(operation==='tactical-shortcuts')tacticalPreferences.shortcuts=checked===true;
     else if(['high','standard'].includes(value))tacticalPreferences.visibility=value;
@@ -3971,6 +4073,9 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if(action.startsWith('objective-')){
+    if(!state&&!suspendedBattle&&menu==='objectives'){objectiveAction(action,value);render();}return;
   }
   if(action.startsWith('lab-')){
     if(!state&&!suspendedBattle&&menu==='lab'){labAction(action,value);render();}
@@ -4299,7 +4404,7 @@ game.addEventListener('click', event => {
       hubNotice = '';
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
-      workshopPending=null;labPending=null;
+      workshopPending=null;labPending=null;objectiveReset=false;
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
@@ -4726,7 +4831,8 @@ cloud?.start({
     const { suspended, readinessReturn, briefing, ...candidate } = JSON.parse(data);
     readBackup(JSON.stringify({ format: 'silver-city-3d-save', version: 1, profile: candidate }));
     if (suspended && (!suspended.battle?.snapshot || suspended.version !== 1 ||
-        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle) || !sameGauntletCheckpoint(suspended.battle,candidate) || !sameJournalCheckpoint(suspended.battle,candidate))) {
+        suspended.battle.phase !== 'battle' || !Array.isArray(suspended.battle.units) || !E.validTacticalState(suspended.battle) || !sameGauntletCheckpoint(suspended.battle,candidate) || !sameJournalCheckpoint(suspended.battle,candidate) || !E.validCommandObjectives(suspended.battle.snapshot) ||
+        JSON.stringify(suspended.battle.snapshot.commandObjectives??null)!==JSON.stringify(candidate.commandObjectives??null))) {
       throw new Error('The saved battle checkpoint is invalid.');
     }
   },

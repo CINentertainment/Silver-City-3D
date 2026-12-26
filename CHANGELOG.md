@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.61.0 · Campaign Command Objectives & Progress Tracker
+
+- Persistent, bounded board of 12 player-selected short- and long-term goals with live campaign, operation, recruit development, equipment and supply readiness requirements. No new rewards or combat changes.
+- Filtered objective catalog, Home overview, actual prerequisite and shortage counts, exact preparation navigation, transactional pin edits, optional save validation and explicit invalid-local-board repair. Existing checkpoints and portable save format preserved.
+- 341/341 game, 241/241 pinned-pair Studio backend, 106/106 Studio interface tests; 688/688 combined. 6,995 exact engine transitions and 48 accepted settlement comparisons, including corrected Glassline fixture checks. Deterministic packages and actual integrated 0.61.0 zero-blocker 22-probe readiness audit verified. Interactive Windows/mobile/assistive technology, representative play and hosted acceptance remain pending.
+
+---
+
 # Silver City 3D · Build 0.60.0 · Tactical Controls & Accessibility
 
 - One roving tab stop per visible battlefield; arrow grid navigation skips walls/deep water. Home focuses the active unit; Page Up/Page Down cycle current engine-eligible targets; native Enter/Space selects using the existing tile action.
