@@ -1,3 +1,13 @@
+# Silver City 3D · Build 0.74.0 · Human-Form Graphics II — Articulation & Materials
+
+- Route-distance-based visual gait with corner-facing interpolation and exact destination; independent of the tactical engine.
+- Refined eyelids, lips, brows, hair, armor highlights, clothing seams and flexible draped split coats; model-coordinate procedural material grain in close-ups.
+- Dimensional background architecture, tonal floor patina, improved contact shadows; original tactical cues preserved.
+- Engine, mission catalog, roster, audio, cloud/account and persistence logic unchanged; standalone and web editions rebuilt.
+- Original stylized graphics. No external models, assets or dependencies.
+
+---
+
 # Silver City 3D · Build 0.73.0 · Environmental Stabilization Operations & Human-Form Graphics
 
 - Three original Lower Section missions, 12 exact difficulty variants: Fume Gate Purge, Coolant Loop Balance and Vapor Sump Seal. The catalog now contains 29 mission families / 116 variants.

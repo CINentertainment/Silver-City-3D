@@ -1,3 +1,18 @@
+> **Current build 0.74.0.** Export a save backup before updating. The original story, roster, gameplay engine and save key are unchanged. Rebuilt standalone and web HTML are included; no new dependencies are required.
+
+# Silver City · Lower Section Rescue 3D
+
+**Build 0.74.0 · Human-Form Graphics II — Articulation & Materials (Enhancement 076)**
+
+- Movement animation follows the actual rendered grid route, with distance-driven alternating gait, foot clearance, pelvis lift, and gentle turns at corners. It stops at the existing destination; no movement cost, rule, collision, or action change.
+- Close-up figures have refined eyes, brows, lips, hair contours, woven fabric grain, brushed armor, tailored seams and stitched cuffs. Split coats use multi-section drape geometry that flexes with the gait.
+- Enhanced scenery includes more dimensional city silhouettes, recessed windows, wall-adjacent lighting and floor patina; directional contact shadows remain distinct from tactical rings.
+- Both Enhanced and Performance settings retain exact tile picking, labels, forecast markers, reduced-motion behavior, original missions and roster. Fine material sampling is restricted to close-up meshes. This remains an original stylized procedural renderer rather than photorealistic hand-authored skeletal models.
+
+Paired with the published CIN Studios 1.36.0 branch (Enhancement 075). Opening the HTML file tests the candidate; it does not install it or modify the GitHub main branch. Export your save before switching versions.
+
+---
+
 > **Current build 0.73.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D

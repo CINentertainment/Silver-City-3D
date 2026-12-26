@@ -1,3 +1,15 @@
+# Build 0.74.0 acceptance checklist — Human-Form Graphics II
+
+- [ ] Export a save, then open the candidate separately; confirm game and Studio version (0.74.0 / 1.36.0).
+- [ ] View Rook, Nera, Iven and Tarn in Armory at every camera angle; compare face, hair, seams, material texture and coat drape.
+- [ ] Move across a straight path and a right-angle route at Slow/Normal/Fast; confirm foot alternation, smooth facing transition and exact tile destination. The Reduced Motion option must still show the final pose.
+- [ ] Check melee, ranged, aid, retaliation and battle replay at different zooms.
+- [ ] Compare Enhanced and Performance on the same mission; verify labels, selection, target shapes, hazards, forecasts, elevation and picking remain readable.
+- [ ] Review on actual Windows and mobile hardware, including frame pacing and assistive technology; native offscreen images and automated tests do not prove device-level acceptance.
+- [ ] Confirm existing campaign save and export/import without replacing the installed copy until approved.
+
+---
+
 # Build 0.73.0 acceptance checklist — Environmental Stabilization & Human-Form Graphics
 
 Use a disposable backup and normally progressed recruits. Automated scenarios are not representative human balance or gameplay acceptance.

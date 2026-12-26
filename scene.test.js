@@ -445,3 +445,61 @@ test('stabilization environment treatments are distinct, finite and preserve liv
   }
   assert.equal(signatures.size,3);
 });
+
+test('route gait samples actual grid distance and eases facing through corners without changing endpoints',()=>{
+  const S=loadScene(), path=[{x:2,y:2},{x:3,y:2},{x:3,y:4},{x:4,y:4}];
+  const fallback=-.24, start=S.routePose(path,0,fallback),end=S.routePose(path,1,fallback);
+  assert.deepEqual([start.x,start.y,start.angle,start.step,start.footLift],[2,2,fallback,0,0]);
+  assert.deepEqual([end.x,end.y,end.angle,end.step===0,end.footLift===0],[4,4,fallback,true,true]);
+  const quarter=S.routePose(path,.25,fallback),half=S.routePose(path,.50,fallback);
+  assert.deepEqual([quarter.x,quarter.y],[3,2]);
+  assert.deepEqual([half.x,half.y],[3,3]);
+  const before=S.routePose(path,.25-1e-6,fallback),after=S.routePose(path,.25+1e-6,fallback);
+  assert.ok(Math.abs(before.angle-after.angle)<.001);
+  assert.ok(Math.abs(before.x-after.x)+Math.abs(before.y-after.y)<.00002);
+  let positive=false,negative=false;
+  for(let i=0;i<=100;i++){
+    const q=S.routePose(path,i/100,fallback);
+    assert.ok(Object.values(q).every(Number.isFinite));
+    assert.ok(q.x>=2&&q.x<=4&&q.y>=2&&q.y<=4);
+    assert.ok(q.x===3||q.y===2||q.y===4);
+    assert.ok(Math.abs(q.step)<=81&&Math.abs(q.footLift)<=1);
+    positive||=q.step>20;negative||=q.step< -20;
+  }
+  assert.ok(positive&&negative);
+});
+
+test('route pose handles zero-length and repeated steps, with the same endpoints for both profiles',()=>{
+  const S=loadScene(), repeated=[{x:0,y:0},{x:0,y:0},{x:0,y:1},{x:0,y:1},{x:1,y:1}];
+  for(const p of [[],[{x:5,y:3}],[{x:5,y:3},{x:5,y:3}],repeated])for(const time of [0,.01,.5,.99,1]){
+    const r=S.routePose(p,time,0);
+    assert.ok(Object.values(r).every(Number.isFinite));
+    if(p.length&&time===0)assert.deepEqual([r.x,r.y],[p[0].x,p[0].y]);
+    if(p.length&&time===1)assert.deepEqual([r.x,r.y],[p.at(-1).x,p.at(-1).y]);
+  }
+});
+
+test('route-based gait and close-up material raster produce distinct finite frames while retaining stationary cache',()=>{
+  let nextFrame, allocations=0;
+  const frames=[];
+  function OffscreenCanvas(w,h){
+    assert.ok(w>0&&h>0&&w*h<=3600000); allocations++;
+    this.width=w;this.height=h;
+    this.getContext=()=>({...ctx,createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),putImageData:d=>{this.image=d;}});
+  }
+  const S=loadScene({performance:{now:()=>0},requestAnimationFrame:f=>{nextFrame=f;return 1;},cancelAnimationFrame(){},OffscreenCanvas,Silver:E});
+  const gradient=()=>({addColorStop(){}});
+  const ctx={save(){},restore(){},translate(){},scale(){},beginPath(){},moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));},lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y));},closePath(){},fill(){},stroke(){},setTransform(){},clearRect(){},fillRect(){},fillText(){},createLinearGradient:gradient,createRadialGradient:gradient,drawImage(c){if(c.image)frames.push(c.image);}};
+  const canvas={isConnected:true,getContext:()=>ctx};
+  const recruit=E.start(E.newProfile()).units.find(u=>u.id==='rook');
+  const actor={...recruit,x:6,y:4};
+  const path=[{x:4,y:3},{x:5,y:3},{x:5,y:4},{x:6,y:4}];
+  const tiles=path.map((p,i)=>({...p,actor:i===path.length-1?actor:null}));
+  S.paint(canvas,1,tiles,[],[],new Map([[actor.id,path]]),true,true,true,null,1,{zoom:1.25});
+  assert.ok(nextFrame);nextFrame(95);nextFrame(190);nextFrame(440);
+  assert.ok(frames.length>=4&&allocations>=4);
+  assert.notDeepEqual(frames[0].data,frames[1].data);
+  assert.notDeepEqual(frames[1].data,frames[2].data);
+  assert.notDeepEqual(frames[2].data,frames[3].data);
+  for(const frame of frames)assert.ok(frame.data.some((v,i)=>i%4===3&&v===255));
+});
