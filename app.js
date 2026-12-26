@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.64.0';
+const buildNumber = '0.65.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -13,6 +13,7 @@ let discardSuspend = false;
 let gauntletAbandon = false;
 let tourDraft=[],tourPick='',tourConfirm=false;
 let logisticsPlan=null,logisticsReview=null,logisticsReturn='';
+let equipmentPlan=null,equipmentReview=null,equipmentReturn='';
 let campaignReturn = null;
 let briefing = null;
 let profile = load();
@@ -507,6 +508,7 @@ function equipmentPanel(unit, loadout) {
       '</div><div class="gear-grid">' + cards + '</div></div>';
   }).join('');
   return '<details class="gear-loadout" data-key="' + unit.id + '-gear"><summary>Equipment · ' + current + '</summary>' +
+    button('equipment-open','Plan roster equipment','','class="secondary"') +
     '<p class="muted">Credits: ' + profile.credits + ' · Gear belongs to this recruit. Swap owned pieces free; DEF cannot drop below zero.' +
     (away ? ' Equipment unavailable during expedition.' : '') + '</p><p class="muted">Field Alloy: ' + profile.alloy + ' · Refine owned gear once at recruit level 5 and Workshop level 2. Alloy is earned through Deepworks Trials.</p>' + groups + '</details>';
 }
@@ -1073,7 +1075,7 @@ function objectiveAction(action,value){
   hubNotice=commitProfileCandidate(candidate)?(priority===null?'Objective removed.':'Objective saved to '+(priority==='short'?'short-term':'long-term')+' priorities.'):'Could not save. Objective board was not changed.';
 }
 
-const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', equipment: 'Equipment', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
@@ -1470,6 +1472,7 @@ function hub() {
   if (menu === 'campaign' || menu === 'squad') return top + prepare(menu === 'squad');
   if (menu === 'lab') return top + labMenu();
   if (menu === 'logistics') return top + logisticsMenu();
+  if (menu === 'equipment') return top + equipmentMenu();
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
   if (menu === 'gauntlets') return top + gauntletMenu();
@@ -1536,7 +1539,7 @@ function baseCamp() {
     '</p><canvas class="estate-preview" aria-hidden="true"></canvas><div class="camp-plots" aria-label="Camp layout">' + plots + '</div><small>Facility benefits apply to campaign missions and Field Operations.</small></section>' +
     '<div class="hub-grid">' + facilities + '</div>' + work +
     '<section class="panel"><h3>Equipment refinement</h3><p>Field Alloy '+profile.alloy+' · '+profile.credits+' Credits · Workshop level '+E.campLevel(profile,'workshop')+'</p><p class="muted">Upgrade the Workshop to level 2, reach recruit level 5 and refine each owned item once for 2 Alloy and 40 Credits. Earn Alloy in Deepworks Trials.</p>'+
-    button('menu','Manage equipment','squad')+'</section>';
+    button('menu','Manage equipment','squad')+button('equipment-open','Plan equipment procurement')+'</section>';
 }
 
 function decorateRooms() {
@@ -1803,7 +1806,7 @@ function commandRoom() {
       '<div class="row">' + button('menu', 'Manage squad', 'squad') +
       button('menu', 'Open Armory', 'cosmetics') + '</div>') + '</div></div>' +
     '<div class="command-board"><section class="panel"><h3>Squad supplies</h3><p>' + readiness + '</p>' +
-    button('menu', 'Review squad supplies', 'squad') + button('logistics-open','Plan resupply') + '</section>' + operations +
+    button('menu', 'Review squad supplies', 'squad') + button('logistics-open','Plan resupply') + button('equipment-open','Plan equipment procurement') + '</section>' + operations +
     (profile.expedition ? '<section class="panel"><h3>Expedition</h3><p>' +
       E.expeditions[profile.expedition.route].title + ' · ' + expeditionProgress(profile.expedition.remaining) +
       '</p>' + button('menu', profile.expedition.remaining ? 'View expedition' : 'Collect supplies', 'expeditions') + '</section>' : '') +
@@ -2292,7 +2295,8 @@ function cosmeticMenu() {
 }
 
 function openLogistics(origin){
-  if(!['home','squad','campaign','operations','field-tours','supplies','gauntlets'].includes(origin))return;
+  if(!['home','squad','campaign','operations','field-tours','supplies','gauntlets','equipment'].includes(origin))return;
+  equipmentPlan=null;equipmentReview=null;equipmentReturn='';
   logisticsReturn=origin;logisticsPlan=E.logisticsDraft(profile);logisticsReview=null;menu='logistics';hubNotice='';
 }
 function logisticsMenu(){
@@ -2302,7 +2306,7 @@ function logisticsMenu(){
     '<p>Set exact carried consumable quantities for the deployed squad. Return surplus to shared stock first, then pack from owned supplies. Set minimum stock reserves and optionally purchase only the remaining shortages.</p>'+
     '<p class="muted">Nothing changes until you review and confirm. Drafts are discarded when leaving; gear, skills, reserve and expedition recruits stay unchanged.</p>'+
     '<div class="row">'+button('logistics-template','Use current packs','current')+button('logistics-template','Use saved targets','saved')+
-    button('logistics-template','Start with empty packs','empty')+button('menu','Review equipment in Loadout Lab','lab','class="secondary"')+'</div></section>';
+    button('logistics-template','Start with empty packs','empty')+button('menu','Review equipment in Loadout Lab','lab','class="secondary"')+button('equipment-open','Plan equipment procurement','','class="secondary"')+'</div></section>';
   if(!report)return head+'<section class="panel"><p class="notice" role="status">Draft or inventory is invalid. Refresh from current packs, saved targets or empty packs; review your squad if the error continues.</p></section>';
   const quantity=(n,max,action,label,attrs)=>select(action,Array.from({length:max+1},(_,i)=>option(i,String(i),n)).join(''),label,attrs);
   const rows=report.rows.map(r=>{
@@ -2370,6 +2374,94 @@ function logisticsAction(action,value){
       hubNotice='Resupply completed. '+report.cost+' Credits spent; '+report.remaining+' remaining. No deployment started.';
       logisticsPlan=null;logisticsReview=null;
     }else hubNotice='Could not save. No logistics transaction was applied. Your reviewed plan is still available.';
+  }
+}
+
+function openEquipment(origin){
+  if(!['home','squad','campaign','lab','logistics','camp','objectives'].includes(origin))return;
+  logisticsPlan=null;logisticsReview=null;logisticsReturn='';labPending=null;
+  equipmentReturn=origin;equipmentPlan=E.equipmentDraft(profile);equipmentReview=null;menu='equipment';hubNotice='';
+}
+function equipmentMenu(){
+  const plan=equipmentPlan??(equipmentPlan=E.equipmentDraft(profile)),r=E.equipmentPreview(profile,plan);
+  const back=equipmentReturn?button('equipment-back','Return to '+hubMenus[equipmentReturn],'','class="secondary"'):'';
+  const head='<section class="panel equipment-desk"><div class="row spread"><h2>Equipment Procurement &amp; Refinement</h2>'+back+'</div>'+
+    '<p>Plan armor and modules across your roster, including reserves. Buy only selected unowned gear, swap owned gear for free, or refine a selected piece once. Gear belongs to the recruit who owns it.</p>'+
+    '<div class="row">'+button('equipment-reset','Reset to current equipment')+button('menu','Loadout Lab','lab','class="secondary"')+button('logistics-open','Plan resupply','','class="secondary"')+'</div>'+
+    '<p class="muted">Your draft is not saved and does not change the campaign. Leaving discards the draft. Workshop upgrades and Field Alloy must be earned through existing gameplay.</p></section>';
+  if(!r)return head+'<section class="panel"><p class="notice" role="status">Draft or equipment data is invalid. Reset to current equipment and review the squad.</p></section>';
+  const gearName=id=>E.gearCatalog[id]?.name??'Empty';
+  const cards=r.rows.map(row=>{
+    const u=profile.units[row.id];
+    const slots=row.slots.map(s=>{
+      const g=E.gearCatalog[s.gear],target=plan.targets[row.id][s.slot];
+      const choices=option('','Empty',s.gear)+Object.entries(E.gearCatalog).filter(([,g])=>g.slot===s.slot).map(([id,g])=>
+        option(id,g.name+' · '+(u.gearOwned?.includes(id)?(u.gearRefined?.includes(id)?'Owned, refined':'Owned'):g.price+' Credits')+(u.level<g.level?' · Level '+g.level+' required':''),s.gear)).join('');
+      const label=row.name+' '+s.slot;
+      return '<div class="equipment-slot"><div class="row spread"><h4>'+s.slot[0].toUpperCase()+s.slot.slice(1)+'</h4><small>Current: '+gearName(s.current)+'</small></div>'+
+        '<label>Proposed '+select('equipment-target',choices,label+' target','data-id="'+row.id+'" data-slot="'+s.slot+'"'+(row.away?' disabled':''))+'</label>'+
+        (g?'<p class="equipment-bonuses">'+gearStatText(g.bonuses)+(s.refined||target.refine?' · Refinement: '+gearStatText(E.refinementBonus(g)):'')+'</p>':'<p class="muted">No item in this slot.</p>')+
+        '<label class="equipment-refine"><input type="checkbox" data-change="equipment-refine" data-id="'+row.id+'" data-slot="'+s.slot+'" aria-label="Refine '+label+'"'+(target.refine?' checked':'')+(!g||s.refined||row.away?' disabled':'')+'> '+(s.refined?'Already refined':'Refine selected piece · '+E.refinementCost.credits+' Credits / '+E.refinementCost.alloy+' Alloy')+'</label>'+
+        '<p class="muted">'+(s.buy?'Purchase · ':s.swap?'Free swap / unequip · ':'')+s.creditCost+' Credits · '+s.alloyCost+' Alloy</p>'+
+        (s.issues.length?'<ul class="tour-blockers">'+s.issues.map(issue=>'<li>'+issue+'</li>').join('')+'</ul>':'')+'</div>';
+    }).join('');
+    const stats=row.after?'<div class="equipment-stat-grid">'+Object.entries(row.before).map(([stat,n])=>{
+      const after=row.after[stat],delta=after-n;
+      return '<div><small>'+gearStatLabels[stat]+'</small><strong>'+n+' → '+after+'</strong><small class="'+(delta>0?'gain':delta<0?'loss':'muted')+'">'+(delta>0?'+':'')+delta+'</small></div>';
+    }).join('')+'</div>':'<p class="muted">Stat preview unavailable until the highlighted requirements are met.</p>';
+    return '<article class="record equipment-card"><div class="row spread"><h3>'+row.name+'</h3><strong>Level '+row.level+' · '+(row.away?'Expedition':row.deployed?'Deployed':'Reserve')+'</strong></div>'+
+      '<div class="equipment-slot-grid">'+slots+'</div><h4>Neutral individual stats</h4>'+stats+'</article>';
+  }).join('');
+  const current=equipmentReview!==null&&equipmentReview===r.signature&&r.ready;
+  const transaction=r.operations.map(op=>'<li>'+r.rows.find(row=>row.id===op.id).name+' · '+op.slot+': '+(op.buy?'Buy &amp; equip '+gearName(op.gear):op.swap?(op.gear?'Equip '+gearName(op.gear):'Unequip'):'Keep '+gearName(op.gear))+(op.refine?' · Refine':'')+'</li>').join('');
+  return head+'<section class="panel equipment-desk"><h3>Budget &amp; requirements</h3><div class="logistics-settings">'+
+    '<label>Maximum Credits to spend <input type="number" min="0" max="'+Number.MAX_SAFE_INTEGER+'" step="1" value="'+plan.creditsBudget+'" data-change="equipment-credits"></label>'+
+    '<label>Maximum Field Alloy to spend <input type="number" min="0" max="'+Number.MAX_SAFE_INTEGER+'" step="1" value="'+plan.alloyBudget+'" data-change="equipment-alloy"></label></div>'+
+    '<p>Workshop level '+r.workshop+' / 2 · Refinement unlocks at recruit level 5 and Workshop level 2.</p><div class="logistics-metrics">'+
+    [['Current Credits',r.creditBalance],['Credit cost',r.credits],['Projected Credits',r.remainingCredits],['Current Alloy',r.alloyBalance],['Alloy cost',r.alloy],['Projected Alloy',r.remainingAlloy]].map(([label,v])=>'<div><small>'+label+'</small><strong class="'+(v<0?'loss':'')+'">'+v+'</strong></div>').join('')+'</div>'+
+    '<p>'+r.purchases+' purchase(s) · '+r.refinements+' refinement(s) · '+r.swaps+' slot change(s)</p>'+
+    (r.blockers.length?'<ul class="tour-blockers">'+r.blockers.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'<p class="gain">Plan is feasible within your resources and unlocks.</p>')+
+    '</section><section class="panel equipment-desk"><h3>Roster equipment</h3><p class="muted">Stat previews exclude squad support, Clinic, bonds, terrain, status effects and combat effects. Proposed numbers assume the selected gear can be equipped. Negative balances show shortages only.</p>'+
+    '<div class="equipment-card-grid">'+cards+'</div></section>'+
+    '<section class="panel equipment-desk"><h3>Transaction review</h3>'+
+    (transaction?'<ul class="equipment-receipt">'+transaction+'</ul>':'<p>No changes selected.</p>')+
+    (equipmentReview!==null?'<section class="record logistics-confirm"><h4>Confirm reviewed equipment transaction</h4>'+
+      (current?'<p>Spend exactly <strong>'+r.credits+' Credits and '+r.alloy+' Field Alloy</strong> for the listed changes.</p>':'<p class="notice">Equipment, resources or draft changed. Review the current plan again.</p>')+
+      '<div class="row">'+button('equipment-confirm','Confirm &amp; apply plan','',current?'class="primary"':'disabled')+button('equipment-cancel','Cancel review')+'</div></section>':
+      button('equipment-review','Review transaction','',r.ready?'class="primary"':'disabled'))+'</section>';
+}
+function equipmentEdit(operation,value,dataset,checked){
+  const p=equipmentPlan;if(!p)return;
+  equipmentReview=null;hubNotice='';
+  if(operation==='equipment-credits'||operation==='equipment-alloy'){
+    const n=Number(value);if(/^\d+$/.test(value)&&Number.isSafeInteger(n)&&n>=0)p[operation==='equipment-credits'?'creditsBudget':'alloyBudget']=n;
+    else hubNotice='Enter a whole, nonnegative resource budget.';
+    return;
+  }
+  const {id,slot}=dataset;
+  if(!Object.hasOwn(p.targets,id)||!E.gearSlots.includes(slot)||E.expeditionAway(profile,id))return;
+  const target=p.targets[id][slot];
+  if(operation==='equipment-target'&&(value===''||Object.hasOwn(E.gearCatalog,value)&&E.gearCatalog[value].slot===slot)){
+    target.gear=value;target.refine=false;
+  }else if(operation==='equipment-refine'&&target.gear&&!profile.units[id].gearRefined?.includes(target.gear))target.refine=checked===true;
+}
+function equipmentAction(action,value){
+  if(action==='equipment-open'){openEquipment(menu);return;}
+  if(menu!=='equipment')return;
+  if(action==='equipment-back'){
+    menu=equipmentReturn||'home';equipmentPlan=null;equipmentReview=null;equipmentReturn='';hubNotice='';return;
+  }
+  if(action==='equipment-reset'){equipmentPlan=E.equipmentDraft(profile);equipmentReview=null;hubNotice='Draft reset. No equipment changed.';return;}
+  const r=E.equipmentPreview(profile,equipmentPlan);
+  if(action==='equipment-review'&&r?.ready){equipmentReview=r.signature;hubNotice='';}
+  if(action==='equipment-cancel'){equipmentReview=null;hubNotice='Review cancelled. No changes made.';}
+  if(action==='equipment-confirm'){
+    const candidate=E.applyEquipmentPlan(profile,equipmentPlan,equipmentReview);
+    if(!candidate){equipmentReview=null;hubNotice='Plan not applied. Review the current equipment and resources again.';return;}
+    if(commitProfileCandidate(candidate)){
+      hubNotice='Equipment plan applied. '+r.credits+' Credits and '+r.alloy+' Field Alloy spent; '+r.purchases+' purchased, '+r.refinements+' refined. No deployment started.';
+      equipmentPlan=null;equipmentReview=null;
+    }else hubNotice='Could not save. No equipment transaction was applied. Your reviewed plan remains available.';
   }
 }
 
@@ -2442,7 +2534,7 @@ function labMenu() {
   return '<section class="panel lab-head"><div class="row spread"><h2>Tactical Loadout &amp; Squad Readiness Lab</h2>'+button('menu','Back to squad','squad')+'</div>'+
     '<p>Compare a proposed squad with your current loadout using actual neutral-tile combat stats and deployment HP. Only already owned equipment, unlocked tiers, skills and traits are available. Supplies stay with their current holders; manage them in Squad.</p>'+
     controls+'<p class="muted">Mission selection is for readiness only. Applying does not launch a mission or change the current campaign briefing.</p><div class="row">'+
-    button('lab-reset','Reset draft from active squad')+button('lab-review','Review application','',ready?'class="primary"':'disabled')+'</div></section>'+
+    button('lab-reset','Reset draft from active squad')+button('equipment-open','Plan equipment procurement')+button('lab-review','Review application','',ready?'class="primary"':'disabled')+'</div></section>'+
     '<section class="panel"><h3>Mission readiness · '+E.episodes[plan.episode].title+'</h3><p class="'+(ready?'gain':'notice')+'">'+(ready?'Ready to apply · deployment requirements met':'Application blocked')+' · '+proposed.rows.length+' / '+E.deploymentLimit+' recruits · minimum '+proposed.minSquad+'</p>'+
     '<p>'+proposed.objective+'</p><p class="muted">Initial opposition · '+proposed.enemyCount+' hostiles · '+proposed.enemyHP+' base encounter HP at selected difficulty (before dynamic reinforcements).</p>'+
     (proposed.blockers.length?'<ul class="notice">'+proposed.blockers.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
@@ -2625,7 +2717,7 @@ function squadSupplyOverview(assigned, context = '') {
       '</tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p>No recruits assigned.</p>') +
     '<p class="link-readiness">Squad links · <strong>'+E.linkCapacity(profile,'rescue',assigned.map(u=>u.id))+' / 2</strong> available per deployment. Bond after 3 shared surviving victories; one use per pair and round.</p>'+
     '<p class="muted">Shared stock · ' + listItems(profile.stock) + '</p><div class="row">' +
-    button('logistics-open','Plan resupply','', 'class="primary"') +
+    button('logistics-open','Plan resupply','', 'class="primary"') + button('equipment-open','Plan equipment procurement','','class="secondary"') +
     button('supply-save', 'Save current supply plan', '', assigned.length ? '' : 'disabled') +
     button('supply-restock', 'Restock deployed squad', '', hasPlan ? 'class="primary"' : 'disabled') +
     '</div></section>';
@@ -4050,6 +4142,12 @@ game.addEventListener('change', event => {
   const { dataset, value, checked } = event.target;
   const operation = dataset.change;
   if (!operation) return;
+  if(operation.startsWith('equipment-')){
+    if(!state&&!suspendedBattle&&menu==='equipment'){
+      const focused=document.activeElement===event.target;equipmentEdit(operation,value,dataset,checked);render();
+      if(focused)Array.from(game.querySelectorAll('[data-change^="equipment-"]')).find(c=>c.dataset.change===operation&&c.dataset.id===dataset.id&&c.dataset.slot===dataset.slot)?.focus({preventScroll:true});
+    }return;
+  }
   if(operation.startsWith('logistics-')){
     if(!state&&!suspendedBattle&&menu==='logistics'){
       const focused=document.activeElement===event.target;logisticsEdit(operation,value,dataset,checked);render();
@@ -4271,6 +4369,9 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if(action.startsWith('equipment-')){
+    if(!state&&!suspendedBattle){equipmentAction(action,value);render();}return;
   }
   if(action.startsWith('logistics-')){
     if(!state&&!suspendedBattle){logisticsAction(action,value);render();}return;
@@ -4609,7 +4710,7 @@ game.addEventListener('click', event => {
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
       workshopPending=null;labPending=null;objectiveReset=false;tourConfirm=false;
-      logisticsPlan=null;logisticsReview=null;logisticsReturn='';
+      logisticsPlan=null;logisticsReview=null;logisticsReturn='';equipmentPlan=null;equipmentReview=null;equipmentReturn='';
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
@@ -4660,7 +4761,7 @@ game.addEventListener('click', event => {
       if (action === 'save-confirm' && pendingBackup) {
         if (save(pendingBackup, null)) {
           campaignReturn = null;
-          profile = pendingBackup;logisticsPlan=null;logisticsReview=null;logisticsReturn='';tourDraft=[];tourPick='';tourConfirm=false;
+          profile = pendingBackup;logisticsPlan=null;logisticsReview=null;logisticsReturn='';equipmentPlan=null;equipmentReview=null;equipmentReturn='';tourDraft=[];tourPick='';tourConfirm=false;
           labDraft=null;labPending=null;
           briefing = null;
           missionDifficulty = 'agent';

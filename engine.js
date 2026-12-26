@@ -2397,6 +2397,87 @@
     return next;
   }
 
+  // Roster-wide equipment procurement is a transient, reviewed hub transaction.
+  // It uses the same ownership, pricing and refinement rules as individual controls.
+  function equipmentDraft(profile) {
+    return {creditsBudget:profile.credits,alloyBudget:profile.alloy,targets:Object.fromEntries(roster(profile).map(({id})=>
+      [id,Object.fromEntries(gearSlots.map(slot=>[slot,{gear:profile.units[id].gear?.[slot]??'',refine:false}]))]))};
+  }
+  function equipmentStats(recruit,unit) {
+    const s=stats({...recruit,...unit,x:-1,y:-1,episode:'rescue',guard:false,status:{}});
+    return {hp:maxRecruitHP(recruit,unit),attack:s.attack,defense:s.defense,speed:s.speed,move:s.move,hit:s.hit,avo:s.avo};
+  }
+  function equipmentPreview(profile,plan) {
+    if(!layoutObject(profile?.units))return null;
+    const team=roster(profile),whole=n=>Number.isSafeInteger(n)&&n>=0,workshop=campLevel(profile,'workshop');
+    if(!exactKeys(plan,['creditsBudget','alloyBudget','targets'])||!whole(plan.creditsBudget)||!whole(plan.alloyBudget)||
+      !whole(profile.credits)||!whole(profile.alloy)||profile.alloy>999||!whole(workshop)||workshop>2||
+      !exactKeys(plan.targets,team.map(u=>u.id))||!team.every(({id,branches})=>{
+        const u=profile.units[id],t=plan.targets[id];
+        return validGear(u)&&whole(u.level)&&u.level>=1&&branches.includes(u.branch)&&Array.isArray(u.traits)&&
+          u.traits.every(t=>Object.hasOwn(traits,t))&&exactKeys(t,gearSlots)&&gearSlots.every(slot=>{
+          const e=t[slot];
+          return exactKeys(e,['gear','refine'])&&typeof e.gear==='string'&&typeof e.refine==='boolean'&&
+            (e.gear===''?!e.refine:Object.hasOwn(gearCatalog,e.gear)&&gearCatalog[e.gear].slot===slot);
+        });
+      }))return null;
+    const blockers=[],rows=[],operations=[];
+    let credits=0,alloy=0,purchases=0,refinements=0,swaps=0;
+    if(profile.gauntletRun)blockers.push('Finish or abandon the registered Gauntlet before applying an equipment plan.');
+    if(profile.suspended)blockers.push('Resume or abandon the suspended battle before changing equipment.');
+    for(const recruit of team){
+      const {id,name}=recruit,u=profile.units[id],projected=copy(u),away=Boolean(expeditionAway(profile,id)),slots=[];
+      let valid=true;
+      for(const slot of gearSlots){
+        const {gear,refine}=plan.targets[id][slot],current=u.gear?.[slot]??'',g=gearCatalog[gear],
+          owned=Boolean(gear&&u.gearOwned?.includes(gear)),refined=Boolean(gear&&u.gearRefined?.includes(gear)),
+          buy=Boolean(gear&&!owned),swap=current!==gear,issues=[];
+        if(buy){credits+=g.price;purchases++;}
+        if(refine&&!refined){credits+=refinementCost.credits;alloy+=refinementCost.alloy;refinements++;}
+        if(swap)swaps++;
+        if((swap||refine||buy)&&away)issues.push('Recruit is away on an expedition.');
+        if(gear&&u.level<g.level)issues.push('Requires recruit level '+g.level+'.');
+        if(refine&&refined)issues.push('This gear is already refined.');
+        if(refine&&u.level<5)issues.push('Refinement requires recruit level 5.');
+        if(refine&&workshop<2)issues.push('Refinement requires Workshop level 2.');
+        if(issues.length){valid=false;blockers.push(...issues.map(s=>name+' · '+slot+': '+s));}
+        if(swap||refine||buy)operations.push({id,slot,gear,buy,swap,refine});
+        // Hypothetical gear state is used only for neutral stat comparison, never as a commit.
+        projected.gear={...projected.gear};
+        if(gear){projected.gear[slot]=gear;if(buy)projected.gearOwned=[...(projected.gearOwned??[]),gear];
+          if(refine&&!refined)projected.gearRefined=[...(projected.gearRefined??[]),gear];}
+        else delete projected.gear[slot];
+        slots.push({slot,current,gear,owned,refined,buy,swap,refine,creditCost:(buy?g.price:0)+(refine&&!refined?refinementCost.credits:0),
+          alloyCost:refine&&!refined?refinementCost.alloy:0,issues});
+      }
+      const before=equipmentStats(recruit,u),after=valid&&validGear(projected)?equipmentStats(recruit,projected):null;
+      rows.push({id,name,level:u.level,deployed:u.deployed,away,slots,before,after});
+    }
+    if(!operations.length)blockers.push('Choose at least one equipment change or refinement.');
+    if(credits>plan.creditsBudget)blockers.push('Credit budget exceeded by '+(credits-plan.creditsBudget)+'.');
+    if(alloy>plan.alloyBudget)blockers.push('Field Alloy budget exceeded by '+(alloy-plan.alloyBudget)+'.');
+    if(credits>profile.credits)blockers.push('Insufficient Credits: '+(credits-profile.credits)+' more needed.');
+    if(alloy>profile.alloy)blockers.push('Insufficient Field Alloy: '+(alloy-profile.alloy)+' more needed.');
+    const signature=JSON.stringify({plan,credits:profile.credits,alloy:profile.alloy,workshop,units:profile.units,
+      expedition:profile.expedition??null,gauntlet:profile.gauntletRun??null,suspended:Boolean(profile.suspended)});
+    return {rows,operations,blockers,purchases,refinements,swaps,credits,alloy,creditBalance:profile.credits,alloyBalance:profile.alloy,
+      remainingCredits:profile.credits-credits,remainingAlloy:profile.alloy-alloy,workshop,signature,ready:!blockers.length};
+  }
+  function applyEquipmentPlan(profile,plan,reviewedSignature){
+    const report=equipmentPreview(profile,plan);
+    if(!report?.ready||typeof reviewedSignature!=='string'||report.signature!==reviewedSignature)return null;
+    const next=copy(profile);
+    for(const op of report.operations){
+      if(op.buy){if(!purchaseGear(next,op.id,op.gear))return null;}
+      else if(op.swap&&!equipGear(next,op.id,op.slot,op.gear))return null;
+      if(op.refine&&!refineGear(next,op.id,op.gear))return null;
+    }
+    if(next.credits!==report.remainingCredits||next.alloy!==report.remainingAlloy||
+      report.rows.some(r=>!validGear(next.units[r.id])||r.slots.some(s=>(next.units[r.id].gear?.[s.slot]??'')!==s.gear||
+        (s.refine&&!next.units[r.id].gearRefined?.includes(s.gear)))))return null;
+    return next;
+  }
+
   function tierUnlocked(unit, branch, tier = 2) {
     if (!Object.hasOwn(weapons, branch)) return false;
     if (tier === 1) return true;
@@ -5607,7 +5688,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { equipmentDraft, equipmentPreview, applyEquipmentPlan, logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,

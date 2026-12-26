@@ -1,6 +1,20 @@
-> **Current build 0.64.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.65.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.65.0 · Equipment Procurement & Refinement Planner (Enhancement 058)**
+
+Open **Equipment** from Field Command, or use contextual links from Campaign preparation, Squad, Logistics, Base Camp and Loadout Lab. The planner covers the unlocked roster (deployed and reserve), shows expedition absences, and does not change deployment.
+
+- Choose one armor and one module target per recruit, including empty slots; view owned/refined status, the six existing catalog pieces, existing prices, level requirements and stat tradeoffs. A selected unowned piece is purchased and equipped for its existing price. Owned swaps and unequips are free; ownership and prior refinements remain with the original recruit. An already refined item cannot be refined again.
+- Optionally refine the selected piece as part of the same plan, including a new purchase. The original requirements apply: recruit level 5, Workshop level 2, 40 Credits and 2 Field Alloy. The existing equipment desk still supports individually refining an owned unequipped item; this planner refines the selected loadout piece only.
+- Set separate Credit and Field Alloy spending limits. See total purchase/refinement cost, projected balances, blockers and a per-recruit transaction summary. Negative projected balances show shortages, not debt. Neutral individual stat comparisons use the real engine's HP, Attack, Defense, Speed, Move, HIT and AVO formulas; they exclude squad support/Clinic/bonds, terrain, status and combat effects. A locked or unavailable row has no valid projected stats.
+- Review and explicitly confirm the exact transaction. No partial spend on invalid, stale, over-budget or insufficient-resource plans; changes to balances, roster/equipment, Workshop, expedition or draft require a fresh review. A registered Gauntlet or suspended/live battle blocks planner application. Expedition recruits cannot be modified but may be left unchanged while other recruits are planned. No automatic deployment.
+- The transaction uses ordinary purchase/equip/refine functions on a copied profile; only after successful checkpoint writing is the candidate retained. A synchronous storage failure restores the original profile and keeps the reviewed draft for retry. No new currency, reward source, campaign progression, equipment types, save schema, save key or dependency. Drafts and review receipts are transient; navigation or reload discards them. The separate Loadout Lab and supply planner remain available. Existing version-1 backups and the web checkpoint adapter accept the resulting conventional save.
+
+**Qualification:** 386/386 game tests (12 new, including 200 seeded ordinary-API comparisons), 266/266 Studio Python tests with the single expected game-version assertion updated in a disposable copy of published 1.27.0 and 123/123 unchanged Studio interface tests (**775/775 combined**). Real loopback: 26 readiness probes, zero blockers, exact paired game script/CSP parity. Verified 0.64.0 engine baseline: 385 configurations, 17,988 matching action transitions, 158 identical accepted settlements. Both generated editions rebuilt deterministically. Actual Windows/mobile visual/keyboard and assistive-technology acceptance, representative human play and hosted synchronization remain pending.
+
+---
 
 **Build 0.64.0 · Logistics & Resupply Planning Desk (Enhancement 056)**
 

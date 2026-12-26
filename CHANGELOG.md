@@ -1,3 +1,11 @@
+# Silver City 3D · Build 0.65.0 · Equipment Procurement & Refinement Planner
+
+- Roster-wide armor/module selection, current and proposed neutral stats, owned/refined/level and expedition status, exact purchase and refinement costs, separate Credit and Alloy ceilings and a transaction receipt.
+- Confirmed ordinary buy/equip/refine APIs on a copied profile; no partial spend, stale-review guard, storage-failure rollback, no equipment changes during live/suspended battle or a registered Gauntlet. No new save fields or economy rules.
+- 386/386 game tests; 266/266 paired Studio backend (disposable version assertion update), 123/123 Studio DOM tests (775/775 combined); 385 baseline configurations, 17,988 identical transitions and 158 settlements; 26-probe zero-blocker local audit. Actual Windows/mobile and hosted account acceptance pending.
+
+---
+
 # Silver City 3D · Build 0.64.0 · Logistics & Resupply Planning Desk
 
 - Live deployed-squad pack and equipment overview, exact target consumables, existing capacity and an equipment-review route to Loadout Lab.

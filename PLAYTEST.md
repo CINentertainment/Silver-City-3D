@@ -1,3 +1,14 @@
+# Build 0.65.0 acceptance checklist — Equipment Procurement & Refinement
+
+- Export a version-1 backup before updating. Open Equipment from the hub, Squad, Campaign, Logistics, Base Camp and Loadout Lab; verify contextual return preserves briefing and starts no mission. Reset/leave/reload without changing any owned gear.
+- Review all six catalog choices, level locks, owned/refined badges, current armor/module, neutral stat comparison and deployed/reserve/expedition labels. Choose unowned versus owned equipment; purchase prices, free swaps and unlocks must match individual equipment controls. Unequip without losing ownership/refinement; validate stats after ordinary deployment, allowing for support/Clinic/bond and terrain/combat bonuses.
+- Plan a new purchase plus refinement in the same transaction. Try locked recruit/Workshop, already refined gear, too-low Credit and Alloy budgets and balances, exact affordability, changing an expedition recruit, and a registered Gauntlet. Verify no partial purchase or unintended spend. Leave an expedition recruit unchanged and plan an available recruit instead.
+- Review, cancel, edit after review, and change stored in-memory balance or equipment before confirmation: stale reviews require fresh confirmation. Simulate checkpoint failure after review and verify the original balance/ownership/equip/refinement remain intact. Retry and confirm only once. Drafts are temporary; no repeat purchase or refinement.
+- Compare the confirmed transaction with the ordinary gear functions. Verify next campaign and custom-tour deployments have expected gear; other progression, supplies, pending expedition, saved templates, cosmetics and journal remain unchanged. Suspend/reload/resume; active or suspended battles must not accept a planner mutation. Restore version-1 backup and test authenticated web sync.
+- Confirm readable responsive styling, focus and keyboard controls and screen-reader labels on Windows and narrow/mobile devices. Current automated interface tests use the actual generated scripts in a mocked DOM/storage adapter, not a visual browser or hosted cloud session.
+
+---
+
 # Build 0.64.0 acceptance checklist — Logistics & Resupply
 
 - Export a version-1 backup before updating. From Home, Squad, Campaign, Field Operations, Field Tours and Supply Shop, open Logistics; confirm contextual return leaves briefing/difficulty/tour leg unchanged and starts no mission.
