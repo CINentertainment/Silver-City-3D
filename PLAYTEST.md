@@ -1,3 +1,14 @@
+# Build 0.63.0 acceptance checklist — Custom Field Tours
+
+- Export an existing version-1 backup and update both packages. Check that older saves without tour data remain playable, including previously suspended ordinary and Gauntlet battles.
+- Before opening rescue is cleared, Field Tours must show the unlock requirement. Afterward, choose two to four unlocked, distinct exact difficulty variants; verify add, remove, reorder, draft clear, save and confirmed saved-tour removal. Locked variants, repeated IDs, too-short or oversized routes and attempts to replace active tours must be rejected.
+- Choose variants from several families, including Conduit Survey, Lockbox Recovery and Breakwater Extraction once unlocked. Confirm exact mission objectives and difficulty, squad minimum, medical and capacity feedback. Adjust squad, support, gear, stock and carried supplies between legs; test away recruits, over-capacity recruits and active Gauntlet blocking. The advisory does not guarantee success.
+- Deploy the next leg from the planner, suspend, reload and resume; verify the same leg/operation. Discard a suspended attempt, confirm the plan remains; a failed settled leg records an attempt without advancing. Retry from the planner. Complete the tour; only tagged victories advance it. Ordinary mission or Gauntlet clears and training must not advance it, even for a matching variant.
+- Compare ordinary rewards, progression, first-clear/mastery and journal entries with the equivalent non-tour deployment. Completion grants no extra reward. Verify archive label and per-leg latest result after reload and backup/import. Clear the completed plan; prior mission rewards and archive remain. Reject a malformed backup and mismatched suspended/cloud itinerary. Check storage failure preserves previous saved plan on registration/removal.
+- Test desktop and narrow/mobile layouts, keyboard focus, screen reader labels, and representative human gameplay on Windows; actual hosted authentication/cloud sync and human balance acceptance are pending. Use the same version-1 backup format and existing game save key.
+
+---
+
 # Build 0.62.0 acceptance checklist — Lower Section Recon & Recovery Mission Pack
 
 - Export a version-1 campaign backup before upgrading. Confirm a pre-0.62 save retains all previously completed maps, difficulties, objectives, directives, patrols, recruit progression, journal, archive and resumable old battle. On a fresh campaign, clear rescue, then check Service, Siege and Blackout separately unlock the appropriate families. Existing missions and fixed Gauntlet legs must retain their rules.

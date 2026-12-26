@@ -1,6 +1,21 @@
-> **Current build 0.62.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.63.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.63.0 · Custom Field Operations & Expedition Planner (Enhancement 054)**
+
+Open **Field Tours** from Field Command or Field Operations after clearing the opening rescue. Add any two to four **distinct unlocked base operation variants** (including different difficulties), adjust the order, and save the tour. Choose deployments explicitly; the route is not a new campaign arc, Base Camp dispatch or fixed Gauntlet.
+
+- The next-leg briefing shows its true objective, minimum squad size, current deployed recruits, carried supply capacity, healing-item count, shared stock and deployment blockers. Readiness describes deployment eligibility, not a prediction of victory.
+- Change squad, equipment, support and supplies between legs using existing menus. A registered fixed Gauntlet must be finished or abandoned before deploying a custom tour leg. Base Camp expedition absences and carry-capacity violations block deployment.
+- A legitimate marked victory advances the saved itinerary. A failure records the latest result for that leg and leaves it available to retry. Aborting or discarding a suspended attempt does not settle or advance it. Ordinary operations, Gauntlets, and practice do not advance the route.
+- The saved route retains the latest settled result per leg and its attempt count, rounds, standing/deployed recruits, supplies used, ordinary credits and journal sequence. Mission Archive and Campaign Journal keep their existing bounded histories; the planner does not fabricate a full historical record. Remove a finished or unwanted tour explicitly to register another; earned rewards and archive entries remain.
+- Ordinary operation rules, first-clear/mastery/replay rewards, bonds, honors, squad progress and existing save format remain unchanged. No tour bonus, new cosmetic, automatic deployment, separate shared injury or supply-budget rule, new campaign canon, dependencies or save key. A version-1 backup includes the saved itinerary; local/cloud checkpoint validation binds a marked deployment to the exact registered route. Invalid optional local itinerary metadata can be explicitly removed without deleting the campaign.
+
+
+**Qualification:** 362/362 game tests, 253/253 unchanged Studio backend tests with exact published 0.62.0 fixture, 116/116 unchanged Studio interface tests (731/731 combined). Four legal-action custom tour legs matched ordinary reward/progression settlement. Legacy engine parity: 384 deployments, 17,928 identical transitions and 158 identical accepted settlements. Both packages deterministic; real integrated 0.63.0 + Studio 1.25.0 served exact scripts/CSP and passed 24 launch-readiness probes with zero blockers. Actual Windows/mobile visuals, human gameplay and hosted authentication/cloud synchronization are pending; VM coverage includes a mocked cloud checkpoint adapter, not a live cloud account.
+
+---
 
 **Build 0.62.0 · Lower Section Recon & Recovery Mission Pack (Enhancement 052)**
 

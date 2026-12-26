@@ -780,6 +780,21 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .objective-card:focus-visible,.objective-library h3:focus-visible{outline:3px solid #e1c4ff;outline-offset:3px}
 @media(forced-colors:active){.objective-card:focus-visible,.objective-library h3:focus-visible{outline-color:Highlight}}
 
+/* Custom Field Tour planner: existing CIN dark surfaces and focus treatment. */
+.field-tour .tour-legs{display:grid;gap:.65rem;padding-left:1.55rem}
+.tour-leg{padding:.75rem .9rem;border:1px solid rgba(185,154,235,.23);border-radius:.8rem;background:rgba(22,19,36,.85)}
+.tour-leg.current{border-color:#b5a0ef;box-shadow:inset 3px 0 #b5a0ef}
+.tour-leg.cleared{border-color:#79bda9}
+.tour-leg strong,.tour-leg small{display:block}.tour-leg small{color:#c7bddc;margin-top:.3rem;line-height:1.45}
+.tour-leg p{margin:.65rem 0;color:#dfd8ed}.tour-leg .row{margin-top:.55rem}
+.tour-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.65rem}
+.tour-metrics>div{background:rgba(169,139,225,.09);border:1px solid rgba(169,139,225,.25);padding:.75rem;border-radius:.6rem}
+.tour-metrics small,.tour-metrics strong{display:block}.tour-metrics strong{font-size:1.2rem;margin-top:.25rem}
+.tour-blockers{color:#ffbdad;padding-left:1.4rem}.field-tour select{max-width:100%;width:min(100%,32rem)}
+.field-tour progress{width:100%;accent-color:#b5a0ef;margin:.5rem 0}
+.field-tour button:focus-visible,.field-tour select:focus-visible{outline:3px solid #d9c8ff;outline-offset:2px}
+@media(max-width:560px){.tour-leg .row button{flex:1 1 auto}.tour-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -2927,7 +2942,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validFieldTour(profile) && validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -3354,6 +3369,119 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive)||
        patrol&&(directive||!patrolUnlocked(profile,id,patrol)))return null;
     return createBattle(profile,id,undefined,formation,'agent',directive||undefined,patrol||undefined);
+  }
+
+  // Custom Field Tours are itineraries through ordinary unlocked base variants.
+  // No extra settlement/reward path, injury rule, or campaign unlock is added.
+  const fieldTourMin=2,fieldTourMax=4,fieldTourAttemptLimit=1000000;
+  function validFieldTourRoute(profile,route) {
+    return Array.isArray(route)&&route.length>=fieldTourMin&&route.length<=fieldTourMax&&
+      new Set(route).size===route.length&&route.every(id=>typeof id==='string'&&operationUnlocked(profile,id));
+  }
+  const fieldTourNext=tour=>tour.results.findIndex(r=>!r.last?.won);
+  function tourOutcome(run) {
+    const {rounds,standing,deployed,suppliesUsed}=run.summary;
+    return {sequence:run.journalSequence,won:run.won,rounds,standing,deployed,suppliesUsed,credits:run.credits};
+  }
+  function validFieldTourArchive(profile,run,id) {
+    const t=run.fieldTour;
+    if(t===undefined)return true;
+    return exactKeys(t,['route','leg'])&&validFieldTourRoute(profile,t.route)&&
+      Number.isInteger(t.leg)&&t.route[t.leg]===id&&
+      run.difficulty===operations[id].difficulty&&run.gauntlet===undefined&&run.directive===undefined&&run.patrol===undefined;
+  }
+  function validFieldTour(profile) {
+    const t=profile.fieldTour;
+    if(t===undefined)return true;
+    if(!exactKeys(t,['version','route','results'])||t.version!==1||!validFieldTourRoute(profile,t.route)||
+       !Array.isArray(t.results)||t.results.length!==t.route.length)return false;
+    let prior=0,open=false;
+    return t.results.every((r,i)=>{
+      if(!exactKeys(r,['attempts','last'])||!nonnegative(r.attempts)||r.attempts>fieldTourAttemptLimit)return false;
+      if(open)return r.attempts===0&&r.last===null;
+      if(r.last===null){open=true;return r.attempts===0;}
+      const l=r.last,id=t.route[i];
+      if(!r.attempts||!exactKeys(l,['sequence','won','rounds','standing','deployed','suppliesUsed','credits'])||
+         !positive(l.sequence)||l.sequence<=prior||!positive(l.rounds)||!nonnegative(l.standing)||
+         !positive(l.deployed)||l.deployed>deploymentLimit||l.standing>l.deployed||
+         !nonnegative(l.suppliesUsed)||!nonnegative(l.credits)||typeof l.won!=='boolean'||
+         !positive(profile.journal?.total)||l.sequence>profile.journal.total||
+         (l.won?!profile.records?.[id]:l.credits!==0))return false;
+      const entries=profile.journal.entries;
+      if(!Array.isArray(entries))return false;
+      const e=entries.find(e=>e?.n===l.sequence);
+      if(e&&(e.mission!==id||e.won!==l.won||e.rounds!==l.rounds||e.standing!==l.standing||
+         e.deployed!==l.deployed||e.suppliesUsed!==l.suppliesUsed||e.directive||e.patrol||e.gauntlet))return false;
+      if(!e&&l.sequence>profile.journal.total-entries.length)return false;
+      const runs=profile.runHistory?.[id]??[];
+      if(!Array.isArray(runs))return false;
+      const run=runs.find(r=>r?.journalSequence===l.sequence);
+      if(run){
+        if(!validFieldTourArchive(profile,run,id)||!run.fieldTour||run.fieldTour.leg!==i||
+           JSON.stringify(run.fieldTour.route)!==JSON.stringify(t.route)||
+           !layoutObject(run.summary)||Object.entries(tourOutcome(run)).some(([k,v])=>l[k]!==v))return false;
+      }else if(runs.length<archiveLimit||runs.some(run=>positive(run.journalSequence)&&run.journalSequence<l.sequence))return false;
+      prior=l.sequence;if(!l.won)open=true;
+      return true;
+    });
+  }
+  function registerFieldTour(profile,route) {
+    if(!validFieldTour(profile)||profile.fieldTour||!validFieldTourRoute(profile,route))return null;
+    const candidate=copy(profile);
+    candidate.fieldTour={version:1,route:[...route],results:route.map(()=>({attempts:0,last:null}))};
+    return candidate;
+  }
+  // Explicit removal is also a recovery path for invalid optional local metadata.
+  function removeFieldTour(profile) {
+    if(profile.fieldTour===undefined)return null;
+    const candidate=copy(profile);delete candidate.fieldTour;return candidate;
+  }
+  function fieldTourReadiness(profile,id) {
+    if(typeof id!=='string'||!Object.hasOwn(operations,id))return null;
+    const op=operations[id],team=gauntletTeam(profile),blockers=[],advisories=[];
+    if(!operationUnlocked(profile,id))blockers.push('Operation is locked.');
+    if(profile.gauntletRun)blockers.push('Finish or abandon the registered Gauntlet before deploying a custom tour leg.');
+    if(!validJournal(profile)||(profile.journal?.total??0)===Number.MAX_SAFE_INTEGER)blockers.push('Campaign journal cannot record another attempt.');
+    if(team.length<(op.minSquad??1))blockers.push('Deploy at least '+(op.minSquad??1)+' recruits.');
+    if(team.length>deploymentLimit)blockers.push('Squad exceeds the deployment limit.');
+    let carried=0,medical=0,slots=0;
+    for(const id of team){
+      const u=profile.units[id],name=roster(profile).find(unit=>unit.id===id).name;
+      if(expeditionAway(profile,id))blockers.push(name+' is away on a Base Camp expedition.');
+      const cap=capacity(profile,id);slots+=cap;carried+=u.items.length;
+      medical+=u.items.filter(item=>items[item]?.heal).length;
+      if(u.items.length>cap)blockers.push(name+' exceeds carried supply capacity.');
+    }
+    if(!medical)advisories.push('No carried healing items; review medical skills and stock before deployment.');
+    return {team,carried,medical,slots,stock:profile.stock.length,minSquad:op.minSquad??1,blockers,advisories,ready:blockers.length===0};
+  }
+  function startFieldTourLeg(profile) {
+    if(!validFieldTour(profile)||!profile.fieldTour)return null;
+    const tour=profile.fieldTour,leg=fieldTourNext(tour);
+    if(leg<0||tour.results[leg].attempts>=fieldTourAttemptLimit||!fieldTourReadiness(profile,tour.route[leg])?.ready)return null;
+    const state=startOperation(profile,tour.route[leg]);
+    if(!state)return null;
+    state.fieldTour={route:[...tour.route],leg};
+    return state;
+  }
+  function validFieldTourState(state) {
+    if(state.fieldTour===undefined)return true;
+    const t=state.snapshot?.fieldTour,m=state.fieldTour;
+    if(!t||!validFieldTour(state.snapshot)||!exactKeys(m,['route','leg'])||!state.tactical||
+       state.practice||state.workshop!==undefined||state.academy!==undefined||state.gauntlet!==undefined||
+       state.directive!==undefined||state.patrol!==undefined||!Number.isInteger(m.leg)||m.leg!==fieldTourNext(t)||
+       JSON.stringify(m.route)!==JSON.stringify(t.route)||t.route[m.leg]!==state.episode||
+       t.results[m.leg].attempts>=fieldTourAttemptLimit||!fieldTourReadiness(state.snapshot,state.episode)?.ready||
+       !Array.isArray(state.units))return false;
+    return sameTeam(state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id),gauntletTeam(state.snapshot));
+  }
+  function recordFieldTour(profile,state,run) {
+    if(!state.fieldTour)return;
+    const t=profile.fieldTour,leg=state.fieldTour.leg;
+    // A normal settlement remains valid if optional journal recording failed.
+    if(!positive(run.journalSequence)){state.fieldTourResult='unrecorded';return;}
+    t.results[leg]={attempts:t.results[leg].attempts+1,last:tourOutcome(run)};
+    state.fieldTourResult=run.won?(fieldTourNext(t)<0?'completed':'advanced'):'retry';
   }
 
   // Optional linked Field Command exercises. A leg is still a normal Field Operation
@@ -3890,7 +4018,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 
   function validTacticalState(state) {
     if(state.episode==='workshop'||state.workshop!==undefined||state.academy!==undefined)return false;
-    if(!validEscalationState(state)||!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
+    if(!validEscalationState(state)||!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validFieldTourState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -5923,6 +6051,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
       ...(adaptiveAI(state) ? {enemyAI:state.enemyAI} : {}),
       ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
+      ...(state.fieldTour ? {fieldTour:copy(state.fieldTour)} : {}),
       ...(state.escalationEvents?{escalationEvents:copy(state.escalationEvents)}:{}),
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
@@ -5932,11 +6061,12 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     history[state.episode] = [run, ...previous].slice(0, archiveLimit);
     recordCareer(profile,state,run,careerValid);
     archiveReplay(profile,state,run);
+    recordFieldTour(profile,state,run);
     return profile;
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validFieldTourState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -5965,7 +6095,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
   }
 
   function settle(state) {
-    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validFieldTourState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -6220,7 +6350,7 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
     return {changes,performance,metrics,objective};
   }
 
-  const api = { objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
@@ -8791,7 +8921,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.62.0';
+const buildNumber = '0.63.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -8801,6 +8931,7 @@ const cloud = globalThis.SilverCloud;
 let suspendedBattle = null;
 let discardSuspend = false;
 let gauntletAbandon = false;
+let tourDraft=[],tourPick='',tourConfirm=false;
 let campaignReturn = null;
 let briefing = null;
 let profile = load();
@@ -8956,7 +9087,8 @@ function saveCamera() {
 }
 
 function sameGauntletCheckpoint(battle,campaign) {
-  return JSON.stringify(battle.snapshot?.gauntletRun??null)===JSON.stringify(campaign.gauntletRun??null);
+  return JSON.stringify(battle.snapshot?.gauntletRun??null)===JSON.stringify(campaign.gauntletRun??null)&&
+    JSON.stringify(battle.snapshot?.fieldTour??null)===JSON.stringify(campaign.fieldTour??null);
 }
 
 function sameJournalCheckpoint(battle,campaign) {
@@ -9080,7 +9212,7 @@ function readBackup(text) {
       (run.directive!=='sealed'||run.summary.suppliesUsed===0)&&
       [0,E.directiveReward].includes(run.directiveReward)&&(!run.directiveReward||run.won&&run.styleTokens>=run.directiveReward)&&
       (!run.won||E.directivesFor(data,id).includes(run.directive))) &&
-    E.validCombatArchive(run) && E.validEscalationArchive(run,id) && validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
+    E.validCombatArchive(run) && E.validEscalationArchive(run,id) && validGlasslineRun(run,id) && E.validGridArchive(run,id) && E.validEncounterArchive(data,run,id) && E.validGauntletArchive(data,run,id) && E.validFieldTourArchive(data,run,id) && E.validLinkArchive(data,run,id) && E.validReserveArchive(data,run,id) &&
     optional(run.honors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&(!value.length||run.won)) &&
     optional(run.newHonors, value=>list(value,E.missionHonors)&&new Set(value).size===value.length&&value.every(id=>run.honors?.includes(id))) &&
     optional(run.honorCosmetics,value=>list(value,E.cosmetics)&&new Set(value).size===value.length&&(!value.length||run.won)&&value.every(id=>E.cosmetics[id].honors)) &&
@@ -9583,6 +9715,7 @@ function archiveMenu() {
       (index === 0 ? 'Latest run' : 'Run ' + (index + 1)) + (Number.isSafeInteger(run.journalSequence)?' · Journal attempt '+run.journalSequence:'') + ' · ' + (run.won ? 'Cleared' : 'Failed') +
       ' · ' + E.difficulties[run.difficulty ?? mission.difficulty ?? 'agent'].label + '</summary><p>' + run.squad.map(unit => (names.get(unit.id) ?? unit.id) + ' · ' + unit.branch).join(' | ') +
       '</p>' + missionMetrics(run.summary, mission) +
+      (run.fieldTour&&E.validFieldTourArchive(profile,run,selectedId)?'<p class="gauntlet-history">Custom Field Tour · Leg '+(run.fieldTour.leg+1)+' / '+run.fieldTour.route.length+'</p>':'')+
       (run.gauntlet?'<p class="gauntlet-history">'+E.gauntlets[run.gauntlet.id].title+' · Leg '+(run.gauntlet.leg+1)+' · '+run.gauntlet.status+(run.gauntlet.credits?' · +'+run.gauntlet.credits+' Credits / '+run.gauntlet.style+' Style Tokens':'')+'</p>':'')+
       (run.directive?'<p class="directive-inline">Field Directive · '+E.fieldDirectives[run.directive].title+(run.directiveReward?' · First clear +'+run.directiveReward+' Style Tokens':'')+'</p>':'')+
       gridControlHistory(run.gridControlsUsed,new Map(E.roster(profile).map(u=>[u.id,u.name])))+escalationHistory(run.escalationEvents,selectedId,run.difficulty)+
@@ -9859,7 +9992,7 @@ function objectiveAction(action,value){
   hubNotice=commitProfileCandidate(candidate)?(priority===null?'Objective removed.':'Objective saved to '+(priority==='short'?'short-term':'long-term')+' priorities.'):'Could not save. Objective board was not changed.';
 }
 
-const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
+const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
 function audioControls() {
@@ -10152,6 +10285,7 @@ function suspendedMenu() {
   const mission = E.battleMission(battle);
   return '<section class="panel"><h2>Suspended battle</h2><p>' + mission.title + (mission.difficulty ? '' : ' · ' + E.difficulties[E.battleDifficulty(battle)].label) +
     ' · Round ' + battle.round + ' · ' + E.active(battle).name + ' active</p>' +
+    (battle.fieldTour?'<p class="gauntlet-history">Custom Field Tour · Leg '+(battle.fieldTour.leg+1)+' / '+battle.fieldTour.route.length+'</p>':'')+
     (battle.patrol?'<p class="patrol-inline">Patrol formation · '+E.patrolFormations[battle.patrol].title+'</p>':'')+
     (battle.enemyAI?'<p class="patrol-inline">'+enemyDoctrineLabel(battle.enemyAI,E.battleDifficulty(battle))+'</p>':'')+
     commandSaveStatus() +
@@ -10159,7 +10293,7 @@ function suspendedMenu() {
     '<div class="row">' + button('resume-battle', 'Resume battle', '', 'class="primary"') +
     (discardSuspend ? button('confirm-discard', 'Abandon suspended battle') +
       button('cancel-discard', 'Keep suspended battle') : button('ask-discard', 'Abandon battle')) +
-    '</div>' + (discardSuspend ? '<p>'+(battle.gauntlet?'Abandoning ends the registered tour and preserves earlier leg rewards.':'Abandoning returns you to your pre-mission campaign save.')+'</p>' : '') + '</section>';
+    '</div>' + (discardSuspend ? '<p>'+(battle.gauntlet?'Abandoning ends the registered tour and preserves earlier leg rewards.':battle.fieldTour?'Abandoning this attempt preserves your saved custom tour and earlier leg rewards.':'Abandoning returns you to your pre-mission campaign save.')+'</p>' : '') + '</section>';
 }
 
 function handleSuspendedMenu(action) {
@@ -10195,6 +10329,7 @@ function handleSuspendedMenu(action) {
     if (save()) {
       discardSuspend = false;
       hubNotice = 'Suspended battle abandoned.';
+      if(checkpoint.battle.fieldTour)menu='field-tours';
     } else {
       profile=priorProfile;
       suspendedBattle = checkpoint;
@@ -10256,6 +10391,7 @@ function hub() {
   if (menu === 'quests') return top + questMenu();
   if (menu === 'operations') return top + operationMenu();
   if (menu === 'gauntlets') return top + gauntletMenu();
+  if (menu === 'field-tours') return top + fieldTourMenu();
   if (menu === 'expeditions') return top + expeditionMenu();
   if (menu === 'summons') return top + summonMenu();
   if (menu === 'cosmetics') return top + (squadReturn === 'campaign' ?
@@ -10567,7 +10703,7 @@ function commandRoom() {
     commandSaveStatus() + '<div class="row">' + button('continue-campaign',
       next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
-  return primary + objectivesHome() + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
+  return primary + objectivesHome() + fieldTourHome() + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
     ' episodes cleared</p></div><canvas class="command-canvas' + (recruit ? ' command-portrait' : '') +
     '" role="img" aria-label="' + (recruit ? '3D preview of ' + recruit.name + ' with ' + recruit.branch :
@@ -10758,6 +10894,98 @@ function patrolStartMap(mission) {
   return '<div class="patrol-map" aria-hidden="true">'+cells+'</div>'+
     '<p class="muted patrol-legend">Numbered tiles: enemies in roster order · S: squad · C: cover · '+(mission.fieldPack==='recovery'?'Q: key terminal, D: lockbox, X: extraction':mission.fieldPack==='extraction'?'X: locked evacuation exit':mission.fieldPack==='recon'?'Q: survey bay':mission.defense?'R: relay':mission.stationLog?'D: cargo, X: extraction':'Q: search bay')+'</p>';
 }
+function fieldTourHome(){
+  if(!E.operationsUnlocked(profile)&&profile.fieldTour===undefined)return '';
+  const t=profile.fieldTour,valid=E.validFieldTour(profile),next=t&&valid?E.fieldTourNext(t):-1;
+  return '<section class="panel field-tour"><div class="row spread"><h3>Custom Field Tours</h3><strong>'+
+    (t&&valid?(next<0?'Tour completed':(next)+' / '+t.route.length+' cleared'):t?'Review saved route':'Plan your own itinerary')+
+    '</strong></div><p>Choose your own sequence of Field Operations. Prepare between deployments, with ordinary mission rewards.</p>'+
+    button('menu','Open Field Tours','field-tours','class="secondary"')+'</section>';
+}
+function fieldTourReadinessPanel(id){
+  const r=E.fieldTourReadiness(profile,id);if(!r)return '';
+  const m=E.operations[id];
+  return '<section class="record tour-readiness"><h3>Next deployment · '+m.title+'</h3><p>'+m.objective+'</p>'+
+    '<div class="tour-metrics"><div><small>Squad</small><strong>'+r.team.length+' / '+E.deploymentLimit+'</strong></div>'+
+    '<div><small>Carried supplies</small><strong>'+r.carried+' / '+r.slots+'</strong></div>'+
+    '<div><small>Healing items</small><strong>'+r.medical+'</strong></div><div><small>Shared stock</small><strong>'+r.stock+'</strong></div></div>'+
+    '<p>Minimum '+r.minSquad+' recruits. Current squad and carried supplies apply to this leg only.</p>'+
+    (r.blockers.length?'<ul class="tour-blockers">'+r.blockers.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'<p class="gain">Deployment conditions met.</p>')+
+    (r.advisories.length?'<ul class="muted">'+r.advisories.map(b=>'<li>'+b+'</li>').join('')+'</ul>':'')+
+    '<div class="row">'+button('tour-squad','Manage squad')+button('menu','Supply shop','supplies')+'</div></section>';
+}
+function fieldTourMenu(){
+  const t=profile.fieldTour,valid=E.validFieldTour(profile);
+  const head='<section class="panel briefing field-tour"><h2>Custom Field Tours</h2><p>Build a route of two to four distinct unlocked Field Operation variants. Each leg is a normal deployment with its usual rewards. Clear a leg to advance; a failed or abandoned attempt leaves that leg available. No completion bonus, shared injury rule, or automatic deployment.</p></section>';
+  const discard=button('tour-ask',valid?(t&&E.fieldTourNext(t)<0?'Clear completed tour':'Remove saved tour'):'Remove invalid tour metadata');
+  const confirm=tourConfirm?'<p class="notice" role="status">Remove the saved itinerary and its local tour summary? Ordinary earned mission rewards, archive and journal remain unchanged.</p><div class="row">'+button('tour-confirm','Confirm removal')+button('tour-cancel','Keep saved tour')+'</div>':discard;
+  if(!valid)return head+'<section class="panel field-tour"><h3>Saved tour unavailable</h3><p>The optional itinerary failed validation. Other campaign data is retained. Remove only the invalid tour metadata to plan another route.</p>'+confirm+'</section>';
+  if(t){
+    const next=E.fieldTourNext(t),complete=next<0,done=complete?t.route.length:next;
+    return head+'<section class="panel field-tour"><div class="row spread"><h3>'+(complete?'Tour completed':'Registered tour')+'</h3><strong>'+done+' / '+t.route.length+' cleared</strong></div>'+
+      '<progress aria-label="Custom tour progress" value="'+done+'" max="'+t.route.length+'"></progress><ol class="tour-legs">'+t.route.map((id,i)=>{
+        const o=E.operations[id],r=t.results[i],l=r.last,kind=l?.won?'cleared':i===next?'current':'waiting';
+        return '<li class="tour-leg '+kind+'"><div><strong>'+o.title+'</strong><small>'+ (l?.won?'Cleared':i===next?'Next leg':'Queued')+
+          ' · '+r.attempts+' settled attempt'+(r.attempts===1?'':'s')+'</small></div>'+
+          (l?'<p>Latest: '+(l.won?'Victory':'Failure')+' · '+l.rounds+' rounds · '+l.standing+'/'+l.deployed+' standing · '+l.suppliesUsed+' supplies used · '+l.credits+' Credits · Journal #'+l.sequence+'</p>':'')+
+          (l?button('tour-archive','View mission archive',id,'class="secondary"'):'')+'</li>';
+      }).join('')+'</ol>'+
+      (complete?'<p class="gain">All planned missions cleared. Normal mission rewards were recorded; there is no extra tour payout.</p>':
+        fieldTourReadinessPanel(t.route[next])+'<div class="row">'+button('tour-deploy','Deploy next leg','',(E.fieldTourReadiness(profile,t.route[next])?.ready&&t.results[next].attempts<1000000)?'class="primary"':'disabled')+'</div>')+
+      '<div class="row">'+confirm+'</div></section>';
+  }
+  if(!E.operationsUnlocked(profile))return head+'<section class="panel"><p>Complete Lower Section Rescue to unlock Field Operations.</p>'+button('menu','Open campaign','campaign')+'</section>';
+  tourDraft=tourDraft.filter(id=>E.operationUnlocked(profile,id));
+  const choices=Object.values(E.operations).filter(o=>E.operationUnlocked(profile,o.id)&&!tourDraft.includes(o.id));
+  if(!choices.some(o=>o.id===tourPick))tourPick=choices[0]?.id??'';
+  const selection=tourDraft.filter(id=>E.operationUnlocked(profile,id));
+  return head+'<section class="panel field-tour"><h3>Plan itinerary</h3><label>Operation / difficulty '+select('tour-pick',choices.map(o=>option(o.id,o.title,tourPick)).join(''),'Unlocked operation and difficulty',choices.length?'':'disabled')+'</label>'+
+    '<div class="row">'+button('tour-add','Add to route','',tourPick&&tourDraft.length<E.fieldTourMax?'class="primary"':'disabled')+'</div>'+
+    '<ol class="tour-legs">'+selection.map((id,i)=>'<li class="tour-leg"><div><strong>'+E.operations[id].title+'</strong><small>'+E.operations[id].objective+'</small></div><div class="row">'+
+      button('tour-up','Move up',id,i>0?'aria-label="Move '+E.operations[id].title+' up"':'disabled')+
+      button('tour-down','Move down',id,i<selection.length-1?'aria-label="Move '+E.operations[id].title+' down"':'disabled')+
+      button('tour-remove','Remove',id,'aria-label="Remove '+E.operations[id].title+'"')+'</div></li>').join('')+'</ol>'+
+    (!selection.length?'<p class="muted">Add the first mission to begin.</p>':'')+
+    '<p>'+selection.length+' / '+E.fieldTourMax+' selected · Save at least '+E.fieldTourMin+' distinct variants.</p>'+
+    (selection.length?fieldTourReadinessPanel(selection[0]):'')+
+    '<div class="row">'+button('tour-register','Save tour','',E.validFieldTourRoute(profile,tourDraft)?'class="primary"':'disabled')+
+    button('tour-clear','Clear draft','',tourDraft.length?'':'disabled')+'</div></section>';
+}
+function fieldTourAction(action,value){
+  const t=profile.fieldTour,valid=E.validFieldTour(profile);
+  if(action==='tour-squad'){squadReturn='field-tours';menu='squad';return;}
+  if(action==='tour-ask'&&t!==undefined){tourConfirm=true;return;}
+  if(action==='tour-cancel'){tourConfirm=false;return;}
+  if(action==='tour-confirm'&&tourConfirm&&t!==undefined){
+    if(commitProfileCandidate(E.removeFieldTour(profile))){tourConfirm=false;tourDraft=[];hubNotice='Tour removed. Earned mission rewards remain.';}
+    else hubNotice='Could not save. Tour not removed.';
+    return;
+  }
+  if(!valid)return;
+  if(action==='tour-archive'&&t?.route.includes(value)){archiveMission=value;archiveReveal=value;menu='archive';return;}
+  if(action==='tour-deploy'&&t){
+    state=E.startFieldTourLeg(profile);
+    if(state){fieldDirective='';fieldPatrol='';tourConfirm=false;hubNotice='';wireAnimations(state);resetControls();}
+    else hubNotice='Next leg is unavailable. Review deployment readiness.';
+    return;
+  }
+  if(t)return;
+  if(action==='tour-add'&&tourDraft.length<E.fieldTourMax&&E.operationUnlocked(profile,tourPick)&&!tourDraft.includes(tourPick))tourDraft.push(tourPick);
+  if(action==='tour-clear')tourDraft=[];
+  if(action==='tour-remove')tourDraft=tourDraft.filter(id=>id!==value);
+  const i=tourDraft.indexOf(value),j=i+(action==='tour-up'?-1:1);
+  if(['tour-up','tour-down'].includes(action)&&i>=0&&j>=0&&j<tourDraft.length)[tourDraft[i],tourDraft[j]]=[tourDraft[j],tourDraft[i]];
+  if(action==='tour-register'){
+    if(commitProfileCandidate(E.registerFieldTour(profile,tourDraft))){tourDraft=[];hubNotice='Tour saved. Deploy the first leg when ready.';}
+    else hubNotice='Tour not saved. Choose distinct unlocked variants and check browser storage.';
+  }
+}
+function fieldTourResultPanel(){
+  if(!state.fieldTour)return '';
+  const m=state.fieldTour,labels={completed:'Tour completed · all planned legs cleared.',advanced:'Leg cleared · prepare the next deployment.',retry:'Leg failed · return to the planner to retry.',unrecorded:'Ordinary mission settled, but the tour attempt was not linked to the journal.'};
+  return '<section class="record field-tour"><h3>Custom Field Tour · Leg '+(m.leg+1)+' / '+m.route.length+'</h3><p>'+ (labels[state.fieldTourResult]??'Tour progress was not recorded.')+'</p><p>Ordinary mission rewards only.</p></section>';
+}
+
 function gauntletProgressPanel() {
   const count=Object.keys(E.gauntlets).filter(id=>E.gauntletRecord(profile,id)).length,run=profile.gauntletRun;
   return '<section class="panel gauntlet-panel"><div class="row spread"><h3>Field Command Gauntlets</h3><strong>'+count+' / 3 tours cleared</strong></div>'+
@@ -10806,7 +11034,7 @@ function operationMenu() {
   return header + '<p>Earn recruit levels and supplies for the shared stockpile. Through level 7, recruits gain 1 max HP per level and 1 Attack every three levels.</p>' +
     '<p>' + assigned.length + '/' + E.deploymentLimit + ' recruits assigned' +
     (ready ? '.' : ' · Assign a valid squad and check carried supplies.') + '</p>' +
-    '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + returnToCampaignButton() +
+    '<div class="row">' + button('operation-squad', 'Manage squad') + button('menu','Field Command Gauntlets','gauntlets') + button('menu','Custom Field Tours','field-tours') + returnToCampaignButton() +
     select('field-difficulty', option('all', 'All difficulties', fieldDifficulty) + Object.entries(E.difficulties)
       .map(([id, difficulty]) => option(id, difficulty.label, fieldDifficulty)).join(''), 'Filter Field Operations difficulty') +
     '</div><p class="muted">'+(E.orderCapacity(profile,'field-supply-standard')?'Command Post per deployment: '+E.orderCapacity(profile,'field-supply-standard')+' orders · '+E.reserveCapacity(profile,'field-supply-standard')+' Reserve Activations.':'Build a Command Post to enable tactical orders and Reserve Activations.')+'</p></section>' + directiveSelector() + patrolSelector() + squadSupplyOverview(assigned) + '<div class="hub-grid">' +
@@ -11296,7 +11524,7 @@ function prepare(squadOnly = false) {
   if (!squadOnly&&mission.escalation) html+=escalationBrief(mission);
   if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
-    button('menu', squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + button('menu', 'Open Loadout Lab', 'lab') + squadSupplyOverview(assigned) + squadPresets();
+    button('menu', squadReturn === 'field-tours' ? 'Return to Field Tours' : squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + button('menu', 'Open Loadout Lab', 'lab') + squadSupplyOverview(assigned) + squadPresets();
   html += '<section class="panel"><div class="row spread"><h2>Support &amp; supplies</h2>' +
     select('support', Object.entries(E.supports).map(([id, entry]) =>
       option(id, entry.name + ' · ' + entry.role + ' · Lv ' + profile.supports[id].level, support)).join(''), 'Support') +
@@ -11970,6 +12198,7 @@ function battle() {
         button('show-rescue-tips', 'Show mission tips') : '') + button('suspend-battle', 'Suspend battle') + button('abort', state.gauntlet?'Abort gauntlet':'Abort to prep') + '</div>') + '</div><div class="timeline" aria-label="Initiative">' + timeline + '</div></section>' +
     '<div class="battle"><div class="battlefield"><section class="panel field-panel">' +
      '<p class="objective"><strong>Objective</strong> · ' + objective + '</p>' + (state.academy?academyChecklist():'') +
+    (state.fieldTour?'<div class="gauntlet-battle"><strong>Custom Field Tour · Leg '+(state.fieldTour.leg+1)+' / '+state.fieldTour.route.length+'</strong><span>Normal operation rules and rewards</span></div>':'')+
     (state.gauntlet?'<div class="gauntlet-battle"><strong>'+E.gauntlets[state.gauntlet.id].title+' · Leg '+(state.gauntlet.leg+1)+'/3</strong><span>'+E.gauntletBudget(state)+' shared uses left · Keep all four recruits standing</span></div>':'')+
     (mission.escalation?escalationBattlePanel(state):'')+
     (mission.controlZones?'<div class="glassline-objective">'+E.controlStatus(state).map(z=>'<span class="'+(z.held?'zone-ready':'zone-wait')+'">'+z.name+' · '+(z.held?'Held':'Not held')+'</span>').join('')+'</div>':'')+
@@ -12367,7 +12596,7 @@ function results() {
     (state.campCredits ? '<p>Command Post bonus · +' + state.campCredits + ' Credits</p>' : '') +
     (state.campJobReady ? '<p>Workshop kit ready to collect at Base Camp.</p>' : '') +
     (state.expeditionRemaining !== undefined ? '<p>Expedition · ' + expeditionProgress(state.expeditionRemaining) + '</p>' : '') +
-    gauntletResultPanel() + escalationHistory(state.escalationEvents,state.episode,E.battleDifficulty(state)) + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() + tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name]))) +
+    fieldTourResultPanel() + gauntletResultPanel() + escalationHistory(state.escalationEvents,state.episode,E.battleDifficulty(state)) + (won ? squadRadioPanel(state) : '') + missionMetrics(E.missionSummary(state), mission) + combatOutcome() + tacticalPerformance(E.combatReport(state),new Map(state.units.map(u=>[u.id,u.name]))) +
     (won && mission.departure ? boardingRoster() : '') +
     (state.fieldKitUses.length ? '<h3>Field kit effects</h3><ul>' + state.fieldKitUses.map(use =>
       '<li>' + use.name + ' · ' + use.detail + '</li>').join('') + '</ul>' : '') +
@@ -12386,8 +12615,8 @@ function results() {
     (won && state.newBonds?.length ? '<p class="gain">New squad bonds · '+state.newBonds.map(pair=>pair.join(' &amp; ')).join(' · ')+'</p>' : '') +
     (won && mission.departure ? campaignEnding() : '') +
     (message ? '<p role="status" class="notice">' + message + '</p>' : '') +
-    '<p>' + (won ? resultNote : state.gauntlet ? 'Register a new tour to try again.' : 'Retry with your original squad, branches, loadouts, and supplies.') + '</p>' +
-    '<div class="row">' + (!won && !state.gauntlet ? button('retry', 'Retry mission', '', 'class="primary"') : '') +
+    '<p>' + (won ? resultNote : state.fieldTour ? 'Return to Field Tours to prepare and retry the leg.' : state.gauntlet ? 'Register a new tour to try again.' : 'Retry with your original squad, branches, loadouts, and supplies.') + '</p>' +
+    '<div class="row">' + (!won && !state.gauntlet && !state.fieldTour ? button('retry', 'Retry mission', '', 'class="primary"') : '') +
     (won && state.episode === 'annexcommander' ? button('yard-open', 'Return to the freight yard', '', 'class="primary"') : '') +
     (won && next ? button('next', 'Prep for ' + E.episodes[next].title, '', 'class="primary"') : '') +
     (!won && Object.hasOwn(E.episodes, state.episode) && E.operationsUnlocked(profile) ?
@@ -12396,7 +12625,7 @@ function results() {
     (won && (state.episode === 'rescue' || mission.aftermath || mission.recovery || mission.escalation) ?
       button('results-home', 'Return to Field Command') : '') +
     (won && state.episode === 'rescue' ? button('review-loadout', 'Review squad and supplies') : '') +
-    (state.replay&&profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)?button('results-replay','Review recorded battle','','class="primary"'):'') + button('results-journal','View campaign journal') + button('results-career','View recruit service records') + button('prep', state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
+    (state.replay&&profile.battleReplay?.attempt===profile.runHistory?.[state.episode]?.[0]?.journalSequence&&E.validBattleReplay(profile)?button('results-replay','Review recorded battle','','class="primary"'):'') + button('results-journal','View campaign journal') + button('results-career','View recruit service records') + button('prep', state.fieldTour ? 'Return to Field Tours' : state.gauntlet ? 'Return to Gauntlets' : operation ? 'Return to Field Operations' : challenge ? 'Return to challenges' : 'Return to prep', '', won && !next ? 'class="primary"' : '') + '</div></section>';
 }
 
 function nextEpisode(id) {
@@ -12694,6 +12923,9 @@ game.addEventListener('change', event => {
     render();
     return;
   }
+  if (!state && !suspendedBattle && menu === 'field-tours' && operation === 'tour-pick') {
+    if(E.operationUnlocked(profile,value)&&!tourDraft.includes(value))tourPick=value;render();return;
+  }
   if (!state && menu === 'operations' && operation === 'field-directive') {
     if (value==='' || Object.hasOwn(E.fieldDirectives,value)) {fieldDirective=value;if(value)fieldPatrol='';}
     render();
@@ -12867,6 +13099,9 @@ game.addEventListener('click', event => {
     handleSuspendedMenu(action);
     render();
     return;
+  }
+  if(action.startsWith('tour-')){
+    if(!state&&!suspendedBattle&&menu==='field-tours'){fieldTourAction(action,value);render();}return;
   }
   if(action.startsWith('objective-')){
     if(!state&&!suspendedBattle&&menu==='objectives'){objectiveAction(action,value);render();}return;
@@ -13198,7 +13433,7 @@ game.addEventListener('click', event => {
       hubNotice = '';
     }
     if (action === 'menu' && Object.hasOwn(hubMenus, value)) {
-      workshopPending=null;labPending=null;objectiveReset=false;
+      workshopPending=null;labPending=null;objectiveReset=false;tourConfirm=false;
       const returnToBriefing = menu === 'campaign' && ['cosmetics', 'squad'].includes(value);
       if (returnToBriefing) rememberBriefing();
       menu = value;
@@ -13249,7 +13484,7 @@ game.addEventListener('click', event => {
       if (action === 'save-confirm' && pendingBackup) {
         if (save(pendingBackup, null)) {
           campaignReturn = null;
-          profile = pendingBackup;
+          profile = pendingBackup;tourDraft=[];tourPick='';tourConfirm=false;
           labDraft=null;labPending=null;
           briefing = null;
           missionDifficulty = 'agent';
@@ -13382,7 +13617,7 @@ game.addEventListener('click', event => {
     state = E.startChallenge(profile, formations[E.relayChallenge.id], missionDifficulty);
     if (state) wireAnimations(state);
     resetControls();
-  } else if (action === 'deploy' || action === 'retry' && !state?.gauntlet) {
+  } else if (action === 'deploy' || action === 'retry' && !state?.gauntlet && !state?.fieldTour) {
     state = action !== 'retry' ? E.start(profile, episode, formations[episode], missionDifficulty) :
       Object.hasOwn(E.operations, state.episode) ? E.startOperation(profile, state.episode, state.formation, state.directive,state.patrol) :
       state.episode === E.relayChallenge.id ? E.startChallenge(profile, state.formation, E.battleDifficulty(state)) :
@@ -13395,7 +13630,7 @@ game.addEventListener('click', event => {
     resetControls();
   } else if (action === 'prep' || action === 'abort' || action === 'next' || action === 'review-loadout') {
     if(Object.hasOwn(E.operations,state?.episode)){fieldDirective=state.directive??'';fieldPatrol=state.patrol??'';}
-    menu = action === 'review-loadout' ? 'squad' : state?.gauntlet ? 'gauntlets' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
+    menu = action === 'review-loadout' ? 'squad' : state?.fieldTour ? 'field-tours' : state?.gauntlet ? 'gauntlets' : Object.hasOwn(E.operations, state?.episode) ? 'operations' :
       state?.episode === E.relayChallenge.id ? 'challenges' : 'campaign';
     if (action === 'review-loadout') {
       revealLoadout = value;

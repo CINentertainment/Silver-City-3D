@@ -1,3 +1,13 @@
+# Silver City 3D · Build 0.63.0 · Custom Field Operations & Expedition Planner
+
+- Player-defined ordered tours of two to four distinct unlocked exact base operation variants; add, remove, reorder, save, explicitly deploy and confirm removal. Normal campaign prerequisites determine availability.
+- Live next-leg objective, minimum squad, deployable/carry capacity, medical-item/stock counts, blockers and advisory readiness. Squad/support/loadout may change between legs. Existing Base Camp expedition and fixed Gauntlet rules remain separate.
+- Exact marked-leg settlement, latest attempt metrics, retry after failure, progress/clear status, suspended checkpoint and portable backup validation, After-Action Archive markings, and explicit invalid-local-metadata recovery. No added completion rewards, automatic deployment, campaign unlock, changed injury rules or supply budget.
+- 362/362 game, 253/253 pinned Studio backend, 116/116 Studio interface tests (731/731 combined); deterministic standalone/web builds and actual integrated Studio 1.25.0 24-probe zero-blocker audit.
+- Existing 0.62.0 ordinary engine behavior preserved: 384 deployment configurations, 17,928 identical action transitions and 158 identical accepted settlements. Four custom tour legs passed seeded legal-action qualification with ordinary economic/progression parity. Actual Windows, mobile visual, representative human and hosted acceptance remain pending.
+
+---
+
 # Silver City 3D · Build 0.62.0 · Lower Section Recon & Recovery Mission Pack
 
 - Added three original Field Operation families: Conduit Survey, Lockbox Recovery and Breakwater Extraction. Eight families, 32 distinct base difficulty variants, 128 directive variants and 112 alternate patrol variants in total.

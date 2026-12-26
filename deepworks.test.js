@@ -245,8 +245,8 @@ function nextPosition(state,actor,positions,goals,range=1){
   return positions.slice().sort((a,b)=>(cost.get(a.x+','+a.y)??1e5)-(cost.get(b.x+','+b.y)??1e5)||
     E.distance(actor,b)-E.distance(actor,a))[0];
 }
-function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false,patrol='',withGrid=false){
-  const rng=seeded(seed),state=gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive,patrol):E.start(profile,id,undefined,difficulty);
+function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gauntlet=false,withLinks=false,withReserve=false,patrol='',withGrid=false,customTour=false){
+  const rng=seeded(seed),state=customTour?E.startFieldTourLeg(profile):gauntlet?E.startGauntletLeg(profile):E.operations[id]?E.startOperation(profile,id,undefined,directive,patrol):E.start(profile,id,undefined,difficulty);
   assert.ok(state);
   let moves=0,attacks=0,interactions=0;
   for(let turn=0;turn<500&&state.phase==='battle'&&state.round<=55;turn++){
@@ -590,4 +590,25 @@ test('Recon & Recovery pack: other three directives clear each new difficulty af
       console.log('Recon & Recovery new directive legal-action:',op.id,directive,'rounds',state.round);
     }
   }
+});
+
+test('Seeded custom tour deploys four chosen operation variants, including the new mission pack, with ordinary rewards',()=>{
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+  const route=['field-recon-recruit','field-recovery-standard','field-extraction-veteran','field-sweep-commander'];
+  p=E.registerFieldTour(p,route);assert.ok(p);
+  const clean=profile=>{const c=E.copy(profile);delete c.fieldTour;for(const runs of Object.values(c.runHistory??{}))for(const run of runs)delete run.fieldTour;return c;};
+  for(const [i,id] of route.entries()){
+    const seed=[52900,52901,52902,6204][i];
+    const {state,moves,attacks,interactions}=playTrial(p,id,E.operations[id].difficulty,seed,false,'',false,false,false,'',false,true);
+    const ordinary=playTrial(clean(p),id,E.operations[id].difficulty,seed).state;
+    assert.equal(state.phase,'victory',JSON.stringify({id,round:state.round,log:state.log}));
+    assert.equal(ordinary.phase,'victory');assert.ok(moves+attacks+interactions>0);
+    assert.ok(E.validTacticalState(state));assert.equal(state.fieldTour.leg,i);
+    p=E.settle(state);const normal=E.settle(ordinary);assert.ok(p);assert.ok(normal);
+    assert.deepEqual(clean(p),E.copy(normal));assert.ok(E.validFieldTour(p));assert.ok(E.validBattleReplay(p));
+    assert.equal(p.fieldTour.results[i].last.won,true);
+    console.log('Custom tour legal-action leg',i+1,id,'rounds',state.round,'moves',moves,'attacks',attacks,'interactions',interactions);
+    p=E.copy(p); // suspended/reloaded representation between each deployment.
+  }
+  assert.equal(E.fieldTourNext(p.fieldTour),-1);
 });

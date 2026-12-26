@@ -2139,7 +2139,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validFieldTour(profile) && validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -2566,6 +2566,119 @@
     if(!operationUnlocked(profile,id)||directive&&!directiveUnlocked(profile,id,directive)||
        patrol&&(directive||!patrolUnlocked(profile,id,patrol)))return null;
     return createBattle(profile,id,undefined,formation,'agent',directive||undefined,patrol||undefined);
+  }
+
+  // Custom Field Tours are itineraries through ordinary unlocked base variants.
+  // No extra settlement/reward path, injury rule, or campaign unlock is added.
+  const fieldTourMin=2,fieldTourMax=4,fieldTourAttemptLimit=1000000;
+  function validFieldTourRoute(profile,route) {
+    return Array.isArray(route)&&route.length>=fieldTourMin&&route.length<=fieldTourMax&&
+      new Set(route).size===route.length&&route.every(id=>typeof id==='string'&&operationUnlocked(profile,id));
+  }
+  const fieldTourNext=tour=>tour.results.findIndex(r=>!r.last?.won);
+  function tourOutcome(run) {
+    const {rounds,standing,deployed,suppliesUsed}=run.summary;
+    return {sequence:run.journalSequence,won:run.won,rounds,standing,deployed,suppliesUsed,credits:run.credits};
+  }
+  function validFieldTourArchive(profile,run,id) {
+    const t=run.fieldTour;
+    if(t===undefined)return true;
+    return exactKeys(t,['route','leg'])&&validFieldTourRoute(profile,t.route)&&
+      Number.isInteger(t.leg)&&t.route[t.leg]===id&&
+      run.difficulty===operations[id].difficulty&&run.gauntlet===undefined&&run.directive===undefined&&run.patrol===undefined;
+  }
+  function validFieldTour(profile) {
+    const t=profile.fieldTour;
+    if(t===undefined)return true;
+    if(!exactKeys(t,['version','route','results'])||t.version!==1||!validFieldTourRoute(profile,t.route)||
+       !Array.isArray(t.results)||t.results.length!==t.route.length)return false;
+    let prior=0,open=false;
+    return t.results.every((r,i)=>{
+      if(!exactKeys(r,['attempts','last'])||!nonnegative(r.attempts)||r.attempts>fieldTourAttemptLimit)return false;
+      if(open)return r.attempts===0&&r.last===null;
+      if(r.last===null){open=true;return r.attempts===0;}
+      const l=r.last,id=t.route[i];
+      if(!r.attempts||!exactKeys(l,['sequence','won','rounds','standing','deployed','suppliesUsed','credits'])||
+         !positive(l.sequence)||l.sequence<=prior||!positive(l.rounds)||!nonnegative(l.standing)||
+         !positive(l.deployed)||l.deployed>deploymentLimit||l.standing>l.deployed||
+         !nonnegative(l.suppliesUsed)||!nonnegative(l.credits)||typeof l.won!=='boolean'||
+         !positive(profile.journal?.total)||l.sequence>profile.journal.total||
+         (l.won?!profile.records?.[id]:l.credits!==0))return false;
+      const entries=profile.journal.entries;
+      if(!Array.isArray(entries))return false;
+      const e=entries.find(e=>e?.n===l.sequence);
+      if(e&&(e.mission!==id||e.won!==l.won||e.rounds!==l.rounds||e.standing!==l.standing||
+         e.deployed!==l.deployed||e.suppliesUsed!==l.suppliesUsed||e.directive||e.patrol||e.gauntlet))return false;
+      if(!e&&l.sequence>profile.journal.total-entries.length)return false;
+      const runs=profile.runHistory?.[id]??[];
+      if(!Array.isArray(runs))return false;
+      const run=runs.find(r=>r?.journalSequence===l.sequence);
+      if(run){
+        if(!validFieldTourArchive(profile,run,id)||!run.fieldTour||run.fieldTour.leg!==i||
+           JSON.stringify(run.fieldTour.route)!==JSON.stringify(t.route)||
+           !layoutObject(run.summary)||Object.entries(tourOutcome(run)).some(([k,v])=>l[k]!==v))return false;
+      }else if(runs.length<archiveLimit||runs.some(run=>positive(run.journalSequence)&&run.journalSequence<l.sequence))return false;
+      prior=l.sequence;if(!l.won)open=true;
+      return true;
+    });
+  }
+  function registerFieldTour(profile,route) {
+    if(!validFieldTour(profile)||profile.fieldTour||!validFieldTourRoute(profile,route))return null;
+    const candidate=copy(profile);
+    candidate.fieldTour={version:1,route:[...route],results:route.map(()=>({attempts:0,last:null}))};
+    return candidate;
+  }
+  // Explicit removal is also a recovery path for invalid optional local metadata.
+  function removeFieldTour(profile) {
+    if(profile.fieldTour===undefined)return null;
+    const candidate=copy(profile);delete candidate.fieldTour;return candidate;
+  }
+  function fieldTourReadiness(profile,id) {
+    if(typeof id!=='string'||!Object.hasOwn(operations,id))return null;
+    const op=operations[id],team=gauntletTeam(profile),blockers=[],advisories=[];
+    if(!operationUnlocked(profile,id))blockers.push('Operation is locked.');
+    if(profile.gauntletRun)blockers.push('Finish or abandon the registered Gauntlet before deploying a custom tour leg.');
+    if(!validJournal(profile)||(profile.journal?.total??0)===Number.MAX_SAFE_INTEGER)blockers.push('Campaign journal cannot record another attempt.');
+    if(team.length<(op.minSquad??1))blockers.push('Deploy at least '+(op.minSquad??1)+' recruits.');
+    if(team.length>deploymentLimit)blockers.push('Squad exceeds the deployment limit.');
+    let carried=0,medical=0,slots=0;
+    for(const id of team){
+      const u=profile.units[id],name=roster(profile).find(unit=>unit.id===id).name;
+      if(expeditionAway(profile,id))blockers.push(name+' is away on a Base Camp expedition.');
+      const cap=capacity(profile,id);slots+=cap;carried+=u.items.length;
+      medical+=u.items.filter(item=>items[item]?.heal).length;
+      if(u.items.length>cap)blockers.push(name+' exceeds carried supply capacity.');
+    }
+    if(!medical)advisories.push('No carried healing items; review medical skills and stock before deployment.');
+    return {team,carried,medical,slots,stock:profile.stock.length,minSquad:op.minSquad??1,blockers,advisories,ready:blockers.length===0};
+  }
+  function startFieldTourLeg(profile) {
+    if(!validFieldTour(profile)||!profile.fieldTour)return null;
+    const tour=profile.fieldTour,leg=fieldTourNext(tour);
+    if(leg<0||tour.results[leg].attempts>=fieldTourAttemptLimit||!fieldTourReadiness(profile,tour.route[leg])?.ready)return null;
+    const state=startOperation(profile,tour.route[leg]);
+    if(!state)return null;
+    state.fieldTour={route:[...tour.route],leg};
+    return state;
+  }
+  function validFieldTourState(state) {
+    if(state.fieldTour===undefined)return true;
+    const t=state.snapshot?.fieldTour,m=state.fieldTour;
+    if(!t||!validFieldTour(state.snapshot)||!exactKeys(m,['route','leg'])||!state.tactical||
+       state.practice||state.workshop!==undefined||state.academy!==undefined||state.gauntlet!==undefined||
+       state.directive!==undefined||state.patrol!==undefined||!Number.isInteger(m.leg)||m.leg!==fieldTourNext(t)||
+       JSON.stringify(m.route)!==JSON.stringify(t.route)||t.route[m.leg]!==state.episode||
+       t.results[m.leg].attempts>=fieldTourAttemptLimit||!fieldTourReadiness(state.snapshot,state.episode)?.ready||
+       !Array.isArray(state.units))return false;
+    return sameTeam(state.units.filter(u=>u.side==='ally'&&!u.civilian).map(u=>u.id),gauntletTeam(state.snapshot));
+  }
+  function recordFieldTour(profile,state,run) {
+    if(!state.fieldTour)return;
+    const t=profile.fieldTour,leg=state.fieldTour.leg;
+    // A normal settlement remains valid if optional journal recording failed.
+    if(!positive(run.journalSequence)){state.fieldTourResult='unrecorded';return;}
+    t.results[leg]={attempts:t.results[leg].attempts+1,last:tourOutcome(run)};
+    state.fieldTourResult=run.won?(fieldTourNext(t)<0?'completed':'advanced'):'retry';
   }
 
   // Optional linked Field Command exercises. A leg is still a normal Field Operation
@@ -3102,7 +3215,7 @@
 
   function validTacticalState(state) {
     if(state.episode==='workshop'||state.workshop!==undefined||state.academy!==undefined)return false;
-    if(!validEscalationState(state)||!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
+    if(!validEscalationState(state)||!validEncounterState(state)||!validDirectiveState(state)||!validGlasslineState(state)||!validGauntletState(state)||!validFieldTourState(state)||!validLinkState(state)||!validReserveState(state)||!validCombatState(state))return false;
     const data=state.tactical;
     if (data===undefined) return state.turn?.advanceLimit===undefined; // Pre-0.40 checkpoint.
     if (!layoutObject(data) || !state.snapshot || !state.turn || !Array.isArray(state.units) ||
@@ -5135,6 +5248,7 @@
       ...(adaptiveAI(state) ? {enemyAI:state.enemyAI} : {}),
       ...(state.patrol ? {patrol:state.patrol} : {}),
       ...(state.gauntletResult ? {gauntlet:copy(state.gauntletResult)} : {}),
+      ...(state.fieldTour ? {fieldTour:copy(state.fieldTour)} : {}),
       ...(state.escalationEvents?{escalationEvents:copy(state.escalationEvents)}:{}),
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
       ...details
@@ -5144,11 +5258,12 @@
     history[state.episode] = [run, ...previous].slice(0, archiveLimit);
     recordCareer(profile,state,run,careerValid);
     archiveReplay(profile,state,run);
+    recordFieldTour(profile,state,run);
     return profile;
   }
 
   function archiveFailure(state) {
-    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'failure' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validFieldTourState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile=copy(state.snapshot);
     resolveGauntlet(profile,state);
@@ -5177,7 +5292,7 @@
   }
 
   function settle(state) {
-    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
+    if (state.practice || state.workshop!==undefined || state.academy!==undefined || state.episode==='workshop' || state.phase !== 'victory' || state.settled || !validEscalationState(state) || !validEncounterState(state) || !validDirectiveState(state) || !validGlasslineState(state) || !validGauntletState(state) || !validFieldTourState(state) || !validLinkState(state) || !validReserveState(state) || !validCombatState(state)) return null;
     state.settled = true;
     const profile = copy(state.snapshot);
     profile.difficultyClears = {
@@ -5432,7 +5547,7 @@
     return {changes,performance,metrics,objective};
   }
 
-  const api = { objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
+  const api = { fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
     placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
