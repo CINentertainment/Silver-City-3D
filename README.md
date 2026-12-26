@@ -1,3 +1,26 @@
+> **Current build 0.73.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+
+# Silver City · Lower Section Rescue 3D
+
+**Build 0.73.0 · Environmental Stabilization Operations & Human-Form Graphics (Enhancement 074)**
+
+Open **Field Operations** after the corresponding campaign clear. Three original 11×8 maps expand the catalog to **29 mission families / 116 difficulty variants**. Deploy at least two recruits.
+
+| Operation | Unlock | Sources | Deadline (Recruit / Agent / Veteran / Commander) |
+| --- | --- | ---: | --- |
+| Fume Gate Purge | Service Line | 2 | 22 / 21 / 20 / 19 |
+| Coolant Loop Balance | Blackout Junction | 2 | 23 / 22 / 21 / 20 |
+| Vapor Sump Seal | Relay Under Siege | 3 | 25 / 24 / 23 / 22 |
+
+- Isolate and seal each source with local interactions, one action per turn. Gun specialists can isolate at exactly two tiles with line of sight. Vey can seal an eligible open source in a single adjacent interaction.
+- Source-specific violet plume paths move at round boundaries; current and next-round tiles are visible on the board. An open source deals 4 damage at activation end, isolated 2, sealed zero; Guard halves damage. Both teams are affected, and Grid Control does not suppress source plumes.
+- Respect the interlocks and confirm the final purge at the console before the inclusive deadline. Combat elimination alone does not win. Progress, receipts and outcomes are validated in portable saves and after-action records.
+- The Enhanced graphics profile now uses smoothly lit, anatomically tapered human-form geometry with improved faces, hair, hands, armor, clothing and environmental materials. Live and forecast markers are distinct by shape and text, not color alone. Performance uses lower mesh detail with unchanged interaction geometry. The model remains stylized rather than photorealistic. Both editions share the same renderer and require no external model files.
+
+**Qualification:** 475/475 game tests (17 more than the published 0.72.0 baseline), 320/320 paired CIN Studios 1.35.0 backend tests, 160/160 Studio UI tests (**955/955 combined**). Prepared synthetic squads completed 12 base, 48 directive and 42 eligible alternate patrol deployments, plus a three-leg stabilization tour. All 116 ordinary and 464 directive first/repeat payout forecasts matched controlled settlements. A final independent comparison of the exact 074 engine against verified published 072 matched 997 deployment configurations, 51,813 action transitions and 328 accepted settlements, all with replay/journal records; the engine bytes remained unchanged during the graphics update. Both generated builds rebuilt identically. The exact 296-path Studio 073 source was paired in an isolated test copy; only the game-version assertion was changed. Loopback smoke served both exact inline scripts with enforced CSP hashes, exercised distribution and history workflows, and reported 34 readiness probes, zero blockers. Native Canvas renders reviewed for four recruits, an existing battle and all three stabilization environments. The initial graphics-focused test exposed and corrected a pre-existing out-of-bounds dashed-forecast ring iteration; all final tests passed. Actual Chromium/Windows/mobile browser visual and assistive-tech usability, frame rate, real hosted synchronization and normally progressed human balance remain pending; no owner data or saves were modified.
+
+---
+
 > **Current build 0.72.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D

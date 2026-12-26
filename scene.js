@@ -35,6 +35,9 @@ const Scene = (() => {
     transfer: ['#2a3d4c', '#111822', '#9ccef3'],
     annex: ['#3d332d', '#170f14', '#e9aa8a'],
     switching: ['#343c3b', '#0e171a', '#d6d78f'],
+    'stabilization-fumegate': ['#4b3e46', '#18131c', '#f1b891'],
+    'stabilization-coolantloop': ['#234653', '#09171e', '#a0e3ee'],
+    'stabilization-vaporsump': ['#493650', '#120c1c', '#d2b5ef'],
     camp: ['#493e43', '#111a24', '#f6c793'],
     room: ['#3f3049', '#100f1d', '#f3c388']
   };
@@ -47,10 +50,10 @@ const Scene = (() => {
     const cos = Math.cos(angle), sin = Math.sin(angle);
     function project(x, y, z = 0) {
       const zoom = (studio ? 2.7 : 1) * (view.zoom ?? 1);
-      const dx = x - (studio ? (view.center ?? 6.15) : worldCenter[0]), dy = y - (studio ? 4.45 : worldCenter[1]);
+      const dx = x - (studio ? (view.center ?? 6.15) : worldCenter[0]), dy = y - (studio ? 4.5 : worldCenter[1]);
       const depth = dx * sin + dy * cos;
       return [width / 2 + (view.panX ?? 0) + zoom * size * (dx * cos - dy * sin),
-        height / 2 + (view.panY ?? 0) + zoom * size * (depth * slope - z + (view.focus ?? 0)),
+        height / 2 + (view.panY ?? 0) + zoom * size * (depth * (studio ? .15 : slope) - z + (view.focus ?? 0)),
         depth + z * 0.9];
     }
     return project;
@@ -93,55 +96,168 @@ const Scene = (() => {
     ctx.restore();
   }
 
-  // Deterministic layered city silhouettes: no external textures or per-frame random flicker.
+  // Stop positions are in screen space, computed from the same projected
+  // endpoints as the mesh. A flat swatch works on minimal canvas adapters.
+  function ramp(ctx, a, b, colors) {
+    if (!ctx.createLinearGradient) return colors[0];
+    const gradient = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+    colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+    return gradient;
+  }
+
+  function line(ctx, points, color, weight = 1) {
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+
+  function arcPoints(center, radius, count, start = 0, span = Math.PI * 2) {
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const angle = start + span * i / count;
+      return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
+    });
+  }
+
+  // Buildings, lamps and cloud bands stay anchored as the camera moves.
   function cityBackdrop(ctx, darkness, accent, index, view, site) {
-    const drift = (index - 1.5) * 8 + (view.panX ?? 0) * .055;
+    const drift = (index - 1.5) * 14 + (view.panX ?? 0) * .055;
+    const moon = [121 + drift * .21, 51];
+    light(ctx, moon[0], moon[1], 328, '#b5a6ff', .52, .74);
+    light(ctx, moon[0], moon[1], 86, '#f6ecff', .62);
+    line(ctx, arcPoints(moon, 30, 64), '#fcf8ffba', .8);
+    ctx.fillStyle = ramp(ctx, [0, 26], [0, 87], ['#fffdf5', '#d7daff5c']);
+    ctx.fill();
+    for (let i = 0; i < 13; i++) {
+      light(ctx, moon[0] - 135 + i * 23, 35 + i * 31 % 56, 67 + i % 4 * 16, darkness, .13, .042);
+    }
+    light(ctx, 750, 92, 350, accent, .28, .32);
+    for (let i = 0; i < 110; i++) {
+      const x = (i * 113 + i * i) % width, y = 4 + (i * 61) % 121;
+      ctx.fillStyle = i % 6 ? '#efdeff44' : '#fff9deaa';
+      ctx.fillRect(x, y, i % 6 ? .8 : 1.5, 1);
+    }
+
     for (let layer = 0; layer < 3; layer++) {
-      const step = [24, 42, 77][layer], bottom = [153, 187, 222][layer];
+      const step = [26, 53, 86][layer], bottom = [173, 248, 414][layer];
+      const mass = ramp(ctx, [0, 30], [0, bottom], [
+        [darkness + '7a', darkness + 'bc', '#0b0e19'][layer], darkness, '#080c16'
+      ]);
       for (let i = -2; i < Math.ceil(width / step) + 2; i++) {
-        const seed = Math.abs(i * 37 + layer * 71) % 97;
+        const seed = ((i + 7) * 137 + layer * 71 + i * i * 13) % 101;
         const x = i * step + drift * (layer + 1) * .45 + seed % 9;
-        const w = step * (.57 + seed % 15 / 40);
-        const top = bottom - (35 + seed * (.85 + layer * .26));
-        ctx.fillStyle = darkness + ['63','a3','ec'][layer];
+        const w = step * (.51 + seed % 15 / 33);
+        const top = [42, 60, 158][layer] + seed * (layer ? 1.23 : .72);
+        const roof = top - 5 - seed % 16;
+        ctx.fillStyle = mass;
         ctx.fillRect(x, top, w, bottom - top);
-        ctx.fillRect(x + 3, top - 6 - seed % 17, w * .44, 8 + seed % 17);
-        if (seed % 3 === 0) ctx.fillRect(x + w * .62, top - 17, 2, 17);
-        ctx.fillStyle = accent + ['20','38','4d'][layer];
-        for (let yy = top + 10; yy < bottom - 6; yy += 10 + layer * 4) {
-          for (let xx = x + 6; xx < x + w - 5; xx += 9 + layer * 2) {
-            if ((Math.round(xx + yy) + seed) % 5 < 2) ctx.fillRect(xx, yy, layer + 1.5, 2);
-          }
+        ctx.fillRect(x + w * .14, roof, w * .54, top - roof);
+        if (seed % 4 < 2) {
+          ctx.fillRect(x + w * .32, roof - 12, w * .16, 12);
+          ctx.fillRect(x + w * .39, roof - 29, 1.5, 18);
+          ctx.fillStyle = '#ffb79a';
+          ctx.fillRect(x + w * .39, roof - 30, 1.5, 2);
+          if (layer) light(ctx, x + w * .39, roof - 29, 7, '#ff824b', .54);
         }
-        if (layer === 2) {
-          ctx.fillStyle = accent + '36';
-          ctx.fillRect(x + w * .78, top + 8, 1, bottom - top - 12);
-          ctx.fillRect(x, bottom - 9, w, 2);
+        ctx.fillStyle = accent + ['23', '1e', '14'][layer];
+        ctx.fillRect(x + w * .73, top, w * .27, bottom - top);
+        ctx.fillRect(x + w * .72, top, 1, bottom - top);
+        ctx.fillRect(x, top, w, 1);
+        if (!layer) continue;
+        if (seed % 3 === 0) {
+          ctx.fillStyle = accent + '8e';
+          ctx.fillRect(x + 4, top + 5, 1.6, 40);
+          ctx.fillRect(x + 8, top + 5, .7, 32);
+        }
+        for (let j = 0; j < 11; j++) {
+          const row = top + 9 + j * (6 + layer * 3);
+          if (row > bottom - 10) break;
+          const pick = (seed + j * 23 + j * j) % 13;
+          if (pick < 4) continue;
+          ctx.fillStyle = pick > 10 ? '#ffbc777d' : accent + (pick < 8 ? '57' : '2c');
+          ctx.fillRect(x + w * .32, row, w * .18, 1.3);
+          if (pick % 2) ctx.fillRect(x + w * .57, row, w * .08, 1.3);
+          if (pick % 3) ctx.fillRect(x + w * .79, row, 2.2, 2);
         }
       }
-      if (ctx.createLinearGradient) {
-        const fog = ctx.createLinearGradient(0,bottom - 47,0,bottom + 24);
-        fog.addColorStop(0, darkness + '00');
-        fog.addColorStop(.52, accent + (layer === 0 ? '19' : '0d'));
-        fog.addColorStop(1, darkness + '00');
-        ctx.fillStyle = fog;
-        ctx.fillRect(0,bottom-47,width,71);
+      const y = [139, 195, 337][layer];
+      light(ctx, width / 2, y, width * .72, accent, layer ? .14 : .26, .11);
+    }
+    // A suspended transit line is visible through the mist below the deck.
+    const rail = site === 'recovery-spire' ? 285 : 348;
+    const steel = '#080c16';
+    for (const x of [-84, 246, 576, 906]) {
+      const pillar = x + drift;
+      ctx.fillStyle = steel;
+      ctx.fillRect(pillar, rail - 145, 9, 290);
+      ctx.fillRect(pillar - 5, rail - 132, 19, 4);
+      for (const sag of [84, 95]) {
+        const cable = [];
+        for (let i = 0; i <= 24; i++) {
+          const t = i / 24;
+          const point = [pillar + 4 + 330 * t, rail - 130 + 4 * sag * t * (1 - t)];
+          cable.push(point);
+          if (sag === 84 && i % 2 === 1) ctx.fillRect(point[0], point[1], 1.2, rail - point[1]);
+        }
+        line(ctx, cable, steel, 2);
       }
+      ctx.fillStyle = '#ffd2a1';
+      ctx.fillRect(pillar + 2, rail - 148, 4, 3);
+      light(ctx, pillar + 4, rail - 146, 18, '#fa985d', .63);
     }
-    // Suspended corridors and service cables establish the floating-city scale.
-    const beamY = 150 + (site === 'recovery-spire' ? -26 : 0);
-    ctx.fillStyle = darkness + 'db';
-    ctx.fillRect(0, beamY, width, 8);
-    ctx.fillRect(0, beamY + 17, width, 3);
-    ctx.fillStyle = accent + '36';
-    for (let x = 12; x < width; x += 79) {
-      ctx.fillRect(x,beamY-10,3,29);
-      ctx.fillRect(x+9,beamY+2,21,1.5);
+    ctx.fillStyle = steel;
+    ctx.fillRect(0, rail, width, height - rail);
+    ctx.fillStyle = accent + '4c';
+    ctx.fillRect(0, rail + 4, width, 1);
+    for (let i = 0; i < 26; i++) {
+      const x = 38 * i + drift * .7;
+      ctx.fillRect(x, rail + 10, 19, 2);
+      if (i % 3 === 0) light(ctx, x + 10, rail + 23, 47, '#f6ae77', .14, 1.6);
     }
-    for (let i = 0; i < 44; i++) {
-      const x = (i * 113 + 19) % width, y = 18 + (i * 61) % 230;
-      ctx.fillStyle = accent + (i % 6 === 0 ? '50' : '19');
-      ctx.fillRect(x,y,i % 6 === 0 ? 2 : 1,1);
+    ctx.fillStyle = ramp(ctx, [0, 230], [0, height], ['#090d1900', darkness + '51', '#050711']);
+    ctx.fillRect(0, 230, width, height - 230);
+  }
+
+  function armoryBackdrop(ctx) {
+    light(ctx, 410, 185, 410, '#9188d9', .29, .87);
+    light(ctx, 595, 245, 260, '#f2bd88', .19, .72);
+    light(ctx, 475, 415, 220, '#d1c8ff', .12, .19);
+    for (const x of [88, 132, 806, 850]) {
+      ctx.fillStyle = ramp(ctx, [0, 0], [0, 410], ['#13172056', '#05081092', '#0d101900']);
+      ctx.fillRect(x - 21, 0, 41, 410);
+      ctx.fillStyle = ramp(ctx, [0, 10], [0, 345], ['#d9d9ff00', '#c5cafa76', '#bccfff00']);
+      ctx.fillRect(x, 0, 2, 345);
+      light(ctx, x, 180, 18, '#bfc0ff', .15, 8);
+    }
+    light(ctx, 470, 440, 539, '#8675bc', .22, .14);
+    for (let i = 0; i < 60; i++) {
+      const x = 50 + (i * 137) % 840, y = 50 + (i * 47) % 342;
+      ctx.fillStyle = i % 5 ? '#cfe6ff4d' : '#ffe2afa8';
+      ctx.fillRect(x, y, i % 5 ? 1 : 1.8, i % 5 ? 1 : 1.8);
+    }
+  }
+
+  function armoryPodium(ctx, project, outline, unit) {
+    const x = unit.x + .5, y = unit.y + .5;
+    const center = project(x, y);
+    const scale = center[1] - project(x, y, 1)[1];
+    const ring = (r, z) => arcPoints([x, y], r, 64).map(([a,b]) => project(a, b, z));
+    light(ctx, center[0], center[1] + .071 * scale, .64 * scale, '#07060d', .98, .18);
+    const metal = ramp(ctx, [center[0] - scale * .43, 0], [center[0] + scale * .43, 0],
+      ['#484c69', '#1b2034', '#34354c', '#18192d', '#665a64']);
+    outline(ring(.415, -.067), metal, '#746b90', 1);
+    outline(ring(.43, -.043), '#171b29', '#ae98ea', 1.4);
+    outline(ring(.43, -.017), metal, '#5d637c', 1);
+    outline(ring(.407, 0), ramp(ctx, [center[0], center[1] - .08 * scale], [center[0], center[1] + .08 * scale],
+      ['#8c88a5', '#47475e', '#302f43']), '#d5d5fa', 1);
+    outline(ring(.375, .001), null, '#d1b7ff', 1.5);
+    outline(ring(.348, .001), null, '#16172893', 1);
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12;
+      const at = r => project(x + Math.cos(angle) * r, y + Math.sin(angle) * r, .002);
+      line(ctx, [at(.35), at(.37)], i % 3 ? '#e5d6ef73' : '#ffe4bb', i % 3 ? 1 : 3);
     }
   }
 
@@ -329,31 +445,8 @@ const Scene = (() => {
       } else {
         const height = rim ? 0.20 : 0.50;
         box(x + 0.035, y + 0.035, 0, 0.93, 0.93, height, armor);
-        box(x + 0.12, y + 0.13, height, 0.76, 0.12, 0.028,
+        if (!detail) box(x + 0.12, y + 0.13, height, 0.76, 0.12, 0.028,
           (x + y) % 3 === 0 ? ['#ffbe76', '#784c36', '#ac794c'] : armor);
-        if (detail) {
-          const cap = ['#818599','#43455a','#5b6076'];
-          const inset = ['#373c51','#202434','#2b3244'];
-          box(x+.075,y+.075,height,.85,.85,.032,cap);
-          box(x+.13,y+.13,height+.033,.74,.74,.012,inset);
-          for (const edge of [.13,.73]) {
-            box(x+edge,y+.09,height+.046,.14,.82,.011,cap);
-            box(x+.09,y+edge,height+.046,.82,.14,.011,cap);
-          }
-          for (const offset of [.11,.77]) {
-            box(x+offset,y+.945,.02,.12,.027,height*.94,cap);
-            box(x+.945,y+offset,.02,.027,.12,height*.94,cap);
-            box(x+.027,y+offset,.02,.027,.12,height*.94,cap);
-          }
-          box(x+.27,y+.944,.045,.46,.028,height*.62,inset);
-          box(x+.945,y+.27,.045,.028,.46,height*.62,inset);
-          box(x+.027,y+.27,.045,.028,.46,height*.62,inset);
-          if ((x+y)%3===0) {
-            box(x+.30,y+.973,height*.73,.40,.015,.027,[signal,signal,signal]);
-            box(x+.971,y+.30,height*.73,.015,.40,.027,[signal,signal,signal]);
-            box(x+.013,y+.30,height*.73,.015,.40,.027,[signal,signal,signal]);
-          }
-        }
       }
       return;
     }
@@ -671,8 +764,6 @@ const Scene = (() => {
       else if ((x + y) % 2) box(x + 0.12, y + 0.84, height - 0.10, 0.76, 0.13, 0.04, amber);
       if(detail){
         const frame=upper?['#9ebad0','#5c7d98','#829fb9']:['#72879a','#354350','#516371'];
-        box(x+.075,y+.075,height,.85,.85,.018,frame);
-        box(x+.19,y+.19,height+.02,.62,.62,.013,upper?glass:steel);
         for(const edge of [.11,.75]){
           box(x+edge,y+.956,.025,.12,.022,height*.75,frame);
           box(x+.021,y+edge,.025,.022,.12,height*.75,frame);
@@ -813,9 +904,6 @@ const Scene = (() => {
       box(x + 0.03, y + 0.03, -0.04, 0.94, 0.94, outer ? 0.30 : 0.57, steel);
       if(detail){
         const cap=['#91aab4','#3c505f','#576f7b'];
-        box(x+.07,y+.07,z,.86,.86,.032,cap);
-        box(x+.16,y+.16,z+.033,.68,.68,.01,['#354c5a','#243945','#3e565f']);
-        for(let i=0;i<5;i++)box(x+.20+i*.125,y+.24,z+.045,.049,.52,.014,cap);
         for(const edge of [.13,.75]){
           box(x+edge,y+.95,.01,.11,.032,z*.84,cap);
           box(x+.015,y+edge,.01,.032,.11,z*.84,cap);
@@ -926,8 +1014,6 @@ const Scene = (() => {
       box(x + .03, y + .03, 0, .94, .94, height, alloy);
       if (!outer && (x + y) % 2) box(x + .09, y + .12, height, .82, .13, .07, [light, light, light]);
       if (detail) {
-        box(x+.07,y+.07,height,.86,.86,.025,alloy);
-        box(x+.17,y+.17,height+.026,.66,.66,.018,[alloy[1],alloy[1],alloy[2]]);
         for (const offset of [.13,.73]) {
           box(x+offset,y+.96,.025,.12,.029,height*.79,alloy);
           box(x+.016,y+offset,.025,.029,.12,height*.79,alloy);
@@ -988,7 +1074,7 @@ const Scene = (() => {
       const edge=x===0||y===0||x===10||y===7;
       const z=edge ? .28 : .61;
       box(x+.04,y+.04,0,.92,.92,z,alloy);
-      box(x+.09,y+.11,z,.82,.78,.045,[alloy[2],alloy[1],alloy[2]]);
+      if(!detail)box(x+.09,y+.11,z,.82,.78,.045,[alloy[2],alloy[1],alloy[2]]);
       if(detail){
         for(const a of [.17,.64]) box(x+a,y+.95,.035,.16,.035,z*.8,alloy);
         box(x+.12,y+.97,z*.62,.76,.02,.045,[accent,accent,accent]);
@@ -1049,7 +1135,7 @@ const Scene = (() => {
     const alloy=site==='glassline-vault'?['#9686b9','#312944','#64537f']:site==='glassline-bridge'?['#80a9c6','#253b51','#526e8a']:['#b98a9e','#493044','#80576e'];
     if(tile.wall){
       box(x+.05,y+.05,0,.9,.9,.51,alloy);
-      box(x+.10,y+.10,.51,.8,.8,.045,alloy);
+      if(!detail)box(x+.10,y+.10,.51,.8,.8,.045,alloy);
       if(detail)for(const a of [.19,.65])box(x+a,y+.93,.09,.12,.035,.35,alloy);
       plate(x+.14,y+.12,.72,.055,.559,accent);return;
     }
@@ -1081,21 +1167,27 @@ const Scene = (() => {
     const { x, y } = tile;
     const steel = ['#4a4e64', '#232737', '#33394d'];
     const light = ['#ac92e7', '#61517f', '#8070ad'];
-    const screen = ['#28243d', '#6c59a1', '#443969'];
-    box(x + 0.01, y + 0.01, -0.23, 0.98, 0.98, 0.22, steel);
+    const screen = ['#191e36', '#292544', '#25223c'];
+    if (y === 5) box(x + .01, y + .96, -.22, .98, .04, .22, steel);
+    if (x === 1) box(x + .01, y + .01, -.22, .04, .95, .22, steel);
     if (y === 2) {
       box(x + 0.03, y + 0.06, 0, 0.94, 0.20, 1.05, steel);
       if (x >= 3 && x <= 7) {
         box(x + 0.03, y + 0.26, 0.40, 0.94, 0.045, 0.51, screen);
-        box(x + 0.03, y + 0.31, 0.42, 0.94, 0.025, 0.035, light);
-        box(x + 0.19, y + 0.31, 0.54, 0.62, 0.025, 0.035 * (1 + x % 3), light);
+        box(x + .08, y + .33, .85, .82, .02, .025, light);
+        for (let col = 0; col < 8; col++) {
+          const rise = .045 + ((x * 5 + col * 13) % 9) * .026;
+          box(x + .12 + col * .10, y + .41, .54, .05, .02, rise,
+            col % 3 ? ['#bbd9f1','#87b1cc','#557caa'] : ['#e2c8ff','#b690f2','#6d5d9b']);
+        }
       } else {
         box(x + 0.43, y + 0.27, 0.19, 0.12, 0.035, 0.65, light);
       }
     }
     if (y === 3 && (x === 2 || x === 8)) {
       box(x + 0.09, y + 0.15, 0, 0.82, 0.55, 0.43, steel);
-      plate(x + 0.20, y + 0.22, 0.60, 0.26, 0.432, '#8a79b8');
+      box(x + .17, y + .23, .43, .66, .27, .022, screen);
+      for (let i = 0; i < 4; i++) box(x + .22 + i * .15, y + .40, .46, .08, .05, .016, light);
     }
     if (y === 4 && tile.actor) {
       plate(x + 0.06, y + 0.06, 0.88, 0.88, 0.002, '#433954');
@@ -1289,6 +1381,622 @@ const Scene = (() => {
     return pose;
   }
 
+  // Characters are built in model space, in thousandths of standing height.
+  // X spans the shoulders, Y points forward, Z points up. Both detail levels
+  // share the skeleton, hand sockets, materials and wardrobe.
+  const add3 = (a,b,s=1) => [a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
+  const sub3 = (a,b) => add3(a,b,-1);
+  const cross3 = ([x,y,z],[u,v,w]) => [y*w-z*v,z*u-x*w,x*v-y*u];
+  const unit3 = ([x,y,z]) => {
+    const d = Math.sqrt(x*x+y*y+z*z)||1;
+    return [x/d,y/d,z/d];
+  };
+  const mid3 = (a,b,t=.5) => add3(a,sub3(b,a),t);
+  const circleSamples = new Map();
+  function circle(n) {
+    if (!circleSamples.has(n)) circleSamples.set(n, Array.from({length:n},(_,i) =>
+      [Math.cos(i*Math.PI*2/n), Math.sin(i*Math.PI*2/n)]));
+    return circleSamples.get(n);
+  }
+
+  // A small per-actor depth buffer resolves crossing limbs, loose hair and
+  // layered clothing. Only its visible rectangle is allocated. Reuse the
+  // surface for stationary figures while other actors move on the board.
+  const figureCache = new Map();
+  let cachedPixels = 0;
+  // Per-vertex light interpolation keeps organic forms smooth while retaining
+  // deliberately sharp hard-surface silhouettes. Flat panels still use one ink.
+  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces) {
+    const buffer = globalThis.OffscreenCanvas;
+    const canRaster = ctx.drawImage && (buffer || globalThis.document?.createElement);
+    function queue(entry) {
+      faces.push({depth, opacity, image:entry.image, x:anchor[0]+entry.x, y:anchor[1]+entry.y,
+        width:entry.width, height:entry.height});
+    }
+    if (canRaster && key && figureCache.has(key)) {
+      const entry = figureCache.get(key);
+      figureCache.delete(key);
+      figureCache.set(key,entry);
+      queue(entry);
+      return;
+    }
+    const tris = triangles();
+    if (!tris.length) return;
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for (const tri of tris) for(let i=0;i<3;i++){
+      const p=tri[i];
+      x0=Math.min(x0,p[0]); y0=Math.min(y0,p[1]);
+      x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]);
+    }
+    x0=Math.floor(x0*scale)-1; y0=Math.floor(y0*scale)-1;
+    const w=Math.ceil(x1*scale)-x0+2,h=Math.ceil(y1*scale)-y0+2;
+    const image=canRaster && (buffer ? new buffer(w,h) : document.createElement('canvas'));
+    if(image && !buffer){image.width=w;image.height=h;}
+    const out=image && image.getContext('2d');
+    if (!out?.createImageData || !out.putImageData) {
+      // Canvas implementations without pixel access use the same triangles.
+      for(const [a,b,c,color] of tris){
+        const pixels=[a,b,c].map(p=>[p[0]+anchor[0],p[1]+anchor[1]]);
+        faces.push({depth:depth+(a[2]+b[2]+c[2])/3000,opacity,pixels,
+          color:'#'+color.toString(16).padStart(6,'0')});
+      }
+      return;
+    }
+    const pixels=out.createImageData(w,h);
+    const data=pixels.data, zBuffer=new Float32Array(w*h).fill(-Infinity);
+    for (const [a,b,c,color,vertexColors] of tris) {
+      const ax=a[0]*scale-x0-.5, ay=a[1]*scale-y0-.5;
+      const bx=b[0]*scale-x0-.5, by=b[1]*scale-y0-.5;
+      const cx=c[0]*scale-x0-.5, cy=c[1]*scale-y0-.5;
+      const left=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),top=Math.max(0,Math.ceil(Math.min(ay,by,cy)));
+      const right=Math.min(w-1,Math.floor(Math.max(ax,bx,cx))),bottom=Math.min(h-1,Math.floor(Math.max(ay,by,cy)));
+      const det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+      if(Math.abs(det)<1e-7)continue;
+      const ux=(cy-ay)/det, uy=(ax-cx)/det, vx=(ay-by)/det, vy=(bx-ax)/det;
+      const [ca,cb,cc]=vertexColors??[color,color,color];
+      const r0=ca>>16,g0=(ca>>8)&255,b0=ca&255;
+      const dr1=(cb>>16)-r0,dg1=((cb>>8)&255)-g0,db1=(cb&255)-b0;
+      const dr2=(cc>>16)-r0,dg2=((cc>>8)&255)-g0,db2=(cc&255)-b0;
+      for(let y=top;y<=bottom;y++){
+        let u=(left-ax)*ux+(y-ay)*uy, v=(left-ax)*vx+(y-ay)*vy;
+        for(let x=left;x<=right;x++,u+=ux,v+=vx){
+          if(u<-.00001 || v<-.00001 || u+v>1.00001) continue;
+          const z=a[2]+(b[2]-a[2])*u+(c[2]-a[2])*v;
+          const i=y*w+x;
+          if(z<zBuffer[i])continue;
+          zBuffer[i]=z;
+          data[4*i]=r0+dr1*u+dr2*v; data[4*i+1]=g0+dg1*u+dg2*v;
+          data[4*i+2]=b0+db1*u+db2*v; data[4*i+3]=255;
+        }
+      }
+    }
+    out.putImageData(pixels,0,0);
+    const entry={image,x:x0/scale,y:y0/scale,width:w/scale,height:h/scale};
+    if(key){
+      // Cap total surface area as well as entry count on mobile.
+      while(figureCache.size && (cachedPixels+w*h>3600000 || figureCache.size>=80)){
+        const oldest=figureCache.keys().next().value, prior=figureCache.get(oldest);
+        cachedPixels-=prior.image.width*prior.image.height;
+        figureCache.delete(oldest);
+      }
+      if(w*h<=3600000){figureCache.set(key,entry);cachedPixels+=w*h;}
+    }
+    queue(entry);
+  }
+
+  function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss) {
+    const tris=[], sine=Math.sin(angle), cosine=Math.cos(angle);
+    // Close-up models use denser sculpted ring geometry; the tactical and
+    // performance levels preserve the same silhouette, bone sockets and materials.
+    const sides=[-1,1], rings=fine?24:enhanced?14:8;
+    const localScale=sizePx/1000;
+    const fall=(pose.fall||0)*1.47, roll=Math.sin(fall), rise=Math.cos(fall);
+    function rotate([x,y,z]){
+      const ahead=y+pose.tilt*z;
+      const d=ahead*rise+z*roll, h=z*rise-ahead*roll;
+      return [x*cosine-d*sine,x*sine+d*cosine,h];
+    }
+    function projectVertex(point){
+      const [x,d,h]=rotate(point);
+      return [x*localScale,(d*pitch-h)*localScale,d+h*pitch];
+    }
+    // Warm key, cool sky fill and a narrow violet edge light. Material gloss
+    // is deliberately stronger on enamel and steel than on skin and fabric.
+    const colors = new Map();
+    function shade(color,n,gloss){
+      let rgb=colors.get(color);
+      if(rgb===undefined){rgb=parseInt(color.slice(1),16);colors.set(color,rgb);}
+      if(gloss===2)return rgb;
+      // Apply the same pose rotation as the surface, so falling and lunging
+      // characters receive consistent light rather than sliding highlights.
+      const [x,y,z]=unit3(rotate(n));
+      const key=Math.max(0,-.55*x+.59*y+.59*z);
+      const fill=Math.max(0,.62*x+.53*y+.37*z);
+      const ambient=.45+.11*Math.max(0,z);
+      const rim=Math.max(0,.86*x-.40*y+.32*z)**3;
+      const sheen=(gloss||0)*95*Math.max(0,-.24*x+.83*y+.50*z)**(8+gloss*13);
+      const diffuse=ambient+.65*key+.20*fill;
+      const r=Math.min(255,(rgb>>16)*diffuse+rim*39+sheen+key*8+3);
+      const g=Math.min(255,((rgb>>8)&255)*diffuse+rim*55+sheen+key*4+4);
+      const b=Math.min(255,(rgb&255)*(diffuse+.06)+rim*85+sheen+fill*8+5);
+      return (r<<16)|(g<<8)|Math.floor(b);
+    }
+    function panel(points,color,gloss=.08){
+      const n=unit3(cross3(sub3(points[1],points[0]),sub3(points[2],points[0])));
+      const tint=shade(color,n[0]*sine+n[1]*cosine+n[2]*pitch<0?n.map(t=>-t):n,gloss);
+      const v=points.map(projectVertex);
+      for(let j=2;j<v.length;j++)tris.push([v[0],v[j-1],v[j],tint]);
+    }
+    // A loft is a series of elliptical cross sections along a bone.
+    // Row format is [center, lateral radius, front radius].
+    function loft(rows,color,gloss=.08,n=rings,axis=[0,0,1]){
+      const along=unit3(axis);
+      const right=Math.abs(along[0])>.93 ? unit3(cross3([0,0,1],along)) : unit3(cross3([0,1,0],along));
+      const lateral=right[0]||right[1]||right[2]?right:[1,0,0];
+      const front=unit3(cross3(along,lateral));
+      const loop=circle(n);
+      const rowPoints=rows.map(([center,w,d=w])=>loop.map(([x,y])=>
+        add3(add3(center,lateral,x*w),front,y*d)));
+      const projected=rowPoints.map(row=>row.map(projectVertex));
+      const vertexInks=rowPoints.map((row,j)=>row.map((point,i)=>{
+        const prev=(i+n-1)%n,next=(i+1)%n;
+        const ringTangent=sub3(row[next],row[prev]);
+        const axialTangent=sub3(rowPoints[Math.min(j+1,rows.length-1)][i],
+          rowPoints[Math.max(0,j-1)][i]);
+        let normal=unit3(cross3(ringTangent,axialTangent));
+        if(!Math.hypot(...normal))normal=unit3(sub3(point,rows[j][0]));
+        return shade(color,normal,gloss);
+      }));
+      const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|
+        (Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|
+        Math.round(((a&255)+(b&255)+(c&255))/3));
+      for(let j=0;j<rows.length;j++){
+        const current=projected[j];
+        if(j===0 || j===rows.length-1){
+          const normal=j===0?along.map(v=>-v):along;
+          const [nx,ny,nz]=rotate(normal);
+          if(ny+nz*pitch>0){
+            const ink=shade(color,normal,gloss);
+            for(let i=2;i<n;i++)tris.push([current[0],current[i-1],current[i],ink]);
+          }
+        }
+        if(!j)continue;
+        const previous=projected[j-1],top=vertexInks[j-1],bottom=vertexInks[j];
+        for(let i=0;i<n;i++){
+          const k=(i+1)%n,a=previous[i],b=previous[k],c=current[k],d=current[i];
+          if((b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])<=0)continue;
+          tris.push([a,b,c,mean(top[i],top[k],bottom[k]),[top[i],top[k],bottom[k]]],
+            [a,c,d,mean(top[i],bottom[k],bottom[i]),[top[i],bottom[k],bottom[i]]]);
+        }
+      }
+    }
+    function shell(x,y,sections,color,gloss,n) {
+      loft(sections.map(([z,w,d,dx=0,dy=0])=>[[x+dx,y+dy,z],w,d]),color,gloss,n);
+    }
+    function tube(a,b,w,r,color,gloss=.12,n=fine?16:enhanced?10:6){
+      loft([[a,w],[b,r]],color,gloss,n,sub3(b,a));
+    }
+    function joint(center,w,d,h,color,gloss=.08,n=fine?20:enhanced?12:8){
+      const [x,y,z]=center;
+      shell(x,y,[[z-h,w*.45,d*.45],[z-h*.52,w*.91,d*.91],[z+h*.24,w,d],[z+h*.79,w*.69,d*.69],[z+h,w*.26,d*.26]],color,gloss,n);
+    }
+    const id=unit.id, branch=unit.branch||unit.branches?.[0];
+    const civilian=!!unit.civilian, enemy=unit.side==='enemy'&&!civilian;
+    const sentinel=id==='iron-sentinel';
+    const heavy=sentinel||boss||['iven','tarn','cairn'].includes(id)||['Hammer','Shield','Axe','Greatsword'].includes(branch);
+    const slim=['nera','sable','lumen'].includes(id)||unit.appearance?.hair==='braid';
+    const ranged=['Railgun','Carbine','Gun','Crossbow'].includes(branch);
+    const outfit=unit.cosmetics?.outfit, gear=unit.gear||{};
+    const styles=globalThis.Silver?.cosmetics||{};
+    const uniform=styles[outfit]?.colors;
+    const color=uniform?.[2]||unit.appearance?.uniform||(
+      civilian?'#a6794d':enemy?(sentinel?'#664896':'#873c42'):
+      ({rook:'#553b79',iven:'#3d6486',nera:'#71345d',tarn:'#69616b',vey:'#81714b',cairn:'#976e44',lumen:'#766198',sable:'#733952'})[id]||'#515974');
+    const cloth=uniform?.[1]||'#23263b', lining=uniform?.[0]||'#b7c7dc';
+    const tint=sentinel?'#e6afff':enemy?'#ff715b':civilian?'#ffdb91':palette[unit.spirit]||'#b3ceff';
+    const steel=enemy?'#71657a':outfit==='silverline'?'#cdd5ec':heavy?'#9eaebf':'#778aa5';
+    const ink='#131624', boot='#292b3a', clasp=boss||outfit==='gauntletcoat'?'#efb86f':'#c2cadb';
+    const skin=unit.appearance?.skin||({rook:'#cc9271',iven:'#edcbbc',nera:'#ad755a',tarn:'#d3a782',
+      vey:'#d2a07e',cairn:'#c58f68',sable:'#d4a391',lumen:'#a67158'})[id]||'#c49077';
+    const hair=({rook:'#462a32',iven:'#c3d6e4',nera:'#392039',tarn:'#5e443a',vey:'#583545',
+      cairn:'#48312b',sable:'#763753',lumen:'#422538'})[id]||'#352636';
+    const style=unit.appearance?.hair||({nera:'long',lumen:'braid',tarn:'crop',cairn:'crop',sable:'crest'})[id]||'sweep';
+    const waist=slim?70:heavy?90:77, chest=slim?99:heavy?126:108;
+    const stance=heavy?90:slim?67:76;
+    const hipWidth=slim?94:heavy?105:96;
+    const bend=pose.crouch*670+Math.abs(step)*.13;
+    const hipZ=495-bend;
+    const swing=pose.weapon;
+    const attack=pose.dx!==undefined;
+    const height=z=>z-bend;
+
+    // Solve the knees from planted ankles, then loft boots, calves and
+    // thighs along the solved links. The trailing ankle lifts during a step.
+    const knees=[];
+    for(const s of sides){
+      const heel=-s*step-s*43, lift=Math.max(0,s*step*.41);
+      const footX=s*stance;
+      const hip=[s*(waist*.61),0,hipZ],ankle=[footX,heel,74+lift];
+      const span=sub3(ankle,hip), reach=Math.hypot(...span);
+      const knee=add3(mid3(hip,ankle),unit3(cross3(span,[-1,0,0])),
+        Math.sqrt(Math.max(0,217**2-reach**2/4)));
+      knees.push(knee);
+      const thigh=heavy?58:slim?46:51;
+      const thighAxis=sub3(knee,hip);
+      loft([[hip,thigh*.94,55],[mid3(hip,knee,.14),thigh+2,62],
+        [mid3(hip,knee,.35),thigh,59],[mid3(hip,knee,.58),thigh*.85,51],
+        [mid3(hip,knee,.83),thigh*.68,37],[knee,32,34]],cloth,.035,rings,thighAxis);
+      loft([[ankle,26,30],[mid3(ankle,knee,.18),27,32],[mid3(ankle,knee,.42),36,42],
+        [mid3(ankle,knee,.65),39,43],[mid3(ankle,knee,.84),35,38],[knee,31,34]],boot,.12,rings,sub3(knee,ankle));
+      const sole=[[0,35,76,5*s,28],[9,37,78,5*s,28],[15,37,77,5*s,28]];
+      shell(footX,heel,sole.map(([z,...row])=>[z+lift,...row]),ink);
+      shell(footX,heel,[[lift+15,36,77,5*s,28],[lift+26,36,76,5*s,28],
+        [lift+39,35,68,4*s,24],[lift+52,31,52,2*s,11],[lift+73,28,39],
+        [lift+101,29,34]],boot,.20);
+      const k=add3(knee,[0,27,0]), guard=heavy||enemy?steel:'#495571';
+      joint(k,32,19,39,guard,.45);
+      if(enhanced){
+        if(fine){
+          const seamA=add3(mid3(hip,knee,.17),[s*(thigh-6),17,0]);
+          const seamB=add3(mid3(hip,knee,.72),[s*(thigh*.60),16,0]);
+          tube(seamA,seamB,1.8,1.3,'#454758',.025);
+          // Compressed fabric creases above the bent knee, not a rigid band.
+          for(const f of [.60,.70,.79]){
+            const a=add3(mid3(hip,knee,f),[-s*17,42,2]);
+            const b=add3(mid3(hip,knee,f+.045),[s*17,37,-1]);
+            tube(a,b,2.0,1.2,'#393c50',.02);
+          }
+        }
+        const shin=add3(mid3(ankle,knee,.75),[0,39,0]);
+        loft([[add3(ankle,[0,30,10]),15,10],[mid3(add3(ankle,[0,30,10]),shin,.42),21,12],
+          [mid3(add3(ankle,[0,30,10]),shin,.80),24,14],[shin,26,13]],guard,.52,rings,sub3(shin,ankle));
+        tube(mid3(ankle,knee,.58),mid3(ankle,knee,.69),42,44,color);
+        tube(mid3(knee,hip,.31),mid3(knee,hip,.36),thigh*.82,thigh*.87,ink,.04);
+        if(fine){
+          tube(add3(k,[-19,21,0]),add3(k,[19,21,0]),3,3,clasp,.8);
+          for(const level of [46,60,82])tube([footX-23,heel+100-level*.8,level+lift],[footX+23,heel+100-level*.8,level+lift],4,4,'#575971');
+        }
+      }
+      if(gear.module==='mobility-actuator'){
+        const socket=add3(ankle,[s*34,0,12]);
+        tube(socket,add3(knee,[s*40,0,-34]),17,19,steel,.8);
+        tube(add3(socket,[0,15,0]),add3(knee,[s*40,17,-40]),6,6,tint,2);
+      }
+    }
+    function body(sections,material,gloss,n){
+      shell(0,0,sections.map(([z,...row])=>[height(z),...row]),material,gloss,n);
+    }
+    const at=(x,y,z)=>[x,y,height(z)];
+    // Split coat panels are flared clear of the moving legs.
+    if(!civilian&&(boss||sentinel||outfit==='nightwatch'||style==='hood'||['rook','nera','sable','lumen'].includes(id)||['commandweave','gauntletcoat','glasslinecoat'].includes(outfit))){
+      const hem=outfit==='nightwatch'||boss||sentinel?110:outfit==='glasslinecoat'?190:295;
+      for(const s of sides){
+        const tail=hem+(s>0?60:0)+Math.abs(step)*.28;
+        const clothAt=(t,z)=>at(s*(7+t*(z===tail?166:94)),z===tail?-208+130*t*t+s*step*.26:-80+62*t*t,z);
+        for(let i=0;i<5;i++){
+          const u=i/5,v=(i+1)/5;
+          panel([clothAt(u,562),clothAt(v,562),clothAt(v,tail),clothAt(u,tail)],i%2?color:cloth);
+        }
+        tube(clothAt(1,562),clothAt(1,tail),5,6,lining,.4);
+      }
+    }
+    body([[449,waist*.82,47],[478,hipWidth,64],[506,hipWidth,72],
+      [535,waist+8,68],[557,waist+2,61]],cloth,.04);
+    body([[517,waist+5,65],[553,waist+1,63],[592,waist,62],[629,waist+7,65],
+      [663,chest*.86,72],[702,chest*.97,83],[737,chest,87],[766,chest*.98,78],
+      [790,chest*.83,65],[811,chest*.56,49],[825,40,40]],color,.05);
+    const armored=enemy||heavy||gear.armor==='reinforced-vest'||outfit==='silverline';
+    if(!civilian){
+      const bib=armored?steel:gear.armor==='fieldweave'?'#485e7a':cloth;
+      body([[642,chest*.68,75],[675,chest*.91,85],[710,chest+1,94],
+        [745,chest+3,93],[771,chest*.95,83],[795,chest*.77,66],[814,49,47]],bib,armored?.37:.13);
+      for(const s of sides){
+        const width=chest*.90;
+        // Tailored chest panel and narrow piping follow the curved chest.
+        // Previously a wide planar polygon cut through the curved bib.
+        const seamPoints=[at(s*12,97,742),at(s*44,91,754),at(s*72,77,767),at(s*width,54,782)];
+        for(let i=1;i<seamPoints.length;i++)
+          tube(seamPoints[i-1],seamPoints[i],5.1,4.6,armored?color:lining,.36);
+        if(enhanced){
+          const lower=[at(s*10,97,701),at(s*46,87,704),at(s*74,74,716)];
+          for(let i=1;i<lower.length;i++)tube(lower[i-1],lower[i],2.2,1.5,armored?'#52677e':'#53596d',.18);
+        }
+        if(enhanced){
+          if(armored)tube(at(s*width,56,781),at(s*72,78,767),3.5,3,clasp,.42);
+          for(let i=0;i<3;i++){
+            const z=570+i*31;
+            panel([at(s*6,79+i*5,z),at(s*waist*.84,47,z+7),at(s*waist*.88,50,z+34),at(s*6,82+i*5,z+26)],
+              armored?'#535b71':cloth,.4);
+          }
+        }
+        if(gear.armor==='scout-harness'||outfit==='glasslinecoat')
+          tube(at(s*59,77,556),at(s*72,93,783),10,15,lining,.4);
+        if(gear.armor==='reinforced-vest')
+          joint(at(s*51,84,701),43,20,59,'#8396ab',.68);
+        if(outfit==='gauntletcoat'||outfit==='commandweave')
+          tube(at(s*waist,47,560),at(s*chest,61,780),6,10,outfit==='gauntletcoat'?'#e3ba80':lining,.64);
+      }
+      if(gear.armor==='fieldweave')tube(at(0,91,557),at(0,106,711),5,7,tint,2);
+      joint(at(0,104,742),18,9,24,clasp,.72,6);
+      joint(at(0,111,742),11,5,17,tint,2,6);
+      if(id==='vey'||id==='lumen'||gear.armor==='scout-harness')
+        joint(at(0,-92,686),89,40,111,cloth,.12,8);
+    }
+    body([[517,waist+15,79],[555,waist+11,74]],ink,.25);
+    joint(at(0,78,534),30,11,20,clasp,.68,8);
+    tube(at(-15,89,535),at(15,89,535),6,6,ink);
+    for(let j=1;j<Math.min(5,unit.tier||1);j++)
+      tube(at(26+10*j,77,524),at(26+10*j,77,543),3,3,'#edc77f',2);
+    for(const s of sides){
+      joint(at(s*(waist-9),55,505),25,23,id==='nera'&&s<0?62:35,boot,.18,6);
+      if(enhanced)tube(at(s*(waist-26),79,516),at(s*(waist+6),79,516),4,4,clasp,.5);
+    }
+
+    // Arms pivot at the shoulder. Two-handed weapons share a second socket
+    // along the fore-end. The grip is the pivot of the attack, including recoil.
+    const twoHand=['Railgun','Carbine','Crossbow'].includes(branch);
+    const aim=attack&&ranged;
+    const palm=at(twoHand?84:chest+67+(heavy?21:0),
+      (aim&&!twoHand?300:twoHand?139:132)+Math.sin(swing)*83+step*.46,
+      (aim?twoHand?703:767:twoHand?625:ranged?573:521)+Math.abs(swing)*85);
+    const tilt=aim?swing*.42:twoHand?-.32:-.44;
+    const barrel=unit3([twoHand?-.63:.14,Math.cos(tilt),Math.sin(tilt)]);
+    const muzzle=add3(palm,[0,0,42]);
+    const other=twoHand?add3(add3(muzzle,barrel,218),[0,0,-33]):
+      at(-chest-49,(branch==='Daggers'?136:57)-step*.48,(branch==='Daggers'?549:464));
+    for(const s of sides){
+      const shoulder=at(s*(chest+7),0,772);
+      const hand=s===1?palm:other;
+      const span=sub3(hand,shoulder);
+      const pole=[s*.52,-.67,-.79];
+      const fold=unit3(cross3(span,cross3(pole,span)));
+      const elbow=add3(mid3(shoulder,hand,.49),fold,Math.sqrt(Math.max(0,181**2-Math.hypot(...span)**2/4)));
+      const wrist=mid3(elbow,hand,.82);
+      const radius=heavy?41:slim?29:34;
+      loft([[shoulder,radius*.88],[mid3(shoulder,elbow,.15),radius+4],
+        [mid3(shoulder,elbow,.33),radius+5],[mid3(shoulder,elbow,.55),radius],
+        [mid3(shoulder,elbow,.78),radius*.84],[elbow,radius*.69]],color,.045,rings,sub3(elbow,shoulder));
+      joint(elbow,radius*.79,radius*.79,radius*.82,cloth);
+      const pad=heavy||outfit==='pumpjacket'||enemy?56:39;
+      const shoulderPlate=s<0&&outfit==='nightwatch'?clasp:armored?steel:color;
+      const cap=add3(shoulder,[s*11,0,3]);
+      shell(cap[0],0,[[cap[2]-36,pad*.84,pad*.95],[cap[2]-20,pad,pad*1.05],
+        [cap[2]-3,pad+1,pad*1.08],[cap[2]+14,pad*.87,pad*.95,-s*4],
+        [cap[2]+28,pad*.59,pad*.68,-s*10],[cap[2]+36,pad*.28,pad*.36,-s*16]],shoulderPlate,.32);
+      if(!civilian){
+        shell(cap[0],0,[[cap[2]-37,pad*.85,pad*.96],[cap[2]-32,pad*.90,pad]],outfit==='cinder'?tint:clasp,.43);
+        tube(add3(cap,[s*pad*.82,8,11]),add3(cap,[s*pad*.10,pad*1.12,-4]),5,7,tint,2);
+      }
+      const armAxis=sub3(hand,elbow);
+      loft([[elbow,radius*.73],[mid3(elbow,hand,.18),radius*.91],
+        [mid3(elbow,hand,.38),radius*.94],[mid3(elbow,hand,.68),radius*.73],
+        [wrist,18],[hand,18]],boot,.10,rings,armAxis);
+      const guard=mid3(elbow,wrist,.19);
+      if(!civilian)loft([[guard,radius*1.01,radius*1.08],[mid3(guard,wrist,.12),radius*1.11,radius*1.13],
+        [mid3(guard,wrist,.48),radius*1.02,radius*1.05],[mid3(guard,wrist,.88),25,24],
+        [wrist,22,22]],outfit==='cinder'?tint:steel,.43,rings,sub3(wrist,guard));
+      tube(wrist,mid3(wrist,hand,.34),32,30,ink);
+      const a=add3(guard,[s*radius*.87,13,0]),b=add3(wrist,[s*23,11,0]);
+      if(enhanced)tube(a,b,10,6,cloth);
+      if(gear.module==='guard-matrix'&&s===-1){
+        joint(mid3(a,b),20,33,45,steel,.8);
+        tube(add3(a,[s*14,18,0]),add3(b,[s*14,18,0]),9,7,tint,2);
+      }
+      joint(hand,23,24,29,civilian?skin:boot,.09);
+      if(fine){
+        for(let j=0;j<4;j++){
+          const knuckle=add3(hand,[s*9,15,17-11*j]);
+          const finger=add3(knuckle,[-s*13,7,-2]);
+          tube(knuckle,finger,6.4,5.7,civilian?skin:'#3a3d4d');
+          tube(finger,add3(finger,[-s*9,-4,-2]),5.7,4.8,civilian?skin:'#3a3d4d');
+        }
+        tube(add3(hand,[-s*14,1,22]),add3(hand,[-s*22,23,3]),10,8,civilian?skin:'#5a5b70');
+      }
+    }
+    if(!civilian){
+      const effect=styles[unit.cosmetics?.effect]?.colors;
+      const metal=effect?.[0]||'#c6d6e6', accent=effect?.[2]||tint;
+      if(ranged){
+        const rail=branch==='Railgun', end=rail?416:twoHand?328:178;
+        const point=(distance,z=0)=>add3(add3(muzzle,barrel,distance),[0,0,z]);
+        tube(add3(palm,[0,-5,-49]),muzzle,16,20,ink,.18);
+        tube(point(-51),point(end*.67),32,28,effect?.[1]||'#34384a',.55,8);
+        tube(point(-51,22),point(end*.65,22),14,13,metal,.75,6);
+        tube(point(end*.65),point(end),17,13,steel,.8);
+        tube(point(end-24),point(end+5),21,20,ink,.6);
+        tube(point(end-16),point(end-6),22,22,accent,2);
+        if(twoHand){
+          tube(point(-178),point(-46),35,20,cloth,.24);
+          tube(point(90,-12),point(77,-94),22,18,boot);
+          tube(point(34,49),point(128,49),20,17,ink,.47);
+          tube(point(124,49),point(131,49),14,13,accent,2);
+        }
+        if(rail)for(const s of sides){
+          const offset=[s*20,s*12,13];
+          tube(add3(point(130),offset),add3(point(381),offset),9,8,accent,2);
+        }
+        if(branch==='Crossbow')for(const s of sides){
+          const tip=add3(point(172),[s*159,s*95,18]);
+          tube(point(278),tip,17,7,metal,.62);
+          tube(tip,point(-27,33),2,2,'#ded8d1');
+        }
+      }else if(branch==='Shield'){
+        const center=add3(palm,[0,54,0]);
+        const vertices=[[-138,114],[-91,164],[85,164],[143,98],[108,-101],[0,-193],[-101,-105]];
+        vertices.forEach(([x,z],i)=>{
+          const [u,v]=vertices[(i+1)%vertices.length];
+          const a=add3(center,[x,-20,z]),b=add3(center,[u,-20,v]);
+          panel([a,b,add3(center,[0,49,0])],i%2?cloth:color,.45);
+          tube(a,b,11,11,metal,.67);
+        });
+        joint(add3(center,[0,53,0]),42,19,54,accent,.8,6);
+      }else{
+        const implement=(origin,s)=>{
+          const staff=branch==='Staff', spear=branch==='Lance', dual=branch==='Daggers';
+          const hammer=branch==='Hammer',axe=branch==='Axe',great=branch==='Greatsword';
+          const slash=(spear&&attack?1.23:staff||spear?.08:dual?.85:.26)+swing;
+          const axis=unit3([s*(staff||spear?.10:.39),Math.sin(slash),Math.cos(slash)]);
+          const guard=unit3(cross3([0,1,0],axis));
+          const point=(length,offset=0)=>add3(add3(origin,axis,length),guard,offset);
+          const bottom=staff||spear?-472:hammer||axe||great?-159:-74;
+          tube(point(bottom),point(82),12,12,boot);
+          tube(point(bottom-14),point(bottom+9),14,17,metal,.67);
+          if(staff||spear||hammer||axe){
+            const neck=staff?434:spear?412:362;
+            tube(point(53),point(neck),12,16,steel,.66);
+            for(const z of [75,92,neck-23])tube(point(z),point(z+12),17,17,accent,2);
+            if(staff){
+              joint(point(504),37,32,65,accent,2,6);
+              for(const side of sides){
+                tube(point(408),point(482,side*65),17,12,metal,.63);
+                tube(point(482,side*65),point(571,side*45),12,1,metal,.63);
+              }
+            }
+            if(spear)loft([[point(398),17],[point(458),41,19],[point(632),1]],metal,.75,6,axis);
+            if(hammer){
+              tube(point(346,-103),point(346,103),68,69,steel,.58,8);
+              for(const side of sides)tube(point(346,side*76),point(346,side*104),81,77,metal,.8,8);
+              tube(point(346,-12),point(346,12),74,74,accent,2,8);
+            }
+            if(axe){
+              for(const side of sides){
+                const a=point(439,side*121),b=point(235,side*147);
+                panel([point(319),point(382),a,b],metal,.8);
+                panel([a,b,point(346,side*176)],clasp,.84);
+              }
+            }
+          }else{
+            const length=great?612:dual?229:461, w=great?43:dual?17:26;
+            tube(point(66,-w*2.5),point(66,w*2.5),11,10,metal,.7);
+            const axis2=unit3(cross3(axis,guard));
+            for(const side of sides){
+              const edge=point(104,side*w),bevel=point(length*.8,side*w*.69);
+              for(const depth of sides){
+                const ridge=add3(point(64),axis2,depth*11);
+                panel([ridge,edge,bevel,point(length)],side>0?metal:steel,.84);
+              }
+              tube(edge,bevel,3,2,accent,2);
+            }
+            joint(point(68),17,17,20,accent,2);
+          }
+        };
+        implement(palm,1);
+        if(branch==='Daggers')implement(other,-1);
+      }
+    }
+    body([[791,42,40],[874,34,36]],skin);
+    body([[781,70,62],[807,68,63],[833,56,54]],enemy?steel:id==='sable'?'#9a3653':color,.25);
+    body([[808,69,66],[817,67,61]],civilian?lining:tint,.32);
+    if(enemy){
+      body([[841,44,48,0,15],[873,63,62,0,10],[929,68,69],[962,63,64],[995,39,39],[1001,17,25]],steel,.52);
+      body([[872,57,63,0,18],[935,67,76,0,12]],ink,.25);
+      for(const s of sides){
+        tube(at(0,89,907),at(s*52,64,925),6,9,tint,2);
+        panel([at(0,91,896),at(s*61,52,911),at(s*46,55,857),at(0,85,833)],cloth,.63);
+        tube(at(s*57,47,917),at(s*46,55,861),12,9,steel,.5);
+        if(sentinel||boss)tube(at(s*53,0,956),at(s*83,-29,1060),25,3,clasp,.8);
+      }
+      if(ranged)joint(at(-39,74,927),21,13,21,tint,2);
+      if(branch==='Staff'||boss)tube(at(0,0,976),at(0,-37,1057),37,6,color);
+    }else{
+      const jaw=slim?30:heavy?43:36, cheek=slim?49:heavy?56:52;
+      body([[845,15,22,0,34],[851,jaw*.68,34,0,24],[861,jaw,43,0,17],
+        [874,jaw+6,49,0,12],[888,cheek-2,54,0,9],[901,cheek,59,0,6],
+        [913,cheek+1,58,0,6],[925,cheek-1,59,0,4],[937,cheek+1,61,0,2],
+        [952,cheek,62],[969,47,55],[983,35,43],[992,17,25],[995,4,7]],skin,.035,fine?36:enhanced?18:10);
+      if(fine){
+        // Eyelids, iris, iris glint, cheek, nose bridge, chin and lip line.
+        for(const s of sides){
+          joint(at(s*cheek,2,903),7,10,17,skin,.035,18);
+          joint(at(s*(cheek+2),7,903),3,6,10,'#a36e5c',.025,12);
+          if(slim||id==='rook')joint(at(s*(cheek+1),8,890),2.6,3.5,4.2,clasp,.52,12);
+          const eye=at(s*22,62,915);
+          // Recessed almond-shaped eyes, softer brows and lips, non-emissive
+          // sclera and separate pupil catchlights.
+          panel([at(s*9,65,914),at(s*18,63,918),at(s*29,57,918),
+            at(s*36,51,915),at(s*27,57,912),at(s*16,63,911)],'#d9c9be');
+          joint(eye,4.8,3.9,4.4,id==='iven'?'#7d9da6':id==='nera'?'#725c43':'#604b3e',.12,12);
+          joint(add3(eye,[0,3,0]),2.6,1.7,3.0,ink,.12,10);
+          joint(add3(eye,[-1,4,1.8]),.9,.8,.9,'#fff2de',2,6);
+          tube(at(s*9,65,914),at(s*20,63,918),.9,1.4,'#62464a');
+          tube(at(s*20,63,918),at(s*36,51,915),1.3,.65,'#62464a');
+          tube(at(s*9,65,925),at(s*27,59,928),2.3,2.7,id==='iven'?'#80767a':hair);
+          tube(at(s*27,59,928),at(s*39,49,925),2.7,.8,hair);
+          tube(at(0,66,873),at(s*13,61,874),1.35,.75,'#805052');
+          tube(at(0,66,870),at(s*10,62,871),1.1,.7,'#b97769');
+        }
+        body([[884,4,4,0,62],[890,7,7,0,67],[895,8,8,0,71],[902,6,7,0,66],
+          [914,4,5,0,61],[925,3,3,0,59]],skin,.035,18);
+        if(id==='vey'||gear.module==='targeting-lens'){
+          const glass=gear.module==='targeting-lens'?'#88e4ff':'#f0d095';
+          for(const s of id==='vey'?sides:[1]){
+            joint(at(s*25,67,916),22,7,16,ink,.32,8);
+            joint(at(s*25,72,916),17,5,12,glass,.84,8);
+            tube(at(s*38,62,918),at(s*57,10,920),4,4,steel);
+          }
+        }
+        if(id==='cairn'||id==='tarn'){
+          body([[832,20,24,0,33],[847,42,48,0,19],[865,47,49,0,17]],hair);
+          for(const s of sides){
+            tube(at(s*44,31,863),at(s*49,22,903),13,4,hair);
+            tube(at(s*3,69,884),at(s*26,62,874),4,5,hair);
+          }
+        }
+      }else{
+        for(const s of sides)tube(at(s*9,67,916),at(s*35,55,919),5,5,ink);
+        if(gear.module==='targeting-lens')joint(at(25,65,916),19,9,17,'#88e4ff',2,6);
+      }
+      if(civilian){
+        body([[931,64,78,0,8],[946,66,79,0,8],[980,53,64],[1000,29,42]],'#e6a75d',.42);
+        body([[926,67,96,0,20],[935,68,94,0,20]],'#ffd48d');
+      }else if(style==='hood'){
+        body([[799,76,67,0,-30],[927,77,83,0,-24],[979,75,83,0,-13],[1029,29,55,0,-9]],color);
+        for(const s of sides){
+          tube(at(s*55,47,834),at(s*59,46,954),19,13,cloth);
+          tube(at(s*63,57,938),at(0,73,982),11,9,lining);
+        }
+      }else{
+        body([[881,43,42,0,-25],[920,54,60,0,-19],[944,58,65,0,-11],
+          [965,59,67],[984,53,60],[1001,39,46],[1008,16,25],[1010,5,8]],hair,.12,fine?32:rings);
+        for(const s of sides){
+          tube(at(s*50,30,905),at(s*48,21,965),6,21,hair);
+          if(style==='long'){
+            // Three staggered tapered locks curve with the neck and shoulder.
+            for(let j=0;j<3;j++){
+              const x=s*(55+j*7),end=798+j*12;
+              shell(x,0,[[height(end),3,4,s*9,29-j*8],[height(end+23),10,10,s*6,23-j*7],
+                [height(868),18-j*2,14-j,0,12-j*5],[height(914),19-j*2,16-j,-s*3,5-j*4],
+                [height(956),12,12,-s*6,-9]],hair,.13,fine?20:12);
+            }
+          }
+        }
+        if(style==='long')body([[727,74,36,0,-84],[879,71,49,0,-63],[967,55,52,0,-31]],hair);
+        if(style==='braid'){
+          for(let i=0;i<7;i++){
+            joint(at(39+(i%2)*12,-70-i*7,941-i*32),35-i*3,31-i*2,36,hair);
+          }
+          tube(at(46,-116,723),at(53,-119,707),17,14,tint);
+        }
+        if(style!=='crop'){
+          const dir=id==='iven'||id==='sable'?-1:1;
+          for(let j=-4;j<=4;j++){
+            const x=j*12, z=991-Math.abs(j)*5+(style==='crest'?13:0);
+            const tip=style==='braid'?950:945+j*2;
+            const strandColor=j%3===0?(id==='iven'?'#d0dce5':id==='sable'?'#804158':hair):hair;
+            shell(x*dir,0,[[height(tip),1.4,1.8,-dir*12,65-j*j*1.35],
+              [height(tip+13),7,8,-dir*9,64-j*j*1.35],
+              [height(z-10),11,14,-dir*4,55-j*j*1.4],
+              [height(z+4),13,21,dir*4,35-j*j*.8],
+              [height(z+12),10,22,dir*10,8],[height(z+13),3,6,dir*15,-17]],
+              strandColor,.18,fine?18:10);
+          }
+        }
+        if(style==='crest')tube(at(-18,25,988),at(24,-41,1055),36,4,hair,.22);
+      }
+    }
+    return tris;
+  }
+
   function paint(canvas, index, tiles, previous, attacks, moves, animate, studio = false, hideLabels = studio, environment = null, stillTime = 1, view = {}) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -1306,6 +2014,7 @@ const Scene = (() => {
     const fadedWalls = new Set(tiles.filter(tile => tile.wall &&
       protectedUnits.some(unit => obscuresUnit(project, tile, unit))));
 
+    const wallKeys = enhanced && !studio ? new Set(tiles.filter(t => t.wall).map(t => t.x + ',' + t.y)) : null;
     const elevations = new Map(tiles.filter(tile => tile.elevation).map(tile => [tile.x + ',' + tile.y, tile.elevation]));
     const heightAt = ({ x, y }) => elevations.get(x + ',' + y) ?? 0;
 
@@ -1319,15 +2028,7 @@ const Scene = (() => {
         heightAt(a) + (heightAt(b) - heightAt(a)) * fraction];
     }
 
-    function render(now) {
-      if (!canvas.isConnected) return;
-      const time = animate ? Math.min(1, (now - first) / frameDuration) : stillTime;
-      const ease = 1 - (1 - time) ** 3;
-      const faces = [];
-      let projectModel = project;
-      let opacity = 1;
-      ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+    function paintBackdrop(ctx) {
       if (ctx.createLinearGradient) {
         const sky = ctx.createLinearGradient(0, 0, width * 0.24, height);
         sky.addColorStop(0, horizon);
@@ -1337,6 +2038,7 @@ const Scene = (() => {
         ctx.fillRect(0, 0, width, height);
         light(ctx, width * 0.23, 112, 360, accent, 0.19, 0.57);
         light(ctx, width * 0.82, height * 0.74, 250, accent, 0.11, 0.67);
+        if (studio && enhanced) armoryBackdrop(ctx);
         if (!studio && !['room', 'camp'].includes(environment?.site)) {
           if (enhanced) cityBackdrop(ctx, darkness, accent, index, view, environment?.site);
           else for (let i = 0; i < 23; i++) {
@@ -1349,6 +2051,32 @@ const Scene = (() => {
           }
         }
       }
+    }
+
+    // Only an active animation benefits from retaining a full-size sky.
+    // Repaint directly on older canvas implementations or still frames.
+    let backdropLayer;
+    if (animate && enhanced && ctx.drawImage && typeof OffscreenCanvas === 'function') {
+      const buffer = new OffscreenCanvas(canvas.width, canvas.height);
+      const surface = buffer.getContext('2d');
+      if (surface) {
+        surface.setTransform(resolution, 0, 0, resolution, 0, 0);
+        paintBackdrop(surface);
+        backdropLayer = buffer;
+      }
+    }
+
+    function render(now) {
+      if (!canvas.isConnected) return;
+      const time = animate ? Math.min(1, (now - first) / frameDuration) : stillTime;
+      const ease = 1 - (1 - time) ** 3;
+      const faces = [];
+      let projectModel = project;
+      let opacity = 1;
+      ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      if (backdropLayer) ctx.drawImage(backdropLayer, 0, 0, width, height);
+      else paintBackdrop(ctx);
 
       function outline(points, fill, stroke, lineWidth = 1) {
         ctx.beginPath();
@@ -1404,420 +2132,150 @@ const Scene = (() => {
         if (area > 0) face(points, color);
       }
 
-      function sculpt(x, y, sections, shades) {
-        const ring = [[-.36,-1],[.36,-1],[.79,-.79],[1,-.36],[1,.36],[.79,.79],
-          [.36,1],[-.36,1],[-.79,.79],[-1,.36],[-1,-.36],[-.79,-.79]];
-        const rings = sections.map(([z, w, d, dx = 0, dy = 0]) =>
-          ring.map(([a, b]) => [x + dx + a * w / 2, y + dy + b * d / 2, z]));
-        for (let level = 1; level < rings.length; level++) {
-          const lower = rings[level - 1], upper = rings[level];
-          for (let i = 0; i < ring.length; i++) {
-            const next = (i + 1) % ring.length;
-            const shade = i >= 5 && i <= 7 ? 0 : i >= 3 && i <= 9 ? 2 : 1;
-            visibleFace([lower[next], lower[i], upper[i], upper[next]], shades[shade]);
-          }
-        }
-        visibleFace(rings.at(-1), shades[0]);
+      function model(unit,x,y,pose,elevation){
+        const prior=lastActors.get(unit.id);
+        const moving=prior && (prior.x!==unit.x || prior.y!==unit.y);
+        const step=moving&&time<1 ? Math.sin(ease*Math.PI*4)*86 : 0;
+        const boss=environment?.boss?.x===unit.x && environment?.boss?.y===unit.y;
+        const zoom=(studio?2.7:1)*(view.zoom??1);
+        const sizePx=zoom*size*(studio?1:unit.id==='iron-sentinel'?.99:unit.civilian?.83:.94);
+        const pitch=studio?.15:slope;
+        const direction=pose.dx!==undefined ? -Math.atan2(pose.dx,pose.dy) :
+          studio?0:unit.side==='enemy'?.38:-.24;
+        const angle=(angles[index]+(view.orbit??0))*Math.PI/180+direction;
+        const anchor=project(x+.5,y+.5,elevation+pose.lift);
+        const fine=studio || (enhanced&&sizePx>=150);
+        const scale=studio?2.5:enhanced?3:2;
+        const stationary=!step&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined;
+        const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
+          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,boss,angle,sizePx,pitch,fine,enhanced]):null;
+        drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
+          anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces);
       }
 
-      function tailoredFigure(unit, x, y, stride, armor, coat, tint, dark, steel) {
-        const skin = {
-          rook: ['#c48e70', '#a3705b', '#8b594e'],
-          iven: ['#edd3c8', '#c29e92', '#a6827d'],
-          nera: ['#ae7962', '#88594c', '#754a44'],
-          tarn: ['#d3a782', '#a67c61', '#916854'],
-          vey: ['#d2a07e', '#ac7d62', '#8b604f'],
-          cairn: ['#c58f68', '#9d6c50', '#805643'],
-          sable: ['#d4a391', '#af7f71', '#8f6261'],
-          lumen: ['#a67158', '#825440', '#664234']
-        }[unit.id] ?? [unit.appearance.skin, unit.appearance.skin, '#805649'];
-        const hair = {
-          rook: ['#523743', '#342331', '#251d2a'],
-          iven: ['#e2e7f1', '#a9bbce', '#8292ac'],
-          nera: ['#594157', '#3c2b40', '#2d2132'],
-          tarn: ['#685249', '#4f3e37', '#3a302f'],
-          vey: ['#664957', '#45303d', '#342634'],
-          cairn: ['#544335', '#392e28', '#2b2321'],
-          sable: ['#70546b', '#51384e', '#3b2a41'],
-          lumen: ['#513745', '#3a2736', '#2b1d2c']
-        }[unit.id] ?? ['#4d404a', '#221d2a', '#38303a'];
-        const faceted = (cx, cy, sections, shades) => sculpt(x + cx, y + cy, sections, shades);
-        const nightwatch = unit.cosmetics?.outfit === 'nightwatch';
-        const silver = ['#ebe7f7', '#9f9bb0', '#c6bdd1'];
-        const broad = ['iven', 'tarn', 'cairn'].includes(unit.id) || ['Greatsword', 'Shield', 'Hammer'].includes(unit.branch);
-        const leg = broad ? 0.128 : 0.101;
-        for (const side of [-1, 1]) {
-          const hip = side * (broad ? 0.093 : 0.076);
-          const step = -side * stride;
-          faceted(hip, step + 0.033, [[0.02, leg, 0.19], [0.07, leg, 0.19], [0.14, leg * 0.82, 0.12, 0, -0.035]], dark);
-          faceted(hip, step / 2, [[0.10, leg * 0.8, 0.12], [0.21, leg * 0.85, 0.13], [0.29, leg, 0.15]], coat);
-          if (broad) faceted(hip, step / 2 + 0.067, [[0.10, leg * 0.74, 0.035], [0.21, leg, 0.048]], steel);
-          const shoulder = side * (armor / 2 + 0.046);
-          faceted(shoulder, 0, [[0.27, 0.065, 0.075, side * 0.025, 0.045], [0.37, 0.091, 0.102],
-            [0.49, 0.11, 0.14]], coat);
-          faceted(shoulder, 0.045, [[0.27, 0.075, 0.083], [0.33, 0.091, 0.102]], dark);
-          if (broad || nightwatch && side < 0) {
-            faceted(shoulder, -0.01, [[0.415, 0.135, 0.18], [0.495, 0.158, 0.20], [0.55, 0.096, 0.145]],
-              nightwatch && side < 0 ? silver : steel);
-          }
+      // The cap and its bevels form a single opaque block. Queue the connected
+      // faces at one depth so small grilles cannot sort behind their own lid.
+      function bulkhead(x, y, z, w, d, h, colors) {
+        if (w < .89 || d < .89 || h < .15 || opacity < 1) return box(x, y, z, w, d, h, colors);
+        const depth = project(x + w / 2, y + d / 2, z + h * .62)[2];
+        const at = (u, v, rise = h) => project(x + u * w, y + v * d, z + rise);
+        const panel = (pixels, color, edge) => faces.push({ pixels, depth, color, edge, opacity });
+        const cap = (s, rise = h) => {
+          const t = 1 - s, c = .092;
+          return [[s+c,s], [t-c,s], [t,s+c], [t,t-c], [t-c,t], [s+c,t], [s,t-c], [s,s+c]]
+            .map(([u,v]) => at(u, v, rise));
+        };
+        const inset = (u, v, width, height, color) => panel([
+          at(u,v), at(u+width,v), at(u+width,v+height), at(u,v+height)
+        ], color);
+        const seed = Math.floor(x) * 7 + Math.floor(y) * 11;
+        const [base, front, side] = colors;
+        const bottom = cap(0, 0), rim = cap(0, h * .84), top = cap(.045);
+        const material = ramp(ctx, at(.5, .9, h), at(.5, .9, 0), [side, front, '#101321']);
+        for (let i = 0; i < 8; i++) {
+          const j = (i + 1) % 8;
+          if (bottom[i][0] <= bottom[j][0]) continue;
+          panel([bottom[i], bottom[j], rim[j], rim[i]], i === 4 ? material : i < 4 ? front : side);
+          panel([rim[i], rim[j], top[j], top[i]], i === 4 ? side : base);
         }
-        faceted(0, 0, [[0.24, armor * 0.87, 0.23], [0.34, armor * 0.8, 0.20],
-          [0.48, armor, 0.24], [0.54, armor * 0.73, 0.19]], coat);
-        faceted(0, 0, [[0.257, armor * 0.93, 0.245], [0.307, armor * 0.89, 0.235]], dark);
-        box(x - 0.036, y + 0.118, 0.265, 0.072, 0.025, 0.034, nightwatch ? silver : steel);
-        for (const side of [-1, 1]) {
-          const beltX = x + side * armor * 0.37 - 0.026;
-          box(beltX, y + 0.095, 0.23, 0.052, 0.053, 0.074, dark);
-          box(beltX + 0.006, y + 0.15, 0.27, 0.04, 0.008, 0.022, steel);
-          const ear = side * 0.082;
-          faceted(ear, 0.013, [[0.636, 0.028, 0.04], [0.676, 0.03, 0.043], [0.691, 0.017, 0.025]], skin);
+        const fascia = (u, length, low, high, color) => panel([
+          at(u,1,h*low),at(u+length,1,h*low),at(u+length,1,h*high),at(u,1,h*high)
+        ], color);
+        fascia(.17,.66,.15,.68,'#111725aa');
+        if (seed % 3 === 0) fascia(.24,.52,.44,.56,accent);
+        if (h > .31) {
+          for (const u of [.12,.78]) fascia(u,.10,.05,.8,side);
+          for (const u of [.13,.79]) fascia(u,.02,.07,.8,base);
+          if (seed % 3) for (let i = 0; i < 4; i++) fascia(.29+i*.12,.05,.2,.55,side);
         }
-        box(x - 0.024, y + 0.076, 0.602, 0.048, 0.012, 0.007, [skin[2], skin[2], skin[1]]);
-        if (nightwatch || unit.appearance?.hair === 'hood' || ['rook', 'nera', 'sable', 'lumen'].includes(unit.id)) {
-          const hem = nightwatch ? 0.055 : ['nera', 'lumen'].includes(unit.id) ? 0.16 : 0.195;
-          for (const side of [-1, 1]) {
-            const shift = side * (nightwatch ? 0.09 : 0.047);
-            faceted(shift, -0.103, [[hem + (nightwatch && side > 0 ? 0.065 : 0), armor * 0.59, 0.095, side * 0.04, -0.065],
-              [0.31, armor * 0.52, 0.092], [0.475, armor * 0.5, 0.065]], coat);
-          }
-          if (nightwatch) box(x - armor / 3, y + 0.123, 0.32, 0.022, 0.016, 0.14, silver);
-        }
-        if (unit.id === 'iven') {
-          faceted(0, 0.09, [[0.31, 0.24, 0.07], [0.40, 0.33, 0.11], [0.50, 0.32, 0.09]], ['#b4d8e5','#698696','#547289']);
-        } else if (unit.id === 'tarn') {
-          for (const z of [0.34, 0.405, 0.47]) faceted(0, 0.09, [[z, 0.29, 0.083], [z + 0.05, 0.34, 0.096]], steel);
-        } else if (unit.id === 'nera') {
-          faceted(-0.16, -0.01, [[0.22, 0.10, 0.16], [0.37, 0.13, 0.17]], coat);
-          box(x - 0.205, y + 0.067, 0.308, 0.092, 0.025, 0.028, [tint, tint, tint]);
-        } else if (unit.id === 'vey') {
-          faceted(0, 0.09, [[0.30, 0.25, 0.06], [0.49, 0.26, 0.10]], ['#a49a69', '#6b6248', '#514b3d']);
-          for (const offset of [-0.080, 0, 0.080]) box(x + offset - 0.025, y + 0.126, 0.315, 0.05, 0.044, 0.085, dark);
-          box(x - 0.17, y - 0.19, 0.33, 0.25, 0.085, 0.15, steel);
-        } else if (unit.id === 'cairn') {
-          faceted(0, 0.10, [[0.31, 0.24, 0.09], [0.43, 0.37, 0.105], [0.51, 0.30, 0.08]],
-            ['#ae9779', '#806a54', '#5e5146']);
-          box(x - 0.182, y + 0.16, 0.349, 0.364, 0.026, 0.045, silver);
-        } else if (unit.id === 'sable') {
-          faceted(0, 0, [[0.49, 0.21, 0.23], [0.59, 0.163, 0.176]], ['#894e65', '#563245', '#673e52']);
-          faceted(0.13, -0.137, [[0.29, 0.11, 0.065, 0.05, -0.06], [0.55, 0.078, 0.05]], [tint, '#844244', '#aa5760']);
-        } else if (unit.id === 'lumen') {
-          faceted(0, 0.085, [[0.27, 0.26, 0.07], [0.43, 0.31, 0.10], [0.49, 0.24, 0.07]],
-            ['#8e829b', '#5a4f69', '#736782']);
-          box(x + 0.115, y + 0.118, 0.347, 0.093, 0.063, 0.095, [tint, coat[1], coat[2]]);
+        panel(top, ramp(ctx, top[0], top[4], [base, side, front]), '#b3c7f047');
+        panel(cap(.118), '#181f2e', '#080d19');
+        panel(cap(.15), ramp(ctx, top[1], top[6], [front, side, base]), '#a7c9fd43');
+        if (seed % 4 < 2) {
+          for (let i = 0; i < 4; i++) inset(.25 + i * .135, .26, .08, .46, '#101622c9');
         } else {
-          faceted(0, 0, [[0.48, 0.163, 0.19], [0.562, 0.151, 0.174]], [tint, '#894a3e', '#aa5d4d']);
-          faceted(-0.12, -0.14, [[0.35, 0.083, 0.05, -0.06, -0.05], [0.54, 0.082, 0.04]], [tint, '#894a3e', '#aa5d4d']);
+          inset(.23,.34,.54,.022,'#d8e5ff40');
+          inset(.23,.37,.54,.028,'#0d13247d');
+          if (seed % 5 < 2) inset(.29,.56,.42,.046,accent);
         }
-        faceted(0, 0.013, [[0.52, 0.092, 0.101], [0.582, 0.105, 0.113]], skin);
-        faceted(0, 0.012, [[0.56, 0.091, 0.119, 0, 0.015], [0.625, 0.158, 0.16],
-          [0.715, 0.169, 0.164], [0.755, 0.126, 0.128]], skin);
-        for (const side of [-1, 1]) box(x + side * 0.034 - 0.014, y + 0.094, 0.666, 0.028, 0.007, 0.012, dark);
-        faceted(0, 0.103, [[0.627, 0.02, 0.029], [0.659, 0.029, 0.034], [0.687, 0.015, 0.013]], skin);
-        faceted(0, -0.025, [[0.675, 0.173, 0.12], [0.737, 0.197, 0.184], [0.793, 0.126, 0.132]], hair);
-        if (unit.appearance?.hair === 'hood') {
-          faceted(0, -.049, [[.57,.18,.14], [.69,.219,.203], [.75,.208,.208], [.817,.126,.14]], coat);
-          for (const side of [-1, 1]) {
-            faceted(side * .089, .02, [[.57,.038,.107], [.70,.04,.144], [.76,.043,.13]], coat);
-          }
-        } else if (unit.appearance?.hair === 'braid') {
-          faceted(.059, -.087, [[.61,.124,.096], [.74,.158,.113], [.789,.102,.09]], hair);
-          for (let i = 0; i < 4; i++) {
-            const z = .67 - i * .051;
-            faceted(.077 + (i % 2) * .022, -.112 - i * .01,
-              [[z - .06,.044,.059], [z,.064,.07]], hair);
-          }
-        } else if (unit.appearance?.hair === 'crest') {
-          faceted(-.035, .022, [[.69,.066,.146,0,.035], [.799,.13,.15], [.855,.045,.089,.03,-.035]], hair);
-        } else if (unit.appearance?.hair === 'crop') {
-          faceted(0, .015, [[.725,.176,.167], [.766,.189,.177], [.793,.141,.119]], hair);
-        } else if (unit.id === 'nera') {
-          faceted(0, -0.104, [[0.51, 0.185, 0.084], [0.64, 0.208, 0.105], [0.751, 0.177, 0.119]], hair);
-          for (const side of [-1, 1]) faceted(side * 0.081, 0.011, [[0.565, 0.045, 0.083], [0.745, 0.079, 0.11]], hair);
-        } else if (unit.id === 'vey') {
-          faceted(-0.042, 0.042, [[0.669, 0.061, 0.092, -0.008, 0.035],
-            [0.77, 0.102, 0.139], [0.819, 0.062, 0.097, 0.048]], hair);
-          box(x - 0.078, y + 0.098, 0.655, 0.157, 0.024, 0.020, ['#d7c294', '#74684b', '#a38a5d']);
-        } else if (unit.id === 'cairn') {
-          faceted(0, -0.011, [[0.728, 0.164, 0.160], [0.773, 0.155, 0.142]], hair);
-          faceted(0, 0.084, [[0.552, 0.074, 0.058], [0.609, 0.127, 0.071], [0.631, 0.139, 0.045]], hair);
-        } else if (unit.id === 'sable') {
-          faceted(0.063, 0.039, [[0.682, 0.065, 0.107, 0.025, 0.032], [0.776, 0.119, 0.137],
-            [0.837, 0.069, 0.09, -0.045]], hair);
-          faceted(-0.042, -0.101, [[0.655, 0.061, 0.063, -0.029, -0.024], [0.763, 0.090, 0.101]], hair);
-        } else if (unit.id === 'lumen') {
-          faceted(0, -0.103, [[0.66, 0.161, 0.104], [0.767, 0.174, 0.128]], hair);
-          for (const [z, offset] of [[0.66, 0.005], [0.60, -0.02], [0.54, 0.005]]) {
-            faceted(0.061 + offset, -0.126, [[z, 0.058, 0.078], [z + 0.072, 0.100, 0.109]], hair);
-          }
-        } else if (unit.id !== 'tarn') {
-          for (const lane of [-1, 0, 1]) {
-            const sweep = unit.id === 'iven' ? -0.025 : 0.037;
-            faceted(lane * 0.057, 0.055, [[0.68 + lane * sweep, 0.032, 0.043, sweep, 0.023],
-              [0.771, 0.074, 0.116], [0.818 - Math.abs(lane) * 0.017, 0.041, 0.073, -sweep]], hair);
-          }
-        } else {
-          faceted(0, 0.081, [[0.563, 0.087, 0.060], [0.605, 0.126, 0.058], [0.628, 0.142, 0.026]], hair);
+        if (seed % 3 === 0) {
+          inset(.29,.76,.42,.065,'#141728');
+          inset(.33,.77,.34,.036,'#ffe9bb');
         }
-        if (unit.cosmetics?.outfit === 'silverline') {
-          faceted(0, 0.025, [[0.39, armor * 0.84, 0.248], [0.48, armor * 1.17, 0.27], [0.525, armor * 0.77, 0.19]], silver);
-        } else if (unit.cosmetics?.outfit === 'cinder') {
-          for (const side of [-1, 1]) faceted(side * (armor / 2 + 0.037), 0.045,
-            [[0.267, 0.084, 0.098], [0.365, 0.122, 0.138]], [tint, coat[1], coat[2]]);
-        }
-        if (unit.cosmetics?.outfit === 'pumpjacket') {
-          const trim = ['#dfbb77', '#836b43', '#b58d56'];
-          for (const side of [-1, 1]) {
-            faceted(side * (armor * 0.5 + 0.032), 0.015,
-              [[0.31, 0.101, 0.178], [0.44, 0.109, 0.19], [0.49, 0.069, 0.13]], coat);
-            faceted(side * armor * 0.31, -0.13, [[0.32, 0.066, 0.025], [0.36, 0.066, 0.025]], trim);
+        const row = y < 1 || y > 7, column = x < 1 || x > 10;
+        if (row || column) {
+          // Flush conduits tie the outer walls together across tile joints.
+          const run = (u, v, length, width, color) => row
+            ? inset(u, v, length, width, color) : inset(v, u, width, length, color);
+          run(-.06,.34,1.12,.31,'#141827');
+          run(-.06,.36,1.12,.18,side);
+          run(-.06,.37,1.12,.03,'#c7d3ef96');
+          run(-.06,.56,1.12,.045,seed % 5 ? '#8696aa' : accent);
+          for (const u of [.07,.84]) {
+            run(u,.29,.09,.41,front);
+            run(u,.29,.04,.41,base);
           }
-          faceted(0, 0.014, [[0.473, armor * 0.83, 0.212], [0.548, armor * 0.76, 0.18]], coat);
+          if (row && column) {
+            const tower = y < 1 ? .56 : .13;
+            const ring = (radius, height) => arcPoints([.5,.5], radius, 12).map(([u,v]) => at(u,v,h+height));
+            const shaft = (r, low, high, tint) => {
+              const a = ring(r, low), b = ring(r, high);
+              for (let i = 0; i < 12; i++) {
+                if (a[i][0] > a[i+1][0]) panel([a[i], a[i+1], b[i+1], b[i]], tint);
+              }
+              panel(b,base,'#131928');
+            };
+            const sheen = ramp(ctx, at(.23,.5), at(.77,.5), [front,base,side,'#151b2a',front]);
+            shaft(.30,0,.07,sheen);
+            shaft(.21,.07,tower,sheen);
+            shaft(.17,tower,tower+.08,'#ffd596');
+            shaft(.21,tower+.08,tower+.115,front);
+          }
         }
       }
 
-      function model(unit, x, y, pose, elevation) {
-        const tint = unit.id === 'iron-sentinel' ? '#d7aaff' : unit.side === 'enemy' ? '#ff967c' : palette[unit.spirit] ?? '#78e4cb';
-        const dark = ['#414451', '#23242e', '#30323d'];
-        const steel = ['#a0a3ae', '#606470', '#767987'];
-        const heavy = ['Shield', 'Hammer', 'Axe'].includes(unit.branch);
-        const armor = { rook: 0.25, iven: 0.40, tarn: 0.38, nera: 0.24, vey: 0.30,
-          cairn: 0.37, sable: 0.23, lumen: 0.27, 'iron-sentinel': .42 }[unit.id] ?? (heavy ? 0.38 : 0.28);
-        const coat = globalThis.Silver?.cosmetics[unit.cosmetics?.outfit]?.colors ?? (unit.side === 'enemy' ?
-          (unit.id==='iron-sentinel'?['#9a8aae','#30243b','#6c5b86']:['#827062', '#302831', '#554149']) : unit.appearance ?
-            [unit.appearance.uniform, '#262937', unit.appearance.uniform] : ['#596272', '#242b38', '#3a4253']);
-        const weaponStyle = globalThis.Silver?.cosmetics[unit.cosmetics?.effect]?.colors;
-        const stride = time < 1 && lastActors.get(unit.id)?.x !== undefined &&
-          (lastActors.get(unit.id).x !== unit.x || lastActors.get(unit.id).y !== unit.y)
-          ? Math.sin(time * 14) * 0.11 : 0;
-        x += 0.5;
-        y += 0.46;
-        const fall = pose.fall ?? 0;
-        opacity = 1 - fall ** 2;
-        projectModel = (px, py, z) => project(px + (pose.dx ?? 0) * z * pose.tilt,
-          py + (pose.dy ?? 0) * z * pose.tilt + z * fall * 0.6,
-          z * (1 - pose.crouch) * (1 - fall * 0.83) + pose.lift + elevation);
-        if (unit.side === 'enemy' && !unit.civilian) {
-          const sentinel = unit.id === 'iron-sentinel';
-          const helmet = sentinel?['#b7a3cb','#30243c','#6d598b']:['#908581', '#392e36', '#60505a'];
-          const boss = environment?.boss?.x === unit.x && environment?.boss?.y === unit.y;
-          const trim = sentinel?['#e7c5ff','#644b83','#a18bc5']:boss ? ['#efbe7f', '#6a4432', '#ae7752'] : steel;
-          const visor = sentinel?['#f7cfff','#614183','#cc97f2']:['#ffac8a', '#772d31', '#cc584e'];
-          for (const side of [-1, 1]) {
-            const leg = x + side * 0.085;
-            sculpt(leg, y + side * stride, [[0.015, .108, .19], [.09, .105, .17], [.25, .09, .11]], dark);
-            sculpt(leg, y + .067 + side * stride, [[.09, .07, .035], [.20, .09, .045]], helmet);
-            const shoulder = x + side * (armor / 2 + .04);
-            sculpt(shoulder, y, [[.265, .076, .09, 0, .04], [.415, .096, .11], [.51, .108, .12]], coat);
-            sculpt(shoulder, y - .015, [[.42, .11, .13], [.49, heavy ? .19 : .14, .19], [.55, .092, .12]], trim);
-          }
-          sculpt(x, y, [[.23, armor * .78, .21], [.34, armor * .83, .23], [.49, armor, .26],
-            [.56, armor * .64, .18]], coat);
-          sculpt(x, y + .105, [[.31, armor * .56, .052], [.41, armor * .83, .098], [.49, armor * .74, .07]], helmet);
-          sculpt(x, y, [[.54, .135, .14], [.61, .197, .189], [.722, .211, .185], [.774, .132, .11]], helmet);
-          box(x - .075, y + .092, .655, .15, .023, .030, visor);
-          box(x - .044, y + .097, .585, .088, .023, .059, dark);
-          if(enhanced && !boss){
-            if(['Gun','Carbine','Railgun','Crossbow'].includes(unit.branch)){
-              box(x+.058,y+.101,.678,.057,.036,.042,visor);
-              box(x+.074,y-.018,.71,.045,.035,.095,trim);
-            }else if(['Shield','Hammer','Greatsword','Axe'].includes(unit.branch)){
-              box(x-armor*.53-.05,y-.09,.445,.13,.20,.12,trim);
-              box(x+armor*.53-.08,y-.09,.445,.13,.20,.12,trim);
-            }else if(unit.branch==='Staff'){
-              sculpt(x,y-.012,[[.76,.15,.13],[.82,.115,.10],[.88,.048,.05]],trim);
-            }
-          }
-          if (sentinel) {
-            sculpt(x,y+.133,[[.365,.16,.07],[.44,.22,.08],[.51,.16,.05]],trim);
-            box(x-.042,y+.19,.421,.084,.035,.062,visor);
-            sculpt(x,y-.125,[[.13,.37,.06,0,-.12],[.51,.33,.06]],['#6c5c91','#332741','#4f406d']);
-            for(const a of [-.12,.12])box(x+a-.036,y-.02,.74,.072,.085,.12,trim);
-          } else if (boss) {
-            sculpt(x, y - .15, [[.08, .40, .06, 0, -.12], [.50, .30, .05]], ['#9b5556','#4a252f','#713d47']);
-            sculpt(x, y, [[.766, .182, .127], [.824, .152, .107], [.861, .065, .073]], trim);
-          }
-        } else {
-          if (unit.civilian && (['annex', 'gallery', 'freightyard'].includes(environment?.site) || unit.episode === 'secondsignal')) {
-            const workwear = ['#9d7960', '#453e47', '#69534e'];
-            const vest = ['#e0ad70', '#765847', '#b58050'];
-            box(x - 0.13, y - 0.08 + stride, 0.02, 0.10, 0.18, 0.22, dark);
-            box(x + 0.03, y - 0.08 - stride, 0.02, 0.10, 0.18, 0.22, dark);
-            box(x - 0.16, y - 0.11, 0.23, 0.32, 0.24, 0.27, workwear);
-            box(x - 0.14, y + 0.115, 0.26, 0.28, 0.035, 0.23, vest);
-            box(x - 0.11, y + 0.15, 0.38, 0.22, 0.018, 0.045, ['#ffe3a1', '#a88d6e', '#debd88']);
-            box(x - 0.08, y - 0.08, 0.50, 0.16, 0.16, 0.16, ['#ceb5a3', '#876c62', '#ab8c7b']);
-            box(x - 0.11, y - 0.10, 0.64, 0.22, 0.24, 0.037, vest);
-            box(x - 0.085, y - 0.09, 0.677, 0.17, 0.18, 0.065, vest);
-            box(x + 0.17, y + 0.02, 0.16, 0.12, 0.19, 0.18, steel);
-            return;
-          }
-          if (unit.appearance || ['rook', 'iven', 'nera', 'tarn', 'vey', 'cairn', 'sable', 'lumen'].includes(unit.id)) {
-            tailoredFigure(unit, x, y, stride, armor, coat, tint, dark, steel);
-          } else {
-            box(x - 0.13, y - 0.08 + stride, 0.02, 0.10, 0.19, 0.23, dark);
-            box(x + 0.03, y - 0.08 - stride, 0.02, 0.10, 0.19, 0.23, dark);
-            box(x - armor / 2, y - 0.11, 0.24, armor, 0.23, 0.28, coat);
-            const outfit = unit.cosmetics?.outfit;
-            if (outfit === 'nightwatch') {
-              const left = x - armor / 2;
-              const right = x + armor / 2;
-              const hem = y - 0.27;
-              const hemBase = 0.08;
-              const silver = ['#e1e1ee', '#a2a0b3', '#bdbaca'];
-              face([[left, y - 0.12, 0.45], [right, y - 0.12, 0.45],
-                [right + 0.07, hem, hemBase + 0.03], [left - 0.08, hem, hemBase]], coat[1], coat[2]);
-              face([[left - 0.08, hem, hemBase], [right + 0.07, hem, hemBase + 0.03],
-                [right + 0.06, hem + 0.005, hemBase + 0.055], [left - 0.07, hem + 0.005, hemBase + 0.025]], '#a2a0b3');
-              box(left - 0.10, y - 0.125, 0.44, 0.17, 0.24, 0.105, coat);
-              box(left - 0.115, y - 0.08, 0.485, 0.03, 0.17, 0.045, silver);
-              box(left + 0.018, y + 0.124, 0.29, 0.026, 0.018, 0.17, silver);
-            } else if (outfit === 'silverline') {
-              box(x - armor / 2 - 0.065, y - 0.12, 0.45, armor + 0.13, 0.24, 0.08, coat);
-            } else if (outfit === 'cinder') {
-              box(x - armor / 2 - 0.06, y + 0.05, 0.21, 0.105, 0.15, 0.17, coat);
-              box(x + armor / 2 - 0.045, y + 0.05, 0.21, 0.105, 0.15, 0.17, coat);
-            }
-            box(x - armor / 2 + 0.035, y + 0.12, 0.38, armor - 0.07, 0.028, 0.032,
-              [tint, tint, '#65616b']);
-            box(x - 0.085, y - 0.09, 0.52, 0.17, 0.18, 0.19,
-              unit.side === 'enemy' ? ['#b2a5a4', '#51424a', '#7a6264'] : ['#d5c8be', '#8e7d78', '#a99a92']);
-            box(x - 0.10, y - 0.10, 0.67, 0.20, 0.20, 0.07, dark);
-            box(x - armor / 2 - 0.075, y - 0.09, 0.30, 0.075, 0.14, 0.19, steel);
-            box(x + armor / 2, y - 0.09, 0.30, 0.075, 0.14, 0.19, steel);
+      const reflectedSky = enhanced && !studio
+        ? ramp(ctx, project(.5, .5), project(10, 4),
+          ['#07091557', '#a0b9e91d', '#ab94eb09', '#ffceac0d', '#070d1d56']) : null;
+
+      function deckFinish(tile, pixels, elevation, variation) {
+        const { x, y } = tile;
+        const p = (u,v) => project(x + u, y + v, elevation);
+        const steel = tile.water ? ['#80fff743', '#75e6fa18', '#0a12227a'] :
+          tile.fire ? ['#341711ad', '#fa8f4d38', '#60271b69'] :
+          ['#bac9fc1c', '#41465710', '#0a102255'];
+        outline(pixels, ramp(ctx, pixels[0], pixels[2], steel));
+        outline(pixels, reflectedSky);
+        if (tile.water || tile.fire) return;
+        // Fine brushed metal and subtle diffuse wear, confined to the tile.
+        // Never repaint movement/target/danger outlines.
+        if (variation%2===0) {
+          for(let i=0;i<5;i++){
+            const y=.20+i*.11+(variation%5)*.007;
+            line(ctx,[p(.12,y),p(.86,y-.024)],i%2?'#12172420':'#aebed018',.45);
           }
         }
-        if (!unit.civilian && unit.side !== 'enemy') {
-          if (unit.cosmetics?.outfit === 'commandweave') {
-            // Lavender command tabs and paired gold service stripes sit above the coat.
-            const tabs=['#dfc8ff','#66517d','#ac91cb'],ribbon=['#ffe5aa','#8b704b','#d6b77d'];
-            for (const side of [-1,1]) {
-              box(x+side*(armor*.5+.018)-.048,y-.09,.453,.096,.16,.053,tabs);
-              box(x+side*armor*.28-.019,y+.14,.352,.038,.024,.074,ribbon);
-            }
-          }
-          if (unit.cosmetics?.outfit === 'glasslinecoat') {
-            const trim=['#e3d8ff','#6b6089','#a79acb'];
-            for(const side of [-1,1]) {
-              box(x+side*armor*.42-.025,y+.145,.30,.05,.025,.16,trim);
-              box(x+side*armor*.42-.05,y-.10,.455,.10,.16,.038,trim);
-            }
-            box(x-.055,y+.17,.265,.11,.025,.045,trim);
-          }
-          if (unit.cosmetics?.outfit === 'gauntletcoat') {
-            const enamel=['#eee2ff','#52476c','#bba2e6'],metal=['#f8d9a1','#8b7351','#c4a373'];
-            for(const side of [-1,1]){
-              box(x+side*armor*.42-.044,y-.13,.46,.088,.19,.052,enamel);
-              box(x+side*armor*.33-.027,y+.15,.28,.054,.025,.17,metal);
-              box(x+side*armor*.32-.027,y-.16,.29,.054,.025,.14,metal);
-            }
-            box(x-.065,y+.175,.35,.13,.025,.065,enamel);
-          }
-          // Functional loadout parts sit above the existing cosmetic outfit.
-          const fabric = ['#66758d','#28364b','#425671'];
-          const plating = ['#a6b5c6','#526477','#76899f'];
-          const armorId = unit.gear?.armor;
-          if (armorId === 'reinforced-vest') {
-            for (const side of [-1,1]) {
-              sculpt(x+side*armor*.37,y+.118,[[.31,.105,.06],[.43,.139,.085],[.49,.108,.06]],plating);
-            }
-            box(x-armor*.35,y+.158,.36,armor*.7,.025,.034,[tint,fabric[1],fabric[2]]);
-          } else if (armorId === 'scout-harness') {
-            for (const side of [-1,1]) box(x+side*armor*.28-.017,y+.133,.29,.043,.035,.21,fabric);
-            box(x-.06,y+.155,.35,.12,.04,.044,plating);
-          } else if (armorId === 'fieldweave') {
-            sculpt(x,y+.025,[[.26,armor*.91,.232],[.40,armor*1.03,.262],[.49,armor*.84,.235]],fabric);
-            box(x-.026,y+.163,.30,.052,.025,.15,[tint,fabric[1],fabric[2]]);
-          }
-          const moduleId=unit.gear?.module;
-          if (moduleId === 'targeting-lens') {
-            box(x+.062,y+.088,.643,.051,.041,.046,['#b8e9fc','#355970','#57849a']);
-            box(x+.069,y+.128,.653,.036,.011,.025,['#d5f7ff','#739fb3','#83bad4']);
-          } else if (moduleId === 'guard-matrix') {
-            box(x-armor*.54,y+.051,.34,.073,.123,.106,plating);
-            box(x-armor*.54+.012,y+.172,.369,.048,.012,.038,[tint,tint,tint]);
-          } else if (moduleId === 'mobility-actuator') {
-            for (const side of [-1,1]) box(x+side*.083-.03,y+.071,.075,.06,.042,.141,[tint,fabric[1],fabric[2]]);
-          }
-          for(let rank=1;rank<(unit.tier??1);rank++) box(x-.075+rank*.05,y+.16,.275,.03,.016,.031,
-            ['#f7d7a2','#b48056','#dec093']);
+        // Asymmetric contact shadows taper onto the receiving floor only.
+        for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          if (!wallKeys.has((x + dx) + ',' + (y + dy))) continue;
+          const from = .48, to = dx + dy < 0 ? .015 : .22;
+          outline(pixels, ramp(ctx, p(.5 + dx * from, .5 + dy * from),
+            p(.5 + dx * to, .5 + dy * to), ['#050710a1', '#060a1800']));
         }
-        if (unit.civilian) return;
-        const hand = x + armor / 2 + 0.07;
-        const finish = weaponStyle ?? steel;
-        if (pose.weapon) {
-          const projectBody = projectModel;
-          const cos = Math.cos(pose.weapon), sin = Math.sin(pose.weapon);
-          projectModel = (px, py, z) => {
-            const height = z - 0.36;
-            const front = py - y - 0.05;
-            return projectBody(px, y + 0.05 + front * cos + height * sin, 0.36 + height * cos - front * sin);
-          };
-        }
-        if (['Gun', 'Railgun', 'Carbine'].includes(unit.branch)) {
-          const rail = unit.branch === 'Railgun';
-          const reach = rail ? 0.46 : unit.branch === 'Carbine' ? .37 : .31;
-          box(hand - 0.015, y - 0.04, 0.33, 0.072, 0.13, 0.085, dark);
-          box(hand - 0.02, y - 0.09, 0.39, 0.10, reach, 0.086, weaponStyle ?? dark);
-          box(hand, y + reach - 0.11, 0.41, 0.06, 0.107, 0.043, finish);
-          box(hand + 0.004, y + 0.03, 0.476, 0.049, 0.10, 0.024, rail ? [tint, tint, tint] : steel);
-        } else if (unit.branch === 'Crossbow') {
-          box(hand - .034, y - .10, .395, .068, .39, .065, finish);
-          box(hand - .165, y + .16, .415, .33, .055, .034, finish);
-          for (const side of [-1, 1]) {
-            face([[hand, y - .025, .461],[hand + side * .16,y + .18,.452],
-              [hand + side * .16,y + .18,.461]], '#ede1cb');
+        if (variation % 3 === 0) {
+          for (let i = 0; i < 3; i++) {
+            const u = .19 + (variation * 7 + i * 13) % 35 / 100;
+            const v = .29 + (variation * 3 + i * 11) % 38 / 100;
+            line(ctx, [p(u, v), p(u + .14 + i * .03, v - .055)], '#d4deef28', .52);
           }
-          box(hand - .008,y + .04,.461,.015,.265,.019,steel);
-        } else if (unit.branch === 'Staff') {
-          box(hand - .017, y + .052, .065, .034, .034, .72, finish);
-          sculpt(hand, y + .068, [[.73,.045,.045],[.81,.11,.105],[.89,.075,.075],[.94,.008,.008]],
-            [tint, finish[1], finish[2]]);
-        } else if (unit.branch === 'Shield') {
-          box(hand - 0.045, y + 0.08, 0.20, 0.22, 0.055, 0.245, finish);
-          box(hand + 0.025, y + 0.132, 0.275, 0.085, 0.024, 0.083, [tint, tint, tint]);
-        } else if (unit.branch === 'Hammer' || unit.branch === 'Axe') {
-          box(hand, y + 0.038, 0.19, 0.045, 0.042, 0.43, dark);
-          if (unit.branch === 'Hammer') {
-            box(hand - 0.056, y - 0.018, 0.57, 0.170, 0.145, 0.125, finish);
-            box(hand - 0.064, y + 0.001, 0.59, 0.018, 0.107, 0.081, steel);
-          } else {
-            visibleFace([[hand - 0.12, y + 0.083, 0.66], [hand + 0.052, y + 0.083, 0.62],
-              [hand + 0.052, y + 0.083, 0.55], [hand - 0.12, y + 0.083, 0.51]], finish[0]);
-            box(hand - 0.105, y + 0.035, 0.55, 0.14, 0.048, 0.075, finish);
-          }
-        } else {
-          const length = { Sword: 0.40, Greatsword: 0.53, Daggers: 0.19, Lance: 0.58 }[unit.branch];
-          const blade = (grip, reach) => {
-            sculpt(grip, y + .062, [[.23, .034, .039], [.35, .038, .043]], dark);
-            const start = unit.branch === 'Lance' ? .61 : .34;
-            if (unit.branch === 'Lance') box(grip - .012, y + .044, .12, .023, .025, .50, dark);
-            const wide = unit.branch === 'Greatsword' ? 1.65 : 1;
-            const tip = unit.branch === 'Lance' ? .93 : .25 + reach + .12;
-            sculpt(grip, y + .062, [[start, .04 * wide, .022], [start + .045, .066 * wide, .039],
-              [tip - .08, .039 * wide, .027], [tip, .003, .005]], finish);
-          };
-          if (!length) return;
-          blade(hand, length);
-          if (['Sword', 'Greatsword'].includes(unit.branch)) box(hand - 0.059, y + 0.034, 0.338, 0.15, 0.055, 0.037, finish);
-          if (unit.branch === 'Daggers') blade(x - armor / 2 - 0.115, length);
         }
       }
 
-      if(studio && enhanced && tiles.length===1){
-        const tile=tiles[0], x=tile.x+.5,y=tile.y+.5;
-        const rim=Array.from({length:8},(_,i)=>{
-          const a=Math.PI/8+i*Math.PI/4;
-          return [x+Math.cos(a)*.77,y+Math.sin(a)*.77,-.05];
-        });
-        const low=rim.map(([a,b])=>[a,b,-.15]);
-        for(let i=0;i<8;i++){
-          const j=(i+1)%8;
-          outline([rim[i],rim[j],low[j],low[i]].map(p=>project(...p)),'#273449','#75859f',.8);
-        }
-        outline(rim.map(p=>project(...p)),'#3a465c','#baabc9',1.3);
-        const inner=rim.map(([a,b])=>project(x+(a-x)*.88,y+(b-y)*.88,-.045));
-        outline(inner,null,'#d4c0f1',1.5);
-      }
+      const stabilizationTheme=environment?.site?.startsWith('stabilization-');
+      const genericTerrain=!environment||stabilizationTheme;
+      const soloPodium = studio && enhanced && tiles.length === 1;
+      if (soloPodium) armoryPodium(ctx, project, outline, tiles[0]);
+
       // A structural plinth sits below the map; it never changes tile elevation or hit regions.
       if (enhanced && !studio && tiles.length >= 77 && !['room','camp'].includes(environment?.site)) {
         const left = Math.min(...tiles.map(tile => tile.x)), right = Math.max(...tiles.map(tile => tile.x)) + 1;
@@ -1829,20 +2287,27 @@ const Scene = (() => {
         light(ctx,cx,cy+13,Math.min(400,(right-left)*33)*(view.zoom??1),'#030610',.83,.47);
         for (const [a,b] of [[deck[2],deck[3]], index < 2 ? [deck[3],deck[0]] : [deck[1],deck[2]]]) {
           const bottomA=[a[0],a[1],deckBase],bottomB=[b[0],b[1],deckBase];
-          outline([a,b,bottomB,bottomA].map(p=>project(...p)),'#171c29','#536078',1.1);
-          const count=Math.round(Math.hypot(b[0]-a[0],b[1]-a[1]));
-          for(let i=0;i<count;i++){
-            const at=(i+.10)/count,bt=(i+.89)/count;
-            const edge=(t,z)=>project(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,z);
-            const depth=deckTop-deckBase, rail=deckTop-depth*.12, low=deckBase+depth*.23;
-            outline([edge(at,rail),edge(bt,rail),edge(bt,low),edge(at,low)],'#232b3b','#3c4a60',.8);
-            if(i%3===0)outline([edge(at,rail),edge(bt,rail),edge(bt,rail-depth*.11),edge(at,rail-depth*.11)],accent+'b5');
+          const edge = (t,z) => project(a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, z);
+          const count = Math.round(Math.hypot(b[0]-a[0], b[1]-a[1]));
+          const depth = deckTop-deckBase, rail = deckTop-depth*.12, low = deckBase+depth*.23;
+          const steel = ramp(ctx, edge(0,0), edge(1,0), ['#263047','#465169','#21293a']);
+          outline([a,b,bottomB,bottomA].map(p=>project(...p)),steel,'#495978',.8);
+          for (let i = 0; i < count; i++) {
+            const left = (i+.04)/count, right = (i+.96)/count, mid = (left+right)*.5;
+            outline([edge(left,rail),edge(right,rail),edge(right,low),edge(left,low)],'#0b101d','#151621',.8);
+            line(ctx, [edge(left,rail),edge(mid,low),edge(right,rail)], '#475268', steep ? 1 : 2);
+            if (i%3 === 0) {
+              const p = edge(mid, rail);
+              line(ctx,[edge(left,rail),edge(right,rail)],accent,1.4);
+              light(ctx,p[0],p[1],43*(view.zoom??1),accent,.24,.45);
+            }
           }
         }
         outline(deck.map(p=>project(...p)),'#253044','#7586a3',1.3);
       }
 
       for (const tile of tiles) {
+        if (soloPodium) continue;
         const { x, y } = tile;
         const variation = (x * 73 + y * 47 + x * y * 13) % 101;
         opacity = fadedWalls.has(tile) ? 0.24 : 1;
@@ -1860,10 +2325,17 @@ const Scene = (() => {
           environment?.site === 'deepworks-switchyard' ? (tile.highGround?'#756b62':'#383239') :
           environment?.site === 'deepworks-foundry' ? (tile.highGround?'#55728b':'#243a4b') :
           environment?.site === 'deepworks-sentinel' ? (tile.highGround?'#75618d':'#30283f') :
+          stabilizationTheme?(environment.site==='stabilization-coolantloop'?'#294550':
+            environment.site==='stabilization-fumegate'?'#473c3c':'#393447'):
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
-        outline(corners(x, y, elevation, 0.025).map(point => project(...point)), tile.gridSurge ? '#614524' : tile.pulseMarked ? '#653951' : tint,
+        const ground = corners(x, y, elevation, 0.025).map(point => project(...point));
+        outline(ground, tile.gridSurge ? '#614524' : tile.pulseMarked ? '#653951' : tint,
           tile.selected ? '#ffe09b' : tile.gridSurge ? '#ffca69' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
           tile.selected ? 4 : tile.gridSurge || tile.pulseMarked || tile.aim ? 3 : 1);
+        if (enhanced && !studio && !tile.wall && !tile.selected && !tile.path && !tile.aim &&
+            !tile.threat && !tile.pulseMarked && !tile.gridSurge && !tile.gridControl) {
+          deckFinish(tile, ground, elevation, variation);
+        }
         if (!tile.wall && !tile.water && !tile.fire) {
           const seam = elevation + .001;
           plate(x + .065, y + .07, .87, .014, seam, '#dee8ff24');
@@ -1906,14 +2378,67 @@ const Scene = (() => {
         }
         if (tile.selected) outline(corners(x, y, elevation + 0.002, 0.09).map(point => project(...point)),
           null, '#2c2034', 2);
-        if (tile.site) estateTile(tile, box, plate);
-        if (environment?.site?.startsWith('glassline-')) glasslineTile(tile,environment,time,box,plate,face,enhanced);
-        if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,box,plate,face,enhanced);
-        if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, box, plate, face, enhanced);
-        if (environment?.site === 'switching') switchingTile(tile, environment, box, plate);
-        if (environment?.site === 'platform') platformTile(tile, environment, box, plate);
-        if (environment?.site === 'departure') departureTile(tile, environment, time, box, plate);
-        if (environment?.site === 'junction') junctionTile(tile, environment.gates, box, plate, face);
+        const structure = enhanced && tile.wall ? bulkhead : box;
+        if (tile.site) estateTile(tile, structure, plate);
+        if (environment?.site?.startsWith('glassline-')) glasslineTile(tile,environment,time,structure,plate,face,enhanced);
+        if (environment?.site?.startsWith('deepworks-')) deepworksTile(tile,environment,time,structure,plate,face,enhanced);
+        if (environment?.site?.startsWith('recovery-')) recoveryTile(tile, environment, time, structure, plate, face, enhanced);
+        if (environment?.site === 'switching') switchingTile(tile, environment, structure, plate);
+        if (environment?.site === 'platform') platformTile(tile, environment, structure, plate);
+        if (environment?.site === 'departure') departureTile(tile, environment, time, structure, plate);
+        if (environment?.site === 'junction') junctionTile(tile, environment.gates, structure, plate, face);
+        if(stabilizationTheme&&enhanced&&!tile.wall&&!tile.water&&!tile.fire&&!tile.actor&&!tile.selected&&!tile.path){
+          // Flush pipes and drainage channels only; all markers remain in the
+          // foreground and all tile interactions use unchanged coordinates.
+          const cold=environment.site==='stabilization-coolantloop';
+          const sump=environment.site==='stabilization-vaporsump';
+          if(x%4===0&&!tile.stabilizationSite&&!tile.stabilizationControl){
+            for(const offset of [.09,.15]){
+              plate(x+offset,y+.05,.022,.90,elevation+.004,sump?'#35283e':'#1a202a');
+              plate(x+offset+.022,y+.05,.015,.90,elevation+.005,cold?'#79b5c0':'#a79482');
+            }
+          }
+          if((x+y)%5===0&&!tile.stabilizationSite&&!tile.stabilizationControl){
+            for(let i=0;i<6;i++)plate(x+.49+i*.055,y+.70,.028,.17,elevation+.008,'#141623a5');
+          }
+        }
+        if(tile.stabilizationHazard || tile.stabilizationNext){
+          const live=tile.stabilizationHazard;
+          const purple=tile.stabilizationDamage===2?'#e3c9ff':'#c899ff';
+          const ring=arcPoints([x+.5,y+.5],.39,24).map(([a,b])=>project(a,b,elevation+.02));
+          if(live){
+            outline(ring,'#732d9899',purple,2.2);
+            if(enhanced){
+              const [px,py]=project(x+.5,y+.5,elevation+.12);
+              light(ctx,px,py,33*(view.zoom??1),purple,.38,.78);
+              // Layered translucent vapor, anchored to the exact current tile.
+              for(let i=0;i<5;i++){
+                const q=project(x+.48+.10*Math.sin(i*1.9+time),y+.49+.07*Math.cos(i),
+                  elevation+.08+i*.052);
+                light(ctx,q[0],q[1],(13+i*2.5)*(view.zoom??1),purple,.17-i*.018,.51);
+              }
+            }
+            for(const dx of [-.18,0,.18]){
+              const points=Array.from({length:12},(_,i)=>project(x+.5+dx+.046*Math.sin(i*.71+time*4),y+.53,elevation+.03+i*.023));
+              line(ctx,points,purple,2.3);
+            }
+          }else for(let i=0;i+1<ring.length;i+=2)line(ctx,[ring[i],ring[i+1]],'#ceb8ed',1.8);
+        }
+        if(tile.stabilizationSite || tile.stabilizationControl){
+          const ready=tile.stabilizationReady||tile.stabilizationSite?.stabilized;
+          const color=ready?'#95ebff':tile.stabilizationSite?.locked?'#ffa78e':'#c899ff';
+          const socket=arcPoints([x+.5,y+.5],.39,8).map(([a,b])=>project(a,b,elevation+.02));
+          outline(socket,'#211932',color,2);
+          if(!tile.actor){
+            box(x+.28,y+.28,elevation+.02,.44,.44,.10,['#7c7792','#36354d','#4d4765']);
+            box(x+.33,y+.33,elevation+.12,.34,.34,.10,['#696f83','#353c4b','#4a5062']);
+            box(x+.36,y+.36,elevation+.22,.28,.28,.038,[color,'#575670','#786889']);
+            if(enhanced){
+              for(let j=0;j<3;j++)box(x+.39+j*.077,y+.39,elevation+.26,.032,.22,.016,
+                ['#bec5d2','#51566a','#6d7285']);
+            }
+          }
+        }
         if (tile.gridSurge) {
           // Angular amber lightning glyph, independent of target and path overlays.
           const bolt=[[.55,.18],[.32,.52],[.52,.52],[.42,.82],[.73,.43],[.53,.43]];
@@ -1935,7 +2460,7 @@ const Scene = (() => {
           }
         }
         if (environment?.site === 'annexcommander' || environment?.site === 'deepworks-sentinel') {
-          if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, box, plate, enhanced);
+          if(environment.site==='annexcommander') northAnnexTile(tile, environment, time, structure, plate, enhanced);
           if (tile.shieldRelay) {
             const lamp = tile.relayPowered ? '#78d8ff' : '#68717d';
             box(x + .25, y + .25, elevation, .50, .50, .33, ['#879eaf', '#304159', '#536b82']);
@@ -1954,20 +2479,20 @@ const Scene = (() => {
             }
           }
         }
-        if (environment?.site === 'northannex') northAnnexTile(tile, environment, time, box, plate, enhanced);
-        if (environment?.site === 'freightyard') freightYardTile(tile, environment, time, box, plate);
-        if (environment?.site === 'gallery') galleryTile(tile, environment.powered, time, box, plate, face, enhanced);
-        if (environment?.site === 'exchange') exchangeTile(tile, environment.alarm, box, plate, face);
-        if (environment?.site === 'transfer') transferTile(tile, environment.crate, box, plate, face);
-        if (environment?.site === 'command') commandTile(tile, box, plate);
-        if (environment?.site === 'pump') pumpTile(tile, environment.open, box, plate, face);
-        if (environment?.site === 'annex') annexTile(tile, box, plate, face);
-        if (environment?.site === 'vault') vaultTile(tile, environment.opened, box, plate, enhanced);
+        if (environment?.site === 'northannex') northAnnexTile(tile, environment, time, structure, plate, enhanced);
+        if (environment?.site === 'freightyard') freightYardTile(tile, environment, time, structure, plate);
+        if (environment?.site === 'gallery') galleryTile(tile, environment.powered, time, structure, plate, face, enhanced);
+        if (environment?.site === 'exchange') exchangeTile(tile, environment.alarm, structure, plate, face);
+        if (environment?.site === 'transfer') transferTile(tile, environment.crate, structure, plate, face);
+        if (environment?.site === 'command') commandTile(tile, structure, plate);
+        if (environment?.site === 'pump') pumpTile(tile, environment.open, structure, plate, face);
+        if (environment?.site === 'annex') annexTile(tile, structure, plate, face);
+        if (environment?.site === 'vault') vaultTile(tile, environment.opened, structure, plate, enhanced);
         if (environment?.site === 'freight') {
           const rise = environment.departed ? 0.95 * time * time * (3 - 2 * time) : 0;
-          freightTile(tile, environment, rise, box, plate);
+          freightTile(tile, environment, rise, structure, plate);
         }
-        if (!environment && !tile.wall && (y === 6 || y === 3)) {
+        if (genericTerrain && !tile.wall && (y === 6 || y === 3)) {
           plate(x + 0.10, y + 0.80, 0.80, 0.036, 0.004, '#91816a');
           if (y === 6 && x % 2) {
             for (let stripe = 0; stripe < 4; stripe++) {
@@ -1975,11 +2500,11 @@ const Scene = (() => {
             }
           }
         }
-        if (!environment && tile.wall) {
+        if (genericTerrain && tile.wall) {
           const rim = x === 0 || y === 0 || x === 10 || y === 7;
-          box(x + 0.035, y + 0.035, 0, 0.93, 0.93, rim ? 0.20 : 0.54,
-            ['#484a56', '#21222b', '#30323d']);
-          if (!rim) {
+          structure(x + 0.035, y + 0.035, 0, 0.93, 0.93, rim ? 0.20 : 0.54,
+            stabilizationTheme?['#536174','#242c39','#374252']:['#484a56', '#21222b', '#30323d']);
+          if (!rim && !enhanced) {
             box(x + 0.14, y + 0.14, 0.54, 0.72, 0.72, 0.045, ['#676a75', '#383a46', '#40424e']);
             box(x + 0.13, y + 0.95, 0.20, 0.74, 0.028, 0.08, ['#888172', '#6c5d4d', '#615a53']);
             if ((x + y) % 2) {
@@ -1987,7 +2512,7 @@ const Scene = (() => {
             }
           }
         }
-        if (!environment && tile.cover) box(x + 0.09, y + 0.10, 0, 0.24, 0.78, 0.30, ['#737883', '#3b4250', '#484d57']);
+        if (genericTerrain && tile.cover) box(x + 0.09, y + 0.10, 0, 0.24, 0.78, 0.30, ['#737883', '#3b4250', '#484d57']);
         if (tile.pickup) box(x + 0.46, y + 0.48, 0.015, 0.28, 0.28, 0.20, ['#b2dfc8', '#3a6758', '#557d70']);
         if (!['junction', 'departure', 'pump', 'freightyard', 'northannex'].includes(environment?.site) && (tile.gate || tile.breaker || tile.station)) {
           const signal = tile.gateState === 'damaged' && tile.gate ? '#ef8174' :
@@ -2010,7 +2535,7 @@ const Scene = (() => {
           box(x + 0.14, y + 0.14, 0, 0.72, 0.57, 0.16, ['#8b7962', '#4b4039', '#645340']);
           box(x + 0.32, y + 0.22, 0.16, 0.34, 0.25, 0.32, tile.relay ? ['#c4b4ff', '#63558f', '#8a76bd'] : ['#ffe2a3', '#9d7052', '#c19765']);
         }
-        if (!environment && (tile.power || tile.lift)) {
+        if (!environment && !tile.stabilizationSite && !tile.stabilizationControl && (tile.power || tile.lift)) {
           const signal = tile.powered ? '#a9dfcd' : '#f9bb78';
           plate(x + 0.08, y + 0.10, 0.84, 0.78, 0.006, '#4b4240');
           plate(x + 0.12, y + 0.80, 0.76, 0.055, 0.007, signal);
@@ -2022,12 +2547,24 @@ const Scene = (() => {
           }
         }
         if (tile.fire) {
-          for (const [dx, dy, h] of [[0.30, 0.44, 0.26], [0.51, 0.40, 0.36], [0.67, 0.56, 0.23]]) {
-            face([[x + dx - 0.12, y + dy, 0], [x + dx + 0.13, y + dy, 0],
-              [x + dx, y + dy, h]], '#f6ad6b');
-            if(enhanced){
-              face([[x+dx-.073,y+dy+.016,0],[x+dx+.075,y+dy+.016,0],[x+dx+.02,y+dy+.016,h*.64]],'#ffe9ac');
-              face([[x+dx-.105,y+dy-.025,0],[x+dx+.02,y+dy-.025,h*.84],[x+dx+.14,y+dy-.025,0]],'#b96547');
+          const flame = (u,v,z) => project(x + u,y + v,elevation + z);
+          const [cx,cy] = flame(.5,.5,.04);
+          if (enhanced) light(ctx, cx, cy, 53 * (view.zoom ?? 1), '#ff8e46', .48, .67);
+          for (const [dx, dy, h] of [[.3,.44,.26], [.51,.4,.39], [.67,.56,.23]]) {
+            if (!enhanced) {
+              face([[x+dx-.12,y+dy,0],[x+dx+.13,y+dy,0],[x+dx,y+dy,h]], '#f6ad6b');
+              continue;
+            }
+            const curl = Math.sin(time * 11 + dx * 23) * .062;
+            const color = ramp(ctx, flame(dx,dy,0), flame(dx,dy,h), ['#fff5bb', '#ffa149', '#fa5219']);
+            const point = (u, z) => [x + dx + u, y + dy, elevation + h * z];
+            face([point(-.12,0), point(-.14,.36), point(-.07+curl,.65), point(-.08,1.12),
+              point(.058,.73),point(.09+curl,.39),point(.14,.13),point(.09,0)], color);
+            face([point(-.07,.06),point(curl,.59),point(.09,.08)], '#fff5be');
+            for (let i = 0; i < 2; i++) {
+              const [px,py] = flame(dx+curl+i*.09,dy,h+.06+((dx+time*.44+i*.17)%.22));
+              ctx.fillStyle = '#ffd593';
+              ctx.fillRect(px,py,1.4,1.7);
             }
           }
         }
@@ -2055,9 +2592,9 @@ const Scene = (() => {
         x += pose.x;
         y += pose.y;
         const team = unit.civilian ? '#78e4cb' : unit.side === 'ally' ? '#c5adff' : '#ffab95';
-        const [sx, sy] = project(x + .55, y + .56, z);
-        const scale = (sy - project(x + .55, y + .56, z + 1)[1]) / size;
-        light(ctx, sx + 5 * scale, sy + 3, 31 * scale, '#05070c', .87, .46);
+        const [sx, sy] = project(x + .5, y + .5, z);
+        const scale = (sy - project(x + .5, y + .5, z + 1)[1]) / size;
+        light(ctx, sx, sy + 1, (studio ? 16 : 22) * scale, '#05070c', .87, studio ? .18 : .46);
         if (!studio) {
           const ring = Array.from({ length: 24 }, (_, i) => {
             const angle = i * Math.PI / 12;
@@ -2074,7 +2611,8 @@ const Scene = (() => {
       faces.sort((a, b) => a.depth - b.depth);
       for (const layer of faces) {
         ctx.globalAlpha = layer.opacity;
-        outline(layer.pixels, layer.color, layer.edge);
+        if(layer.image)ctx.drawImage(layer.image,layer.x,layer.y,layer.width,layer.height);
+        else outline(layer.pixels, layer.color, layer.edge);
       }
       ctx.globalAlpha = 1;
       for (const tile of tiles) {
@@ -2125,11 +2663,15 @@ const Scene = (() => {
       if (!studio && !hideLabels) {
         for (const tile of tiles) {
           if (tile.actor || tile.wall || tile.water) continue;
-          const mark = tile.engineeringMark?[tile.engineeringMark,tile.engineeringMark==='✓'?'#9deee0':tile.engineeringMark==='×'?'#ffad8b':'#e4caff']:tile.signalMark?[tile.signalMark,tile.signalMark==='✓'?'#9deee0':tile.signalMark==='×'?'#ffad8b':'#e4caff']:tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
+          const source=tile.stabilizationSite;
+          const stabilized=source?.stabilized || tile.stabilizationReady;
+          const mark = source||tile.stabilizationControl ? [tile.mark,stabilized?'#95ebff':source?.locked?'#ffa78e':'#e4caff'] :
+            tile.stabilizationHazard?['≋','#e3b5ff']:tile.stabilizationNext?['·','#ceb8ed']:
+            tile.engineeringMark?[tile.engineeringMark,tile.engineeringMark==='✓'?'#9deee0':tile.engineeringMark==='×'?'#ffad8b':'#e4caff']:tile.signalMark?[tile.signalMark,tile.signalMark==='✓'?'#9deee0':tile.signalMark==='×'?'#ffad8b':'#e4caff']:tile.keyLocked||tile.lockedExit ? ['×','#ffad8b'] : tile.controlZone ? ['◎',tile.controlZone.held?'#d6c4ff':'#e9b877'] : tile.logHere ? ['◆','#ffe4a4'] : tile.extraction || tile.lift ? ['↥','#9deee0'] :
             tile.traceOnline ? ['✓','#9deee0'] : tile.vault || tile.relay || tile.power || tile.station || tile.tracePanel || tile.shieldRelay || tile.breaker ? ['◇','#ffd590'] :
             tile.search ? [tile.searched?'✓':'?','#e4caff'] : tile.pickup ? ['+','#9deee0'] : null;
           if (!mark) continue;
-          const [px,py]=project(tile.x+.5,tile.y+.5,heightAt(tile)+.44);
+          const [px,py]=project(tile.x+.5,tile.y+.5,heightAt(tile)+(tile.stabilizationNext?.06:tile.stabilizationHazard?.22:.44));
           outline([[px,py-11],[px+11,py],[px,py+11],[px-11,py]],'#121a26e8',mark[1],1.4);
           ctx.fillStyle=mark[1];ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.fillText(mark[0],px,py+4);
         }
@@ -2148,8 +2690,35 @@ const Scene = (() => {
         }
       }
 
-      for (const { unit, team, x, y, z, carriesLog, active } of labels) {
-        const [px, py] = project(x + 0.5, y + 0.43, z + 0.91);
+      // Keep HP tags clear of the neighboring figure when two ranks overlap.
+      // Offsets are screen-space only. Picking still uses the tile projection.
+      const occupied=labels.map(({x,y,z})=>{
+        const [cx,feet]=project(x+.5,y+.5,z);
+        const head=project(x+.5,y+.5,z+1)[1];
+        return {cx,feet,head};
+      });
+      const tags=[];
+      for (const [i,{ unit, team, x, y, z, carriesLog, active }] of labels.entries()) {
+        const {cx,head}=occupied[i];
+        const baseY=Math.max(16,head-15);
+        const sign=index<2?1:-1;
+        let px=cx,py=baseY;
+        if(unit.hp!=null){
+          const candidates=[[0,0],[sign*41,20],[-sign*41,20],[sign*42,44],[-sign*42,44],[sign*48,-8],[-sign*48,-8],[0,-29]];
+          let best=Infinity;
+          for(const [dx,dy] of candidates){
+            const a=cx+dx,b=baseY+dy;
+            if(a<25||a>width-25||b<14||b>height-15)continue;
+            let score=Math.hypot(dx,dy)*.23;
+            for(const {cx:x0,head:top,feet:bottom} of occupied){
+              if(Math.abs(a-x0)<34 && b>top-12 && b<bottom+10)score+=50;
+            }
+            for(const [tx,ty] of tags)if(Math.abs(a-tx)<46&&Math.abs(b-ty)<25)score+=120;
+            if(score<best){px=a;py=b;best=score;}
+          }
+          tags.push([px,py]);
+          if(px!==cx||py!==baseY)line(ctx,[[cx,head-3],[px,py]],active?'#fff0cb':team,1.3);
+        }
         if (unit.hp == null) {
           ctx.fillStyle = '#fff4de';
           ctx.font = 'bold 15px system-ui';
@@ -2160,7 +2729,7 @@ const Scene = (() => {
         const plateWidth=42;
         outline([[px-plateWidth/2+4,py-11],[px+plateWidth/2-4,py-11],[px+plateWidth/2,py-7],
           [px+plateWidth/2,py+11],[px-plateWidth/2,py+11],[px-plateWidth/2,py-7]],'#101724f0',active?'#fff0cb':team+'92',active?2:1);
-        if(active){
+        if(active && px===cx && py===baseY){
           outline([[px-5,py+12],[px+5,py+12],[px,py+18]],'#fff0cb');
         }
         ctx.fillStyle = team;
@@ -2361,7 +2930,7 @@ const Scene = (() => {
       const y = 2 + Math.floor(index / 9);
       return { x, y, actor: y === 4 ? models.get(x) : null };
     });
-    return paint(canvas, 1, tiles, [], [], new Map(), false, false, true, { site: 'command' });
+    return paint(canvas, 1, tiles, [], [], new Map(), false, false, true, { site: 'command' }, 1, {zoom:1.55});
   }
 
   function paintArmory(canvas, angle, recruit, playAttack, view = {}) {
@@ -2377,7 +2946,9 @@ const Scene = (() => {
     }] : [];
     const animate = Boolean(playAttack) && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return paint(canvas, angle, tiles, [], attacks, new Map(), animate, true, true, null, playAttack ? 0.37 : 1,
-      { ...view, center: playAttack ? 6.15 : 5.5, focus: 0.37 });
+      { ...view, center: playAttack ? 6.15 : 5.5,
+        zoom: playAttack ? (view.zoom ?? 1.35) : (view.zoom ?? 1.36) * 1.55,
+        focus: playAttack ? .5 : Math.min(.84, .49 + Math.max(0,(view.zoom ?? 1.36)-1.76)*.30) });
   }
 
   function paintComparison(canvas, angle, roster, reveal) {

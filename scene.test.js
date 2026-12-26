@@ -373,3 +373,75 @@ test('Grid Control floor consoles and four surge glyphs render with distinct spe
     }
   }
 });
+
+test('smooth human meshes rasterize interpolated lighting, retain transparent silhouettes and reuse stationary surfaces',()=>{
+  let allocations=0;
+  const surfaces=[];
+  function OffscreenCanvas(w,h){
+    assert.ok(Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w*h<3600000);
+    allocations++;
+    this.width=w;this.height=h;
+    this.getContext=()=>({
+      createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+      putImageData:image=>{this.image=image;}
+    });
+  }
+  const scene=loadScene({performance:{now:()=>0},OffscreenCanvas,Silver:E});
+  const gradient=()=>({addColorStop(){}});
+  const context={
+    beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},stroke(){},setTransform(){},
+    clearRect(){},fillRect(){},fillText(){},save(){},restore(){},translate(){},scale(){},
+    createLinearGradient:gradient,createRadialGradient:gradient,
+    drawImage(image){if(image.image)surfaces.push(image.image);}
+  };
+  const canvas={isConnected:true,getContext:()=>context};
+  const recruit=E.start(E.newProfile()).units.find(u=>u.id==='rook');
+  scene.paintArmory(canvas,1,recruit,null);
+  assert.equal(surfaces.length,1);
+  const image=surfaces[0],colors=new Set();let visible=0;
+  for(let i=0;i<image.data.length;i+=4){
+    assert.ok(image.data[i+3]===0||image.data[i+3]===255);
+    if(image.data[i+3]===255){
+      visible++;colors.add((image.data[i]<<16)|(image.data[i+1]<<8)|image.data[i+2]);
+    }
+  }
+  assert.ok(visible>10000&&visible<image.width*image.height*.9);
+  assert.ok(colors.size>400,'gradient interpolation should produce hundreds of lit tones');
+  const count=allocations;
+  scene.paintArmory(canvas,1,recruit,null);
+  assert.equal(allocations,count);assert.equal(surfaces.at(-1),image);
+  scene.paintArmory(canvas,3,recruit,null);
+  assert.ok(allocations>count);assert.notEqual(surfaces.at(-1),image);
+  const other=E.start(E.newProfile()).units.find(u=>u.id==='nera');
+  scene.paintArmory(canvas,1,other,null);
+  assert.notDeepEqual(surfaces.at(-1).data,image.data);
+});
+
+test('stabilization environment treatments are distinct, finite and preserve live/forecast markers in both detail levels',()=>{
+  const scene=loadScene({performance:{now:()=>0}});
+  const p=E.newProfile();p.clears={service:1,blackout:1,siege:1,rescue:1};
+  const signatures=new Set();
+  for(const id of ['fumegate','coolantloop','vaporsump']){
+    const missionId='field-'+id+'-standard',state=E.startOperation(p,missionId),mission=E.operations[missionId];
+    assert.ok(state);
+    const status=E.stabilizationStatus(state);
+    const tiles=mission.map.flatMap((row,y)=>[...row].map((c,x)=>{
+      const key=x+','+y,source=status.sites.find(s=>s.key===key),hazard=status.hazards.includes(key),next=status.nextHazards.includes(key);
+      return {x,y,wall:c==='#',cover:c==='C',actor:E.unitAt(state,x,y),
+        stabilizationSite:source,stabilizationControl:status.console===key,stabilizationHazard:hazard,
+        stabilizationNext:next,stabilizationDamage:hazard?4:0,mark:source?'S':status.console===key?'◇':undefined};
+    }));
+    for(const detail of ['enhanced','performance']){
+      const labels=[],fills=[],points=[];
+      const ctx={beginPath(){},moveTo(x,y){points.push(x,y);},lineTo(x,y){points.push(x,y);},closePath(){},
+        fill(){fills.push(this.fillStyle);},stroke(){},setTransform(){},clearRect(){},fillRect(){},
+        fillText(v){labels.push(v);}};
+      scene.paint({isConnected:true,getContext:()=>ctx},1,tiles,[],[],new Map(),false,false,false,
+        {site:'stabilization-'+id},1,{detail});
+      assert.ok(points.length>1000&&points.every(Number.isFinite));
+      assert.ok(labels.includes('S')&&labels.includes('≋')&&labels.includes('·')&&labels.includes('◇'));
+      if(detail==='enhanced')signatures.add(JSON.stringify(fills));
+    }
+  }
+  assert.equal(signatures.size,3);
+});

@@ -278,9 +278,23 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
       if(state.phase!=='battle')continue;
       positions=[{x:actor.x,y:actor.y},...E.reachable(state,actor)];
     }
-    const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y)&&!E.routingHazards(state).includes(pos.x+','+pos.y));
+    const stabilization=E.stabilizationStatus(state);
+    const safe=positions.filter(pos=>!stabilization?.hazards.includes(pos.x+','+pos.y)&&!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y)&&!E.routingHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    if(stabilization&&!foes.length){
+      const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
+      const goals=stabilization.ready?[xy(stabilization.console)]:
+        stabilization.sites.filter(z=>!z.stabilized&&!z.locked).map(z=>xy(z.key));
+      const target=nextPosition(state,actor,positions,goals);
+      if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
+      if(state.phase!=='battle')continue;
+      const g=goals.find(g=>E.interaction(state,g.x,g.y).kind);
+      if(g&&E.interact(state,g.x,g.y))interactions++;
+      if(state.phase==='battle'&&!state.turn.acted)E.guard(state);
+      if(state.phase==='battle')E.finishTurn(state);
+      continue;
+    }
     if(mission.engineering&&!foes.length){
       const d=E.engineeringStatus(state);
       const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
@@ -585,7 +599,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 104 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 116 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -640,7 +654,7 @@ test('Recon & Recovery pack: all 12 first clears and three mastery awards using 
 });
 test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
   let seed=53000;
-  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical&&!m.signal&&!m.engineering)){
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical&&!m.signal&&!m.engineering&&!m.stabilization)){
     let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
     p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     for(const directive of ['reinforced','sealed','surge']){
@@ -874,4 +888,35 @@ test('Field engineering custom tour preserves receipts, replay, and exact varian
   p=JSON.parse(JSON.stringify(p));
  }
  assert.equal(E.fieldTourNext(p.fieldTour),-1);
+});
+
+test('Environmental stabilization clears every base variant and non-grid directive by legal actions',()=>{
+  let seed=74000;
+  for(const m of Object.values(E.operations).filter(o=>o.stabilization)){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+    for(const directive of ['','reinforced','sealed','surge']){
+      const {state,moves,interactions}=playTrial(p,m.id,m.difficulty,seed++,false,directive);
+      assert.equal(state.phase,'victory',JSON.stringify({id:m.id,directive,round:state.round,log:state.log.slice(0,12)}));
+      assert.ok(moves>0&&interactions===state.stabilizationEvents.length&&interactions>=1+m.stabilization.sites.length);
+      assert.ok(E.validTacticalState(state));
+      p=E.settle(state);
+      assert.ok(p&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+      assert.ok(E.validStabilizationArchive(p.runHistory[m.id][0],m.id));assert.equal(p.battleReplay?.mission,m.id);
+      console.log('Environmental stabilization legal-action:',m.id,directive||'base','rounds',state.round);
+    }
+  }
+});
+test('Environmental stabilization custom tour preserves partial progress and objective receipts across saves',()=>{
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+  const route=['field-fumegate-standard','field-coolantloop-veteran','field-vaporsump-commander'];
+  p=E.registerFieldTour(p,route);assert.ok(p);
+  for(const [i,id] of route.entries()){
+    const {state,interactions}=playTrial(p,id,E.operations[id].difficulty,74600+i,false,'',false,false,false,'',false,true);
+    assert.equal(state.phase,'victory');assert.equal(interactions,state.stabilizationEvents.length);
+    p=E.settle(state);
+    assert.ok(p&&E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
+    assert.ok(E.validStabilizationArchive(p.runHistory[id][0],id));assert.equal(p.fieldTour.results[i].last.won,true);
+    p=JSON.parse(JSON.stringify(p));
+  }
+  assert.equal(E.fieldTourNext(p.fieldTour),-1);
 });

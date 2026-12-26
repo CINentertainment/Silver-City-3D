@@ -1,3 +1,18 @@
+# Build 0.73.0 acceptance checklist — Environmental Stabilization & Human-Form Graphics
+
+Use a disposable backup and normally progressed recruits. Automated scenarios are not representative human balance or gameplay acceptance.
+
+- [ ] Launch standalone and integrated Studio 1.35.0 / game 0.73.0; confirm existing campaign and audio preferences.
+- [ ] Verify each mission gate, four difficulties, source orders, two-recruit minimum and inclusive deadline.
+- [ ] Verify local isolate/seal, exact range and line of sight for remote Gun isolation, Vey's direct seal, interlock, occupied tile rejection and final purge. Inspect forecasts, 4/2/0 damage, Guard, independent Grid Control overlay and both sides.
+- [ ] Confirm enemy elimination alone is insufficient, and deadline/squad loss does not award a clear. Suspend/resume, import and archive replay with objective receipts.
+- [ ] Verify all camera angles, zoom, orbit, attack, movement, fall, weapons, cosmetics, character identities and all graphics modes. Check human silhouettes, materials, close-up face details, shadows and no clipping. Verify objective markers and hit targets remain readable at tactical scale.
+- [ ] Check actual Windows/mobile frame rate, rendering, keyboard/touch and reduced motion; compare original/updated model views. Test hosted sync and normally progressed human balance before promotion.
+
+**Qualification:** 475/475 game tests (17 more than the published 0.72.0 baseline), 320/320 paired CIN Studios 1.35.0 backend tests, 160/160 Studio UI tests (**955/955 combined**). Prepared synthetic squads completed 12 base, 48 directive and 42 eligible alternate patrol deployments, plus a three-leg stabilization tour. All 116 ordinary and 464 directive first/repeat payout forecasts matched controlled settlements. A final independent comparison of the exact 074 engine against verified published 072 matched 997 deployment configurations, 51,813 action transitions and 328 accepted settlements, all with replay/journal records; the engine bytes remained unchanged during the graphics update. Both generated builds rebuilt identically. The exact 296-path Studio 073 source was paired in an isolated test copy; only the game-version assertion was changed. Loopback smoke served both exact inline scripts with enforced CSP hashes, exercised distribution and history workflows, and reported 34 readiness probes, zero blockers. Native Canvas renders reviewed for four recruits, an existing battle and all three stabilization environments. The initial graphics-focused test exposed and corrected a pre-existing out-of-bounds dashed-forecast ring iteration; all final tests passed. Actual Chromium/Windows/mobile browser visual and assistive-tech usability, frame rate, real hosted synchronization and normally progressed human balance remain pending; no owner data or saves were modified.
+
+---
+
 # Build 0.72.0 acceptance checklist — Field Engineering & Defensive Installations
 
 Use a disposable backup and normally progressed recruits. Prepared automated squads do not establish human balance.
