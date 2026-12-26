@@ -1323,6 +1323,36 @@
       advice:'Collect the one-time mission kit cache. Interact to stabilize, then carry; stand on an exit and Interact to evacuate. A lost carrier ends the operation.',
       enemies:[{"id": "sheltermed-watch", "name": "Shelter Watch", "branch": "Gun", "hp": 14, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 2}, {"id": "sheltermed-guard", "name": "Shelter Guard", "branch": "Shield", "hp": 15, "attack": 0, "speed": 3, "dex": 1, "x": 9, "y": 5}, {"id": "sheltermed-runner", "name": "Shelter Runner", "branch": "Daggers", "hp": 15, "attack": 1, "speed": 4, "dex": 1, "x": 7, "y": 3}],
       rewards:{credits:34,supplies:['Dressing','Medkit']},victory:"Shelter Evacuation complete"
+    },
+    signalvault: {
+      title:"Signal Vault Intercept",location:"Lower Section \u00b7 signal vault",requires:'service',fieldPack:'signal',minSquad:2,
+      map:["###########", "#X.C......#", "#..P.C..P.#", "#....#....#", "#..C....P.#", "#......C..#", "#X........#", "###########"],
+      deploy:{rook:{x:2,y:3},iven:{x:2,y:4},nera:{x:1,y:2},tarn:{x:1,y:5}},
+      signal:{"nodes": [{"key": "3,2", "name": "Vault index"}, {"key": "8,2", "name": "Signal console"}], "archive": {"key": "8,4", "name": "Vault evidence"}, "exits": ["1,1", "1,6"], "deadline": {"recruit": 20, "agent": 19, "veteran": 18, "commander": 17}, "limit": {"recruit": 10, "agent": 9, "veteran": 8, "commander": 8}},
+      objective:'Decode every node, recover the evidence, then carry it to an exit and Interact before the alert limit or deadline.',
+      advice:'Interact on or adjacent to each node, then the archive. At each completed round, any hostile within two grid tiles of a living recruit adds one alert. Stand on an exit and Interact with the carrier. Losing the carrier ends the mission.',
+      enemies:[{"id": "signalvault-watch", "name": "Signal Watch", "branch": "Gun", "hp": 14, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 3}, {"id": "signalvault-guard", "name": "Signal Guard", "branch": "Shield", "hp": 15, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 5}, {"id": "signalvault-runner", "name": "Signal Runner", "branch": "Daggers", "hp": 15, "attack": 1, "speed": 4, "dex": 1, "x": 7, "y": 3}],
+      rewards:{credits:30,supplies:['Dressing','Medkit']},victory:"Signal Vault Intercept complete"
+    },
+    echowatch: {
+      title:"Echo Relay Watch",location:"Lower Section \u00b7 echo relay",requires:'blackout',fieldPack:'signal',minSquad:2,
+      map:["###########", "#X..C.....#", "#...P.....#", "#..~.#..P.#", "#...C.....#", "#.....P.C.#", "#X........#", "###########"],
+      deploy:{rook:{x:2,y:3},iven:{x:2,y:4},nera:{x:1,y:2},tarn:{x:1,y:5}},
+      signal:{"nodes": [{"key": "4,2", "name": "Echo index"}, {"key": "8,3", "name": "Relay console"}], "archive": {"key": "6,5", "name": "Echo archive"}, "exits": ["1,1", "1,6"], "deadline": {"recruit": 20, "agent": 19, "veteran": 18, "commander": 17}, "limit": {"recruit": 10, "agent": 9, "veteran": 8, "commander": 8}},
+      objective:'Decode every node, recover the evidence, then carry it to an exit and Interact before the alert limit or deadline.',
+      advice:'Interact on or adjacent to each node, then the archive. At each completed round, any hostile within two grid tiles of a living recruit adds one alert. Stand on an exit and Interact with the carrier. Losing the carrier ends the mission.',
+      enemies:[{"id": "echowatch-watch", "name": "Echo Watch", "branch": "Gun", "hp": 14, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 2}, {"id": "echowatch-guard", "name": "Echo Guard", "branch": "Shield", "hp": 15, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 4}, {"id": "echowatch-runner", "name": "Echo Runner", "branch": "Daggers", "hp": 15, "attack": 1, "speed": 4, "dex": 1, "x": 7, "y": 3}],
+      rewards:{credits:33,supplies:['Dressing','Medkit']},victory:"Echo Relay Watch complete"
+    },
+    ghostarchive: {
+      title:"Ghost Archive Recovery",location:"Lower Section \u00b7 ghost archive",requires:'siege',fieldPack:'signal',minSquad:2,
+      map:["###########", "#X.C......#", "#..P...P..#", "#....#..C.#", "#..C....P.#", "#.....P...#", "#X........#", "###########"],
+      deploy:{rook:{x:2,y:3},iven:{x:2,y:4},nera:{x:1,y:2},tarn:{x:1,y:5}},
+      signal:{"nodes": [{"key": "3,2", "name": "Archive index"}, {"key": "7,2", "name": "Memory relay"}, {"key": "8,4", "name": "Ghost console"}], "archive": {"key": "6,5", "name": "Ghost evidence"}, "exits": ["1,1", "1,6"], "deadline": {"recruit": 23, "agent": 22, "veteran": 21, "commander": 20}, "limit": {"recruit": 10, "agent": 9, "veteran": 8, "commander": 8}},
+      objective:'Decode every node, recover the evidence, then carry it to an exit and Interact before the alert limit or deadline.',
+      advice:'Interact on or adjacent to each node, then the archive. At each completed round, any hostile within two grid tiles of a living recruit adds one alert. Stand on an exit and Interact with the carrier. Losing the carrier ends the mission.',
+      enemies:[{"id": "ghostarchive-watch", "name": "Ghost Watch", "branch": "Gun", "hp": 14, "attack": 0, "speed": 3, "dex": 1, "x": 8, "y": 2}, {"id": "ghostarchive-guard", "name": "Ghost Guard", "branch": "Shield", "hp": 15, "attack": 0, "speed": 3, "dex": 1, "x": 9, "y": 5}, {"id": "ghostarchive-runner", "name": "Ghost Runner", "branch": "Daggers", "hp": 15, "attack": 1, "speed": 4, "dex": 1, "x": 7, "y": 3}],
+      rewards:{credits:36,supplies:['Dressing','Medkit']},victory:"Ghost Archive Recovery complete"
     }
   };
   const difficulties = {
@@ -1386,6 +1416,7 @@
       !events.slice(0,i).some(p=>p.round===e.round&&p.x===e.x&&p.y===e.y));
   }
   function validEscalationState(state){
+    if((state.signalEvents!==undefined||state.signalChecks!==undefined)&&!operations[state.episode]?.signal)return false;
     if(state.medicalEvents!==undefined&&!operations[state.episode]?.medical)return false;
     if(state.routingEvents!==undefined&&!operations[state.episode]?.routing)return false;
     if(operations[state.episode]?.containment)return validFieldPackState(state,operations[state.episode]);
@@ -1482,7 +1513,7 @@
         ...template, id, group: key, difficulty, name: template.title, title: template.title + ' · ' + label, enemies,
         rewards: { levels: reward.levels, credits: template.rewards.credits + reward.credits,
           supplies: [...template.rewards.supplies, ...reward.extra] },
-        objective: template.medical ? template.objective+' Complete by round '+template.medical.deadline[difficulty]+'.' : template.routing ? template.objective+' Complete by round '+template.routing.deadline[difficulty]+'.' : template.containment ? template.objective+' Hold for '+template.controlRounds[difficulty]+' consecutive round end(s), by round '+template.containmentDeadline[difficulty]+'.' : template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' :
+        objective: template.signal ? template.objective+' Complete by round '+template.signal.deadline[difficulty]+'; alert limit '+template.signal.limit[difficulty]+'.' : template.medical ? template.objective+' Complete by round '+template.medical.deadline[difficulty]+'.' : template.routing ? template.objective+' Complete by round '+template.routing.deadline[difficulty]+'.' : template.containment ? template.objective+' Hold for '+template.controlRounds[difficulty]+' consecutive round end(s), by round '+template.containmentDeadline[difficulty]+'.' : template.defense ? 'Keep the relay intact for ' + rounds + ' full rounds.' :
           (template.fieldPack==='recovery'||template.logisticsPack==='cargo') ? template.objective+' Withdrawal window: '+template.pickupDeadline[difficulty]+' rounds.' :
           template.fieldPack==='extraction' ? template.objective+' Withdrawal window: '+template.evacuation.windows[difficulty]+' rounds.' : template.objective,
         defense: template.defense && { ...template.defense, rounds },
@@ -1498,7 +1529,7 @@
   };
   const directiveReward = 20;
   // Explicit original placements are on clear floor, never on objective or deployment tiles.
-  const directiveSpawns = {supply:[9,5],relay:[9,5],sweep:[9,2],crossing:[9,5],cache:[9,5],recon:[9,6],recovery:[9,6],extraction:[9,5],convoy:[9,3],stores:[9,6],conduit:[9,4],bulwark:[9,4],junctionhold:[9,4],lockstation:[9,4],restartgrid:[9,4],flowworks:[9,4],beaconline:[9,4],triageline:[9,4],tramrescue:[9,4],sheltermed:[9,4]};
+  const directiveSpawns = {supply:[9,5],relay:[9,5],sweep:[9,2],crossing:[9,5],cache:[9,5],recon:[9,6],recovery:[9,6],extraction:[9,5],convoy:[9,3],stores:[9,6],conduit:[9,4],bulwark:[9,4],junctionhold:[9,4],lockstation:[9,4],restartgrid:[9,4],flowworks:[9,4],beaconline:[9,4],triageline:[9,4],tramrescue:[9,4],sheltermed:[9,4],signalvault:[9,4],echowatch:[9,4],ghostarchive:[9,4]};
   const surgePatterns = {
     supply:[['3,2','5,3','7,3'],['3,3','7,4','6,5']],
     relay:[['5,2','5,3','9,3'],['5,4','2,4','8,5']],
@@ -1519,7 +1550,10 @@
     beaconline:[['4,3','6,3','7,4'],['4,4','6,5','7,6']],
     triageline:[['4,3','6,3','7,4'],['4,5','5,5','7,6']],
     tramrescue:[['4,3','6,3','7,4'],['4,5','5,5','7,6']],
-    sheltermed:[['4,3','6,3','7,4'],['4,5','5,5','7,6']]
+    sheltermed:[['4,3','6,3','7,4'],['4,5','5,5','7,6']],
+    signalvault:[['4,3','6,3','7,4'],['4,5','5,5','7,6']],
+    echowatch:[['4,3','6,3','7,4'],['4,5','5,5','7,6']],
+    ghostarchive:[['4,3','6,3','7,4'],['4,5','5,5','7,6']]
   };
   // Separate optional environment overlay: walkable floor, no new map/objective symbols.
   const gridControlLayouts = {
@@ -1542,7 +1576,10 @@
     beaconline:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
     triageline:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
     tramrescue:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
-    sheltermed:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']}
+    sheltermed:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
+    signalvault:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
+    echowatch:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']},
+    ghostarchive:{ground:[2,1],phase:[9,6],extra:['6,2','6,6']}
   };
   const gridControlKinds = {
     ground:{title:'Grounding Station',detail:'Suppress all grid surges for the rest of this round and the entire next round.'},
@@ -1655,7 +1692,10 @@
     beaconline:[[8,1],[8,5],[7,6]],
     triageline:[[8,1],[9,5],[7,6]],
     tramrescue:[[8,1],[9,5],[7,6]],
-    sheltermed:[[8,1],[9,5],[7,6]]
+    sheltermed:[[8,1],[9,5],[7,6]],
+    signalvault:[[8,1],[9,5],[7,6]],
+    echowatch:[[8,1],[9,5],[7,6]],
+    ghostarchive:[[8,1],[9,5],[7,6]]
   };
   function patrolUnlocked(profile,id,patrol) {
     return typeof patrol==='string'&&Object.hasOwn(patrolFormations,patrol)&&
@@ -2357,7 +2397,7 @@
   function validCampaignProgression(profile) {
     const alloy = profile.alloy;
     const bonds = profile.bonds;
-    return validFieldTour(profile) && validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validRoutingProgression(profile) && validMedicalProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
+    return validFieldTour(profile) && validCommandObjectives(profile) && validCareer(profile) && validLab(profile) && validAcademy(profile) && validWorkshop(profile) && validJournal(profile) && validGauntlets(profile) && validGlasslineProgression(profile) && validFieldPackProgression(profile) && validRoutingProgression(profile) && validMedicalProgression(profile) && validSignalProgression(profile) && validEscalationProgression(profile) && validHonors(profile) && validDirectives(profile) && (alloy === undefined || (Number.isSafeInteger(alloy) && alloy >= 0 && alloy <= 999)) &&
       (bonds === undefined || (Boolean(bonds) && typeof bonds === 'object' && !Array.isArray(bonds) &&
         Object.entries(bonds).every(([key,value]) => {
           const [a,b,...rest] = key.split('|');
@@ -3848,6 +3888,7 @@
     if(mission.containment)state.containmentChecks=[];
     if(mission.routing)state.routingEvents=[];
     if(mission.medical)state.medicalEvents=[];
+    if(mission.signal){state.signalEvents=[];state.signalChecks=[];}
     if (directive) { state.directive=directive;addLog(state,fieldDirectives[directive].title+' · '+fieldDirectives[directive].detail); }
     if(directive==='gridcontrol')state.gridControlsUsed=[];
     if (patrol) {state.patrol=patrol;addLog(state,'Patrol formation · '+patrolFormations[patrol].title+'.');}
@@ -4001,6 +4042,83 @@
     return Object.entries(profile.runHistory??{}).every(([id,runs])=>!Array.isArray(runs)||runs.every(run=>validMedicalArchive(run,id)))&&
       Object.entries(profile.records??{}).every(([id,s])=>operations[id]?.medical||medicalFields.every(k=>s?.[k]===undefined));
   }
+  const signalFields=['signalsDecoded','evidenceRecovered','evidenceExtracted','signalAlert','evidenceLost'];
+  function signalData(events,checks,m,round,actors,enemies){
+    const cfg=m.signal,deadline=cfg.deadline[m.difficulty],limit=cfg.limit[m.difficulty];
+    if(!Array.isArray(events)||events.length>cfg.nodes.length+2||!Array.isArray(checks)||checks.length>round||
+      !Array.isArray(actors)||round>deadline)return null;
+    const pos=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
+    const validPos=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&!['#','W'].includes(tile(x,y,m.id));
+    const decoded=[];let carrier=null,extracted=false,alert=0;
+    for(const [i,c] of checks.entries()){
+      if(!exactKeys(c,['round','witness'])||c.round!==i+1||alert>=limit)return null;
+      const w=c.witness;
+      if(w!==null){
+        if(!exactKeys(w,['ally','enemy','ax','ay','ex','ey'])||!actors.includes(w.ally)||!enemies.includes(w.enemy)||
+          !validPos(w.ax,w.ay)||!validPos(w.ex,w.ey)||
+          distance({x:w.ax,y:w.ay},{x:w.ex,y:w.ey})<1||distance({x:w.ax,y:w.ay},{x:w.ex,y:w.ey})>2)return null;
+        alert++;
+      }
+    }
+    if(checks.length<round&&alert>=limit)return null;
+    for(const [i,e] of events.entries()){
+      if(!exactKeys(e,['kind','target','round','actor','x','y'])||!actors.includes(e.actor)||!Number.isSafeInteger(e.round)||
+        e.round<1||e.round>round||i>0&&e.round<events[i-1].round||events.slice(0,i).some(p=>p.round===e.round&&p.actor===e.actor)||
+        !validPos(e.x,e.y)||extracted||typeof e.target!=='string')return null;
+      if(e.kind==='scan'){
+        if(carrier||!cfg.nodes.some(n=>n.key===e.target)||decoded.includes(e.target)||distance(e,pos(e.target))>1)return null;
+        decoded.push(e.target);
+      }else if(e.kind==='collect'){
+        if(carrier||decoded.length!==cfg.nodes.length||e.target!==cfg.archive.key||distance(e,pos(e.target))>1)return null;
+        carrier=e.actor;
+      }else if(e.kind==='extract'){
+        if(carrier!==e.actor||!cfg.exits.includes(e.target)||point(e.x,e.y)!==e.target||e.round<=checks.length)return null;
+        extracted=true;
+      }else return null;
+    }
+    return {decoded,carrier,extracted,alert,deadline,limit,nodes:cfg.nodes,archive:cfg.archive,exits:cfg.exits};
+  }
+  function signalWitness(state){
+    const allies=live(state).filter(u=>u.side==='ally'&&!u.civilian),enemies=live(state).filter(u=>u.side==='enemy');
+    for(const a of allies)for(const e of enemies)if(distance(a,e)<=2)return {ally:a.id,enemy:e.id,ax:a.x,ay:a.y,ex:e.x,ey:e.y};
+    return null;
+  }
+  function signalStatus(state){
+    const m=operations[state.episode];if(!m?.signal)return null;
+    const squad=state.units.filter(u=>u.side==='ally'&&!u.civilian);
+    const d=signalData(state.signalEvents,state.signalChecks,m,state.round,squad.map(u=>u.id),battleMission(state).enemies.map(e=>e.id));
+    if(!d)return null;
+    return {...d,lost:Boolean(d.carrier&&!d.extracted&&squad.find(u=>u.id===d.carrier)?.hp<=0)};
+  }
+  function signalMetrics(d){
+    return {signalsDecoded:d.decoded.length,evidenceRecovered:Number(Boolean(d.carrier)),evidenceExtracted:Number(d.extracted),signalAlert:d.alert,evidenceLost:Number(d.lost)};
+  }
+  function validSignalMetrics(s,m){
+    const cfg=m.signal,n=cfg.nodes.length;
+    return signalFields.every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)&&s.signalsDecoded<=n&&s.signalAlert<=cfg.limit[m.difficulty]&&
+      ['evidenceRecovered','evidenceExtracted','evidenceLost'].every(k=>s[k]<=1)&&
+      (!s.evidenceRecovered||s.signalsDecoded===n)&&s.evidenceExtracted+s.evidenceLost<=s.evidenceRecovered&&
+      s.evidenceLost<=s.deployed-s.standing&&s.rounds<=cfg.deadline[m.difficulty]&&s.signalAlert<=s.rounds&&
+      s.squadBoarded===0&&s.crewExtracted===0&&s.relayIntegrity===undefined;
+  }
+  function validSignalArchive(run,id){
+    const m=operations[id],s=run?.summary;
+    if(!m?.signal)return run?.signalEvents===undefined&&run?.signalChecks===undefined&&run?.signalLost===undefined&&signalFields.every(k=>s?.[k]===undefined);
+    if(!layoutObject(run)||!validFieldPackSummary(s,m,run.won)||!Array.isArray(run.squad)||run.squad.length!==s.deployed||
+      !run.squad.every(u=>layoutObject(u)&&[...recruits,technician,...summonPool].some(r=>r.id===u.id)&&Object.hasOwn(weapons,u.branch))||
+      new Set(run.squad.map(u=>u.id)).size!==s.deployed||typeof run.signalLost!=='boolean')return false;
+    const variant=run.patrol?patrolMission(id,run.patrol):run.directive?directiveMission(id,run.directive):m;
+    const d=signalData(run.signalEvents,run.signalChecks,m,s.rounds,run.squad.map(u=>u.id),variant.enemies.map(e=>e.id));
+    if(!d||run.signalLost&&(!d.carrier||d.extracted))return false;
+    const roundEnd=!run.won&&!run.signalLost&&s.standing>0;
+    if(run.signalChecks.length!==s.rounds-(roundEnd?0:1))return false;
+    return Object.entries(signalMetrics({...d,lost:run.signalLost})).every(([k,v])=>s[k]===v)&&
+      (!run.won||run.signalEvents.at(-1)?.round===s.rounds);
+  }
+  function validSignalProgression(profile){
+    return Object.entries(profile.runHistory??{}).every(([id,runs])=>!Array.isArray(runs)||runs.every(run=>validSignalArchive(run,id)))&&
+      Object.entries(profile.records??{}).every(([id,s])=>operations[id]?.signal||signalFields.every(k=>s?.[k]===undefined));
+  }
   function validFieldPackSummary(summary,mission,won){
     const kind=packKind(mission);
     if(!layoutObject(summary)||!Number.isSafeInteger(summary.rounds)||summary.rounds<1||
@@ -4008,10 +4126,16 @@
       !Number.isSafeInteger(summary.standing)||summary.standing<0||summary.standing>summary.deployed||
       !Number.isSafeInteger(summary.squadBoarded)||summary.squadBoarded<0||summary.squadBoarded>summary.standing||
       (!Number.isSafeInteger(summary.crewExtracted)||summary.crewExtracted<0||summary.crewExtracted>(kind==='escort'?mission.escort.count:0))||won&&summary.standing<1)return false;
+    if(kind!=='signal'&&signalFields.some(k=>Object.hasOwn(summary,k)))return false;
     if(kind!=='medical'&&medicalFields.some(k=>Object.hasOwn(summary,k)))return false;
     const keys=['sitesSurveyed','keysCollected','wardenDown','controlHeld','nodesRouted'];
     const key={recon:'sitesSurveyed',recovery:'keysCollected',extraction:'wardenDown',containment:'controlHeld',routing:'nodesRouted'}[kind];
     if(keys.some(k=>k!==key&&Object.hasOwn(summary,k))||kind!=='routing'&&Object.hasOwn(summary,'routeBranch'))return false;
+    if(kind==='signal'){
+      const cfg=mission.signal,limit=cfg.limit[mission.difficulty];
+      return validSignalMetrics(summary,mission)&&(won?summary.evidenceExtracted===1&&summary.signalAlert<limit:
+        summary.evidenceExtracted===0&&(summary.standing===0||summary.evidenceLost===1||summary.signalAlert===limit||summary.rounds===cfg.deadline[mission.difficulty]));
+    }
     if(kind==='medical'){
       const n=mission.medical.patients.length;
       return validMedicalMetrics(summary,mission)&&(won?summary.patientsEvacuated===n&&summary.patientsLost===0:summary.patientsEvacuated<n&&(summary.standing===0||summary.patientsLost>0||summary.rounds===mission.medical.deadline[mission.difficulty]));
@@ -4107,6 +4231,27 @@
       kind!=='recovery'&&(state.stationLog!==undefined||state.lockdownDeadline!==undefined)||
       !escort&&(state.escortReleaseRound!==undefined||state.escortDepartures!==undefined))return false;
     let won=false,failed=!alive;
+    if(mission.signal){
+      const d=signalStatus(state),events=state.signalEvents,checks=state.signalChecks;
+      if(!d||state.powered!==false||state.relayIntegrity!==undefined||
+        events.some((e,i)=>e.round===state.round&&(state.order.indexOf(e.actor)<0||state.order.indexOf(e.actor)>state.index||
+          state.order.indexOf(e.actor)===state.index&&state.turn?.acted!==true||
+          i>0&&events[i-1].round===state.round&&state.order.indexOf(events[i-1].actor)>=state.order.indexOf(e.actor))))return false;
+      const roundEnd=state.phase==='failure'&&alive&&!d.lost;
+      if(checks.length!==state.round-(roundEnd?0:1))return false;
+      if(roundEnd){
+        const recorded=checks.at(-1).witness,actual=signalWitness(state);
+        if(recorded===null?actual!==null:actual===null||Object.entries(recorded).some(([k,v])=>actual[k]!==v))return false;
+      }
+      if(d.extracted){
+        const last=events.at(-1),actor=active(state);
+        return state.phase==='victory'&&d.alert<d.limit&&actor?.id===last.actor&&actor.hp>0&&actor.x===last.x&&actor.y===last.y&&
+          last.round===state.round&&state.turn?.acted===true;
+      }
+      if(state.phase==='victory')return false;
+      if(state.phase==='failure')return !alive||d.lost||state.index===state.order.length&&(d.alert===d.limit||state.round===d.deadline);
+      return alive&&!d.lost&&d.alert<d.limit&&state.index<state.order.length;
+    }
     if(mission.medical){
       const d=medicalStatus(state),events=state.medicalEvents;
       if(!d||state.round>d.deadline||state.powered!==false||state.relayIntegrity!==undefined||
@@ -4250,6 +4395,17 @@
   function nextRound(state) {
     if(state.workshop&&state.round>0&&workshopEnd(state,true))return;
     const exercise=missionFor(state.episode);
+    if(exercise.signal&&state.round>0){
+      if(checkFailure(state))return;
+      const witness=signalWitness(state);
+      state.signalChecks.push({round:state.round,witness});
+      const d=signalStatus(state);
+      if(witness)addLog(state,'Signal alert increased · '+d.alert+'/'+d.limit+'.');
+      if(d.alert>=d.limit||state.round>=d.deadline){
+        state.phase='failure';state.failureReason=d.alert>=d.limit?'Signal alert limit reached':'Signal window expired';
+        addLog(state,state.failureReason+'.');return;
+      }
+    }
     if(exercise.medical&&state.round>0){
       if(checkFailure(state))return;
       if(state.round>=exercise.medical.deadline[exercise.difficulty]){
@@ -4448,6 +4604,13 @@
   function checkFailure(state) {
     if(state.workshop)return workshopEnd(state);
     const mission = missionFor(state.episode);
+    if(mission.signal){
+      const d=signalStatus(state);
+      if(!live(state).some(u=>u.side==='ally'&&!u.civilian)||d?.lost){
+        state.phase='failure';state.failureReason=d?.lost?'Evidence carrier lost':'Squad defeated';return true;
+      }
+      return false;
+    }
     if(mission.medical){
       const d=medicalStatus(state);
       if(!live(state).some(u=>u.side==='ally'&&!u.civilian)||d?.lost.length){
@@ -4912,6 +5075,20 @@
         message:control.title+' · '+control.detail+' Costs this action. '+(operations[state.episode]?.routing?'Native routing arcs are unaffected. ':'')+(marked.length?'New marked tiles: '+marked.join(' / ')+'.':'No marked tiles until round '+(state.round+2)+'.')};
     }
     const symbol = tile(x, y, state.episode);
+    const sig=signalStatus(state);
+    if(sig&&['P','X'].includes(symbol)){
+      const target=point(x,y);
+      if(unit.hp<=0||unit.extracted||unit.status.stun)return {message:'A living, unstunned recruit must act.'};
+      if(symbol==='X'){
+        if(distanceToTile!==0)return {message:'Stand on an exit to extract evidence.'};
+        return sig.carrier===unit.id?{kind:'signal-extract',message:'Extract evidence. Costs this action.'}:{message:'Only the evidence carrier can extract.'};
+      }
+      if(distanceToTile>1)return {message:'Move adjacent to or onto the objective tile.'};
+      if(unitAt(state,x,y)?.side==='enemy')return {message:'Clear the hostile off the objective first.'};
+      if(target===sig.archive.key)return sig.carrier?{message:'Evidence already recovered.'}:sig.decoded.length!==sig.nodes.length?{message:'Decode all signal nodes first.'}:{kind:'signal-collect',message:'Recover evidence. Costs this action.'};
+      const node=sig.nodes.find(n=>n.key===target);
+      return node&&!sig.decoded.includes(target)?{kind:'signal-scan',message:'Decode '+node.name+'. Costs this action.'}:{message:'Signal already decoded.'};
+    }
     const med=medicalStatus(state);
     if(med&&['P','X'].includes(symbol)){
       const target=point(x,y),carried=med.patients.find(p=>p.carrier===unit.id);
@@ -5049,6 +5226,14 @@
     const { kind, crewSpaces, gate, control, patient } = interaction(state, x, y);
     if (!kind) return false;
     if(kind!=='pickup')trackCombat(state,unit,'interactions');
+    if(kind.startsWith('signal-')){
+      const m=missionFor(state.episode),event={kind:kind.slice(7),target:point(x,y),round:state.round,actor:unit.id,x:unit.x,y:unit.y};
+      state.signalEvents.push(event);state.turn.acted=true;
+      const d=signalStatus(state);
+      addLog(state,unit.name+' · '+event.kind+' · '+(m.signal.nodes.find(n=>n.key===event.target)?.name??m.signal.archive.name)+'.');
+      if(d.extracted){state.phase='victory';addLog(state,m.victory+'.');}
+      return true;
+    }
     if(kind.startsWith('medical-')){
       const m=missionFor(state.episode),event={kind:kind.slice(8),target:point(x,y),patient,round:state.round,actor:unit.id,x:unit.x,y:unit.y};
       state.medicalEvents.push(event);state.turn.acted=true;
@@ -5664,6 +5849,7 @@
       ...(state.links ? {linksUsed:state.links.used.length} : {}),
       ...(state.reserve ? {reservesUsed:state.reserve.used.length} : {}),
       ...(state.directive==='gridcontrol'?{gridControlsUsed:state.gridControlsUsed.length}:{}),
+      ...(missionFor(state.episode).signal?signalMetrics(signalStatus(state)):{}),
       ...(missionFor(state.episode).medical?medicalMetrics(medicalStatus(state)):{}),
       ...(missionFor(state.episode).routing?{nodesRouted:state.routingEvents.length,routeBranch:routingBranch(missionFor(state.episode),state.routingEvents)}:{}),
       ...(missionFor(state.episode).fieldPack==='recon'?{sitesSurveyed:state.searched.length}:{}),
@@ -5999,6 +6185,7 @@
       ...(state.fieldTour ? {fieldTour:copy(state.fieldTour)} : {}),
       ...(state.escalationEvents?{escalationEvents:copy(state.escalationEvents)}:{}),
       ...(state.containmentChecks?{containmentChecks:copy(state.containmentChecks)}:{}),
+      ...(state.signalEvents?{signalEvents:copy(state.signalEvents),signalChecks:copy(state.signalChecks),signalLost:signalStatus(state).lost}:{}),
       ...(state.medicalEvents?{medicalEvents:copy(state.medicalEvents),medicalLost:medicalStatus(state).lost}:{}),
       ...(state.routingEvents?{routingEvents:copy(state.routingEvents)}:{}),
       ...(combatReport(state) ? {combat:combatReport(state)} : {}),
@@ -6165,7 +6352,7 @@
     link:'Linked assault',exchange:'Cover exchange',reserve:'Reserve activation',end:'End activation',enemy:'Enemy activation',outcome:'Mission outcome'};
   const replayFields=['strikes','hits','damageDealt','damageTaken','healing','tilesMoved'];
   const replayMetrics=['rounds','standing','deployed','suppliesUsed','ordersUsed','linksUsed','reservesUsed','gridControlsUsed',
-    'sitesSurveyed','keysCollected','controlHeld','wardenDown','nodesRouted','routeBranch',...medicalFields,'wavesArrived','reinforcementsArrived','terminalsSecured','relayIntegrity','squadBoarded','crewExtracted'];
+    'sitesSurveyed','keysCollected','controlHeld','wardenDown','nodesRouted','routeBranch',...signalFields,...medicalFields,'wavesArrived','reinforcementsArrived','terminalsSecured','relayIntegrity','squadBoarded','crewExtracted'];
   const replayText=(v,n=160)=>String(v??'').slice(0,n);
   const replayInteger=(n,max=1000000000)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
   const replayString=(v,max=160)=>typeof v==='string'&&v.length<=max;
@@ -6239,6 +6426,15 @@
       const ids=f.units.map(u=>u[0]),squad=f.units.filter(u=>u[2]==='ally'&&!(u[7]&1));
       if(new Set(ids).size!==ids.length||f.actor&&!ids.includes(f.actor)||f.next&&!ids.includes(f.next)||
         squad.length!==f.metrics.deployed||squad.filter(u=>u[5]>0).length!==f.metrics.standing)return false;
+      const sig=operations[data.mission]?.signal;
+      if(sig){
+        const m=operations[data.mission];
+        if(!validSignalMetrics(f.metrics,m)||Boolean(f.metrics.evidenceExtracted)!==(f.phase==='victory')||
+          f.phase==='battle'&&(f.metrics.evidenceLost!==0||f.metrics.signalAlert>=sig.limit[m.difficulty])||
+          f.phase!=='battle'&&!validFieldPackSummary(f.metrics,m,f.phase==='victory')||
+          i===0&&signalFields.some(k=>f.metrics[k]!==0)||
+          i>0&&signalFields.some(k=>f.metrics[k]<data.frames[i-1].metrics[k]))return false;
+      }else if(signalFields.some(k=>f.metrics[k]!==undefined))return false;
       const med=operations[data.mission]?.medical;
       if(med){
         const m=operations[data.mission],n=med.patients.length;
@@ -6332,7 +6528,7 @@
   }
 
   const api = { operationRewardForecast, operationMasteryBoard, operationPlanningFocus, equipmentDraft, equipmentPreview, applyEquipmentPlan, logisticsItems, logisticsReserveMax, logisticsDraft, logisticsPreview, applyLogisticsPlan, fieldTourMin, fieldTourMax, validFieldTourRoute, validFieldTour, validFieldTourArchive, fieldTourNext, fieldTourReadiness, registerFieldTour, removeFieldTour, startFieldTourLeg, validFieldTourState, objectiveLimit, objectiveCategories, objectiveKeys, validCommandObjectives, editCommandObjective, commandObjective, careerLimit, careerBudget, careerCounts, validCareer, careerMilestones, replayLimit, replayBudget, replayKinds, replayFields, replayReview, validReplayState, validBattleReplay, map, episodes, campaignRecruits, attackBlock, campFacilities, campRecipes, rooms, roomDecor, campPlots, roomPlots, campLevel, validCamp, validRooms,
-    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, validRoutingArchive, medicalStatus, validMedicalArchive, routingStatus, routingHazards, escortScreen, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
+    placeFacility, upgradeFacility, queueCampJob, claimCampJob, decorateRoom, aftermathRoutes, chooseAftermath, episodeClears, episodeUnlocked, recoveryUnlocked, recoveryEpisodes, deepworksUnlocked, deepworksEpisodes, glasslineUnlocked, glasslineEpisodes, escalationEpisodes, escalationPlan, escalationStatus, validEscalationState, validEscalationArchive, validEscalationProgression, controlStatus, controlRequired, evacuationOpen, evacuationDeadline, validGlasslineState, validGlasslineProgression, validFieldPackSummary, validFieldPackProgression, validRoutingArchive, signalStatus, validSignalArchive, medicalStatus, validMedicalArchive, routingStatus, routingHazards, escortScreen, interaction, items, weapons, skills, traits, recruits, technician, supports, tile, stats, active, live,
     unitAt, distance, inRange, yardTerrain, newProfile, capacity, supportText, transfer, captureSupplyPlan, restockSquad, tierUnlocked, branchTechniques, isTechnique, techniqueUnlocked, gearSlots, gearCatalog, validGear, gearBonuses, purchaseGear, equipGear, refinementCost, refinementBonus, canRefineGear, refineGear, specializations, specializationUnlocked, validSpecialization, setSpecialization, bondCount, bondBonus, bondClearTarget, validCampaignProgression, tacticalOrders, orderCapacity, ordersRemaining, orderBlock, issueOrder, validTacticalState, linkManeuvers, linkOutcomes, linkCapacity, linksRemaining, linkBlock, linkPartners, linkForecast, linkAssault, linkExchange, validLinkState, validLinkArchive, reserveCapacity, reservesRemaining, reserveBlock, reserveTargets, reserveActivation, validReserveState, validReserveArchive, reserveArchiveTargets, missionHonors, honorEligible, honorsFor, honorCount, validHonors, achievedHonors, presetSlots, captureSquad, validSquadPreset, applySquadPreset, labSlots, labEntry, captureLab, validLabPlan, validLab, labAssessment, applyLabPlan, saveLabPlan, deleteLabPlan,
     start, startTraining, drills, academyLessons, academyOrder, academyBasicOrder, academyAdvancedOrder, academyStage, academyMaxAttempts, academyConfig, academyMission, academyData, validAcademy, academyUnlocked, academyCompleted, startAcademy, academyStatus, validAcademyState, settleAcademy, workshopChoices, workshopDefault, workshopSlots, workshopLimit, workshopMaxAttempts, validWorkshopConfig, validWorkshop, workshopData, workshopMission, saveWorkshopPreset, deleteWorkshopPreset, startWorkshop, settleWorkshop, missionFor, difficultyMission, battleMission, battleDifficulty, difficulties, clearedDifficulties, operations, operationsUnlocked, operationUnlocked, operationProgress, gauntlets, gauntletRecord, gauntletUnlocked, gauntletReady, gauntletTeam, sameTeam, beginGauntlet, abandonGauntlet, gauntletRemaining, gauntletBudget, gauntletSupplyBlocked, startGauntletLeg, validGauntlets, validGauntletState, validGauntletArchive, fieldDirectives, directiveReward, directiveUnlocked, directivesFor, directiveCount, validDirectives, directiveMission, gridHazards, gridDamage, gridControls, gridControlKinds, gridControlStatus, gridControlPattern, validGridArchive, supplySealed, validDirectiveState, operationMastery, operationFirstClear, startOperation, deploymentPositions, openingInitiative, relayChallenge, challengeUnlocked, startChallenge, move, movementPath, reachable, forecast, applyStatus, attack, ready, itemAction, interact, guard,
     combatFields, combatReport, validCombatState, validCombatArchive, sumCombat, combatContext, combatAnalysis, finishTurn, enemyTurn, enemyThreats, positionIntel, enemyRoles, enemyRole, coordinationRules, coordinationRoles, adaptiveEligible, adaptiveEnemyPlan, specialistAbilities, specialistEncounter, patrolFormations, patrolUnlocked, patrolMission, validEncounterState, validEncounterArchive, settle, archiveFailure, archiveLimit, journalLimit, validJournal, journalDossiers, fieldCodex, journalMilestones, journalCategory, journalMission, missionSummary, roster, updateRoster, setDeployment, deploymentLimit, expeditions, expeditionUnlocked, expeditionRouteUnlocked, expeditionLeads, expeditionReport, canRedeployExpedition, redeployExpedition, expeditionAway, validExpedition, sendExpedition, claimExpedition, assist, assistDestinations, branchPerks, overwatch, guardBonus, relayPatchAvailable, useRelayPatch, itemTargetAvailable, summonPool, summonPrice, duplicateCredits, bannerRoster, bannerOdds, starsOf, promotionMax, maxRecruitHP, isAid, supplyShop, contracts, summon, buySupply, cosmetics, unlockCosmetic, equipCosmetic, saveLook, applyLook, copy };

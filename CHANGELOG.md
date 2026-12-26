@@ -1,3 +1,14 @@
+# Silver City 3D · Build 0.71.0 · Lower Section Signal Interception & Evidence Recovery
+
+- Three original signal operations, 12 difficulty variants, 23 families / 92 variants. Exact campaign gates; minimum two recruits.
+- Decode nodes in any order; recover one evidence archive; explicit carrier extraction action. Round-end abstract proximity alert, four limits and inclusive deadlines. Carrier loss, squad defeat, expiry and reaching alert limit are terminal failures.
+- Bounded action and round receipts, derived metrics, validation, replay, debrief, grid and 3D glyphs, accessible labels and both browser editions. Ordinary payout, mastery, directives, patrols, custom tours and reward planner integrated.
+- No new story chapter, dependencies, files containing owner data or save-key changes.
+
+**Qualification:** 447/447 game tests (11 added), 307/307 paired CIN Studios 1.33.0 Python tests, 150/150 Studio interface tests (**904/904 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal moves/actions; a three-leg custom tour also completed. All 92 ordinary and 368 directive first/repeat payout forecasts checked. The old-catalog comparison before the final signal-only receipt-cap guard matched 793 configurations, 39,783 action transitions and 301 accepted settlements including journals and replay records. Standalone and web editions rebuild deterministically. Paired source remained byte-identical, with the expected game version assertion changed only in a disposable test copy. Local HTTP smoke verified exact served game scripts, CSP, Studio flows, 32 in-process readiness probes and zero blockers. Real Windows/mobile visuals, representative human balance and hosted sync remain pending. No owner data or real saves touched.
+
+---
+
 # Silver City 3D · Build 0.70.0 · Lower Section Emergency Response & Casualty Recovery Operations
 
 - Three original maps and twelve exact variants: Concourse Triage, Tramway Casualty Recovery, Shelter Evacuation. 20 families / 80 variants. Two-recruit minimum; exact Service Line, Blackout Junction, and Relay Under Siege gates.

@@ -1,4 +1,25 @@
-> **Current build 0.70.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.71.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+
+# Silver City · Lower Section Rescue 3D
+
+**Build 0.71.0 · Lower Section Signal Interception & Evidence Recovery (Enhancement 070)**
+
+Open **Field Operations** after the corresponding campaign clear. Three original 11×8 maps expand the catalog to **23 mission families / 92 difficulty variants**. Deploy at least two recruits.
+
+| Operation | Unlock | Nodes | Deadline (Recruit / Agent / Veteran / Commander) |
+| --- | --- | ---: | --- |
+| Signal Vault Intercept | Service Line | 2 | 20 / 19 / 18 / 17 |
+| Echo Relay Watch | Blackout Junction | 2 | 20 / 19 / 18 / 17 |
+| Ghost Archive Recovery | Relay Under Siege | 3 | 23 / 22 / 21 / 20 |
+
+- Interact on or adjacent to each signal node, in any order. Then recover the archive; only the evidence carrier can complete the mission by standing on either exit and selecting Interact. Every action uses an activation. Success does not require defeating all enemies.
+- At each completed round, at least one living hostile within two Manhattan grid tiles of any living recruit raises alert by one regardless of the number of contacts. This is an abstract grid-distance rule, not real-world tradecraft or a line-of-sight simulation. Alert limits are 10 / 9 / 8 / 8, respectively. Reaching the limit, losing the carrier or squad, or ending the final round without extraction fails without victory rewards.
+- Mission briefing, node and archive states, carrier, extraction, alert and deadline appear in both editions. Grid and 3D objective glyphs, accessible tile labels, debrief and run history use derived game state. Bounded action and completed-round receipts are validated in checkpoints and saved run archives; replay records preserve objective metrics. These consistency checks are not cryptographic proof.
+- Integrates ordinary and repeat rewards, mastery, directives, alternate patrols, reward planning, command objectives and custom field tours. No story chapter, artwork, soundtrack, dependency or save-key change. Export a backup before switching versions; do not downgrade after generating new mission records.
+
+**Qualification:** 447/447 game tests (11 added), 307/307 paired CIN Studios 1.33.0 Python tests, 150/150 Studio interface tests (**904/904 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal moves/actions; a three-leg custom tour also completed. All 92 ordinary and 368 directive first/repeat payout forecasts checked. The old-catalog comparison before the final signal-only receipt-cap guard matched 793 configurations, 39,783 action transitions and 301 accepted settlements including journals and replay records. Standalone and web editions rebuild deterministically. Paired source remained byte-identical, with the expected game version assertion changed only in a disposable test copy. Local HTTP smoke verified exact served game scripts, CSP, Studio flows, 32 in-process readiness probes and zero blockers. Real Windows/mobile visuals, representative human balance and hosted sync remain pending. No owner data or real saves touched.
+
+---
 
 # Silver City · Lower Section Rescue 3D
 

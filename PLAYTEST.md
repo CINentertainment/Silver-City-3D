@@ -1,3 +1,18 @@
+# Build 0.71.0 acceptance checklist — Signal Interception & Evidence Recovery
+
+Use a disposable backup and normally progressed squad. Prepared-squad tests are not representative player balance.
+
+- [ ] Launch standalone and integrated CIN Studios 1.33.0 / Silver City 0.71.0; confirm existing campaign and audio preferences.
+- [ ] Check three campaign gates, all four difficulties and the two-recruit minimum. Read briefing, node/exit locations, alert rule and deadline.
+- [ ] Decode nodes in reverse order, reject premature archive interaction and hostile-occupied targets. Attempt extraction by non-carrier; extract as carrier on either exit with enemies alive.
+- [ ] Confirm at most one alert per round, no alert from defeated hostiles, no alert at distances beyond two tiles, and exact cap/deadline failures. Confirm carrier loss, squad defeat and no clear payout on failure.
+- [ ] Check both editions in Grid/3D, keyboard, touch and mouse; confirm carrier, node status, archive glyph, alert and deadline labels, suspend and resume, backup validation, run log and replay.
+- [ ] Play all difficulty settings, directives, patrols and a three-leg custom tour. Compare rewards and mastery. Check actual Windows/mobile visuals, representative human balance and hosted synchronization before promoting release.
+
+**Qualification:** 447/447 game tests (11 added), 307/307 paired CIN Studios 1.33.0 Python tests, 150/150 Studio interface tests (**904/904 combined**). Prepared synthetic squads completed all 12 base, 48 directive and 42 eligible alternate patrol configurations using legal moves/actions; a three-leg custom tour also completed. All 92 ordinary and 368 directive first/repeat payout forecasts checked. The old-catalog comparison before the final signal-only receipt-cap guard matched 793 configurations, 39,783 action transitions and 301 accepted settlements including journals and replay records. Standalone and web editions rebuild deterministically. Paired source remained byte-identical, with the expected game version assertion changed only in a disposable test copy. Local HTTP smoke verified exact served game scripts, CSP, Studio flows, 32 in-process readiness probes and zero blockers. Real Windows/mobile visuals, representative human balance and hosted sync remain pending. No owner data or real saves touched.
+
+---
+
 # Build 0.70.0 acceptance checklist — Lower Section Emergency Response & Casualty Recovery Operations
 
 Use a disposable version-1 backup and a normally progressed squad. Automated prepared-squad tests are not representative human-balance verification.

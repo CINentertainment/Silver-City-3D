@@ -281,6 +281,25 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
     const safe=positions.filter(pos=>!state.commander?.marked.includes(pos.x+','+pos.y)&&!E.gridHazards(state).includes(pos.x+','+pos.y)&&!E.routingHazards(state).includes(pos.x+','+pos.y));
     if(safe.length)positions=safe;
     const foes=E.live(state).filter(u=>u.side==='enemy'&&!(state.commander?.relays.length&&u.id===mission.commander?.id));
+    if(mission.signal&&!foes.length){
+      const d=E.signalStatus(state),carrying=d.carrier===actor.id;
+      const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
+      const goals=carrying?d.exits.map(xy).filter(p=>!E.unitAt(state,p.x,p.y)||E.unitAt(state,p.x,p.y)===actor):
+        d.carrier?[]:d.decoded.length===d.nodes.length?[xy(d.archive.key)]:d.nodes.filter(n=>!d.decoded.includes(n.key)).map(n=>xy(n.key));
+      const range=carrying?0:1;
+      if(goals.length){
+        const eligible=positions.filter(p=>carrying||!d.exits.includes(p.x+','+p.y));
+        const target=nextPosition(state,actor,eligible.length?eligible:positions,goals,range);
+        if(target&&E.distance(actor,target)>0&&E.move(state,target.x,target.y,rng))moves++;
+        if(state.phase!=='battle')continue;
+        const g=goals.find(g=>E.distance(actor,g)<=range&&E.interaction(state,g.x,g.y).kind);
+        if(g&&E.interact(state,g.x,g.y))interactions++;
+      }else if(!carrying&&d.exits.includes(actor.x+','+actor.y)){
+        const target=positions.find(p=>!d.exits.includes(p.x+','+p.y));if(target&&E.move(state,target.x,target.y,rng))moves++;
+      }
+      if(state.phase==='battle'&&!state.turn.acted)E.guard(state);
+      if(state.phase==='battle')E.finishTurn(state);continue;
+    }
     if(mission.medical&&!foes.length){
       const d=E.medicalStatus(state),carrying=d.patients.some(p=>p.carrier===actor.id);
       const xy=key=>{const [x,y]=key.split(',').map(Number);return {x,y};};
@@ -553,7 +572,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 68 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 92 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -608,7 +627,7 @@ test('Recon & Recovery pack: all 12 first clears and three mastery awards using 
 });
 test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
   let seed=53000;
-  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical)){
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment&&!m.routing&&!m.medical&&!m.signal)){
     let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
     p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     for(const directive of ['reinforced','sealed','surge']){
@@ -783,6 +802,34 @@ test('Emergency response custom tour preserves receipts, replay, and exact varia
   assert.equal(state.phase,'victory');assert.equal(interactions,1+3*E.operations[id].medical.patients.length);
   p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
   assert.ok(E.validMedicalArchive(p.runHistory[id][0],id));assert.equal(p.fieldTour.results[i].last.won,true);
+  p=JSON.parse(JSON.stringify(p));
+ }
+ assert.equal(E.fieldTourNext(p.fieldTour),-1);
+});
+
+test('Signal interception: all 12 base variants and 36 non-grid directives clear with legal moves and signal interactions',()=>{
+ let seed=70000;
+ for(const m of Object.values(E.operations).filter(o=>o.signal)){
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+  for(const directive of ['', 'reinforced','sealed','surge']){
+   const {state,moves,interactions}=playTrial(p,m.id,m.difficulty,seed++,false,directive);
+   assert.equal(state.phase,'victory',JSON.stringify({id:m.id,directive,round:state.round,log:state.log.slice(0,12)}));
+   assert.ok(moves>0&&interactions===2+m.signal.nodes.length);assert.ok(E.validTacticalState(state));
+   p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+   assert.ok(E.validSignalArchive(p.runHistory[m.id][0],m.id));assert.equal(p.battleReplay?.mission,m.id);
+   console.log('Signal interception legal-action:',m.id,directive||'base','rounds',state.round);
+  }
+ }
+});
+test('Signal interception custom tour preserves receipts, replay, and exact variant rewards across reload',()=>{
+ let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
+ const route=['field-signalvault-standard','field-echowatch-veteran','field-ghostarchive-commander'];
+ p=E.registerFieldTour(p,route);assert.ok(p);
+ for(const [i,id] of route.entries()){
+  const {state,interactions}=playTrial(p,id,E.operations[id].difficulty,70600+i,false,'',false,false,false,'',false,true);
+  assert.equal(state.phase,'victory');assert.equal(interactions,2+E.operations[id].signal.nodes.length);
+  p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validFieldTour(p)&&E.validBattleReplay(p));
+  assert.ok(E.validSignalArchive(p.runHistory[id][0],id));assert.equal(p.fieldTour.results[i].last.won,true);
   p=JSON.parse(JSON.stringify(p));
  }
  assert.equal(E.fieldTourNext(p.fieldTour),-1);
