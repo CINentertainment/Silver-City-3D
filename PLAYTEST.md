@@ -1,3 +1,23 @@
+# Build 0.68.0 acceptance checklist — Lower Section Containment & Defense Operations
+
+Use a disposable backup and a normally progressed squad. These manual checks complement the automated synthetic tests.
+
+- [ ] Launch the standalone HTML and integrated CIN Studios 1.30.0 game route. Verify build 0.68.0 and existing save loading.
+- [ ] Check each new family is locked until its precise campaign milestone; solo deployments are rejected. Verify styles, legible wave forecast, station coordinates and controller/keyboard/touch navigation.
+- [ ] Clear Shelter Relay Defense; confirm relay must survive, first two waves arrive, and the shelter station counts only after the final arrival. Destroy relay in a separate attempt; no clear rewards.
+- [ ] Clear Twin Junction Hold; move a recruit off one station after the initial hold; check reset and renewed streak. Defeating all current enemies before wave arrival is not victory. Allow final hold to finish with hostiles still alive.
+- [ ] Clear Pressure Lock Containment and protect relay plus both stations throughout the final hold. Check the third wave, deadline and defeat if relay is destroyed.
+- [ ] Block both reserve entries. Confirm waiting state, deferred retries, exact arrivals without duplication, and no early hold.
+- [ ] Test all four difficulty labels, station visuals in Grid and Enhanced/Performance 3D, Relay Patch/technician repair, directives and alternate patrols.
+- [ ] Complete a three-leg custom field tour; inspect normal rewards, one-time mastery, command objective, archive, wave and hold history, replay and resume after reload.
+- [ ] Export version-1 backup containing a completed mission; import into another 0.68.0 instance. Avoid downgrading after new progress. Verify hosted cloud synchronization with a test account if deploying publicly.
+
+Automated qualification: 417 game tests passed (9 new); 12 base, 48 directive, 42 alternate patrol legal-action trials and three-leg tour on synthetic prepared squads. Manual Windows/mobile/accessibility, representative near-normal human balance, and hosted cloud acceptance are not yet claimed.
+
+**Paired qualification:** CIN Studios 1.30.0 backend 288/288 and interface 136/136; total **841/841** across both applications. A disposable Studio copy changes only the expected game-version assertion. Loopback integration: exact script/CSP parity, 29 readiness probes and zero blockers; original package-library flow passed. Against the verified published 0.67.0 engine: **487 existing deployment configurations, 22,558 identical action transitions, 203 identical accepted settlements**. No actual owner data or real saves touched.
+
+---
+
 # Build 0.67.0 acceptance checklist — Lower Section Logistics & Escort Operations
 
 - Export an existing version-1 save backup before switching branches. Confirm 11 families/44 variants in Field Operations and Mastery & rewards. Freight Crew Escort unlocks after Service Line, Pump Control Defense after Relay Under Siege, and Emergency Stores after Blackout. All require at least two assigned recruits.

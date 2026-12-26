@@ -52,7 +52,7 @@ test('66 optional specialist variants preserve enemy identities, stats, maps, de
     assert.equal(s.enemyAI,2);assert.equal(s.patrol,patrol);
     assert.deepEqual(E.battleMission(s).enemies,expected);
   }
-  assert.equal(count,66);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
+  assert.equal(count,84);assert.deepEqual([...seen].sort(),Object.values(skills).sort());
   assert.equal(JSON.stringify(p),before);assert.equal(JSON.stringify(E.operations),old);
 });
 test('Exact clear gate, exclusive directives and unchanged legacy encounters',()=>{

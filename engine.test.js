@@ -1023,7 +1023,7 @@ test('expanded field operations unlock only after their campaign prerequisites',
   assert.ok(E.startOperation(profile, 'field-crossing-standard'));
   assert.equal(E.startOperation(profile, 'field-cache-standard'), null);
   profile.clears.blackout = 1;
-  assert.equal(Object.keys(E.operations).length, 44);
+  assert.equal(Object.keys(E.operations).length, 56);
   for (const operation of Object.values(E.operations)) {
     const battle = E.startOperation(profile, operation.id);
     assert.ok(battle, operation.id);

@@ -290,7 +290,7 @@ function playTrial(profile,id,difficulty,seed,withOrders=false,directive='',gaun
       if(state.phase==='battle')E.finishTurn(state);continue;
     }
     // Glassline uses legal actions only, with objectives pursued after the patrol.
-    if((mission.glassline||mission.stationLog||mission.evacuation)&&!foes.length){
+    if((mission.glassline||mission.stationLog||mission.evacuation||mission.containment)&&!foes.length){
       let goals=[],range=0;
       if(mission.stationLog){
         if(state.stationLog.carrier===actor.id)goals=[{x:1,y:1}];
@@ -532,7 +532,7 @@ test('Seeded legal-action alternate patrol replays across all difficulty setting
   }
 });
 
-test('All 44 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
+test('All 56 Grid Control difficulties are completable with legal moves, attacks, objectives and control actions',()=>{
   let seed=26000, uses=0,phaseUses=0;
   for(const op of Object.values(E.operations)){
     const p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
@@ -587,7 +587,7 @@ test('Recon & Recovery pack: all 12 first clears and three mastery awards using 
 });
 test('Recon & Recovery pack: other three directives clear each new difficulty after exact unlock',()=>{
   let seed=53000;
-  for(const op of Object.values(E.operations).filter(m=>m.fieldPack)){
+  for(const op of Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment)){
     let p=trialProfile();p.clears={...p.clears,service:1,siege:1,blackout:1};
     p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
     for(const directive of ['reinforced','sealed','surge']){
@@ -663,6 +663,49 @@ test('Logistics pack: reinforced, sealed and surge complete all twelve variants 
       const before=p.styleTokens;p=E.settle(state);assert.ok(p);assert.ok(E.validCampaignProgression(p));
       assert.equal(p.styleTokens-before,E.directiveReward);assert.ok(E.validBattleReplay(p));
       console.log('Logistics directive legal-action:',op.id,directive,'rounds',state.round);
+    }
+  }
+});
+
+test('Containment pack: twelve base difficulties and four-difficulty mastery per family through legal actions',()=>{
+  let p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};let seed=64000;
+  for(const group of ['bulwark','junctionhold','lockstation']){
+    for(const [i,op] of Object.values(E.operations).filter(m=>m.group===group).entries()){
+      const {state,moves,attacks}=playTrial(p,op.id,op.difficulty,seed++);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,round:state.round,log:state.log}));
+      assert.ok(moves+attacks>0&&E.validTacticalState(state)&&E.validReplayState(state));
+      const start=p.credits;p=E.settle(state);assert.ok(p);assert.equal(p.credits-start,op.rewards.credits+E.operationFirstClear.credits+(i===3?E.operationMastery.credits:0));
+      assert.ok(E.validCampaignProgression(p)&&E.validBattleReplay(p));
+      const run=p.runHistory[op.id][0];assert.ok(E.validEscalationArchive(run,op.id));assert.equal(run.summary.controlHeld,op.controlRounds[op.difficulty]);
+      console.log('Containment base legal-action:',op.id,'rounds',state.round,'waves',run.summary.wavesArrived);
+    }
+    assert.ok(E.operationProgress(p,'field-'+group+'-standard').mastered);
+  }
+  p=E.registerFieldTour(p,['field-bulwark-standard','field-junctionhold-standard','field-lockstation-standard']);assert.ok(p);
+  for(const id of ['field-bulwark-standard','field-junctionhold-standard','field-lockstation-standard']){
+    const {state}=playTrial(p,id,'agent',seed++,false,'',false,false,false,'',false,true);
+    assert.equal(state.phase,'victory');p=E.settle(state);assert.ok(p&&E.validFieldTour(p)&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+  }
+  assert.ok(p.fieldTour.results.every(r=>r.last.won));
+});
+test('Containment pack: seeded legal actions across non-grid directives and all eligible patrol formations',()=>{
+  let seed=64100;
+  for(const op of Object.values(E.operations).filter(m=>m.containment)){
+    let p=trialProfile();p.clears={...p.clears,service:1,siege:1,missing:1,blackout:1};
+    p.records={[op.id]:clearedRecord(op.id,{rounds:20,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})};
+    for(const directive of ['reinforced','sealed','surge']){
+      const {state,moves,attacks}=playTrial(p,op.id,op.difficulty,seed++,false,directive);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,directive,round:state.round,log:state.log}));
+      assert.ok(moves+attacks>0&&E.validTacticalState(state)&&E.validReplayState(state));
+      const before=p.styleTokens;p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+      assert.equal(p.styleTokens-before,E.directiveReward);console.log('Containment directive legal-action:',op.id,directive,state.round);
+    }
+    for(const patrol of Object.keys(E.patrolFormations).filter(x=>E.patrolUnlocked(p,op.id,x))){
+      const {state,moves,attacks}=playTrial(p,op.id,op.difficulty,seed++,false,'',false,false,false,patrol);
+      assert.equal(state.phase,'victory',JSON.stringify({id:op.id,patrol,round:state.round,log:state.log}));
+      assert.ok(moves+attacks>0&&E.validTacticalState(state)&&E.validReplayState(state));
+      p=E.settle(state);assert.ok(p&&E.validCampaignProgression(p)&&E.validBattleReplay(p));
+      console.log('Containment patrol legal-action:',op.id,patrol,state.round);
     }
   }
 });

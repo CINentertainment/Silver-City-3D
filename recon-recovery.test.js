@@ -4,7 +4,7 @@ const id=g=>'field-'+g+'-standard';
 const prepared=()=>{const p=E.newProfile();p.clears={rescue:1,service:1,siege:1,missing:1,blackout:1};return E.updateRoster(p);};
 const act=(s,actor,x,y)=>{const u=s.units.find(u=>u.id===actor);s.index=s.order.indexOf(actor);s.turn={moved:false,acted:false,reposition:false};if(x!==undefined)Object.assign(u,{x,y});return u;};
 const kill=s=>s.units.filter(u=>u.side==='enemy').forEach(u=>{u.hp=0;});
-const pack=Object.values(E.operations).filter(m=>m.fieldPack);
+const pack=Object.values(E.operations).filter(m=>m.fieldPack&&!m.containment);
 test('Three original maps unlock from their own campaign milestones; no campaign or Gauntlet mutation',()=>{
   assert.equal(pack.length,12);assert.equal(new Set(pack.map(m=>JSON.stringify(m.map))).size,3);
   const p=E.newProfile();

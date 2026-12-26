@@ -1,3 +1,15 @@
+# Silver City 3D · Build 0.68.0 · Lower Section Containment & Defense Operations
+
+- Add Shelter Relay Defense, Twin Junction Hold and Pressure Lock Containment: 3 original 11×8 maps, 12 difficulty variants, 14 total families / 56 variants.
+- Use the existing reinforcement engine, with blocked entries retrying at round boundaries. Hold only after all reinforcements arrive; one or both station tiles must be occupied at consecutive round ends. Lost coverage resets the count. Preserve relay integrity where required; each deadline is inclusive of the final valid round-end hold.
+- New bounded containment receipts persist in checkpoints and archives. Validate wave identities, arrival schedules, station occupation IDs, derived streak, deadline and terminal status; integrate normal mastery, objective tracker, reward planner, tours, replay, directives and alternate patrols. No new story chapter or save key.
+- Present objective-specific wave forecast, station coordinates, live stage, remaining hold duration, relay health and round-end receipt history across both generated editions. Existing pre-0.68 profiles and ordinary action semantics retained.
+- 417/417 game tests; nine new tests plus expanded catalog coverage. All 12 base, 48 directive and 42 eligible patrol seeded legal-action trials completed with prepared squads, including custom three-leg tour. Controlled settlement checks cover all 56 base and 224 directive payout forecasts. Earlier qualification found hazard-coordinate/old pack-count and simulated blocked-arrival fixture mismatches; corrected and rerun. Actual human balance, Windows/mobile visual and hosted synchronization checks remain pending.
+
+**Paired qualification:** CIN Studios 1.30.0 backend 288/288 and interface 136/136; total **841/841** across both applications. A disposable Studio copy changes only the expected game-version assertion. Loopback integration: exact script/CSP parity, 29 readiness probes and zero blockers; original package-library flow passed. Against the verified published 0.67.0 engine: **487 existing deployment configurations, 22,558 identical action transitions, 203 identical accepted settlements**. No actual owner data or real saves touched.
+
+---
+
 # Silver City 3D · Build 0.67.0 · Lower Section Logistics & Escort Operations
 
 - Three original Lower Section tactical maps, four difficulties each: Freight Crew Escort (Service Line), Emergency Stores (Blackout), and Pump Control Defense (Relay Under Siege). 11 families / 44 variants; two-recruit minimum for these three. Explicit on-map objectives, legal deployment, original/staggered/crossed/specialist/support patrols and all four existing Field Directives.

@@ -101,7 +101,7 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
   for(const [,script] of fs.readFileSync(file,'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g))run(script);
   hooks.click({target:{closest:()=>({dataset:{action:'menu',value:'operations'}})}});
   assert.match(panel.innerHTML,/Freight Crew Escort/);assert.match(panel.innerHTML,/Emergency Stores/);assert.match(panel.innerHTML,/Pump Control Defense/);assert.match(panel.innerHTML,/Logistics &amp; Escort/);
-  assert.equal(run('buildNumber'),'0.67.0');
+  assert.equal(run('buildNumber'),'0.68.0');
   const backup=profile=>JSON.stringify({format:'silver-city-3d-save',version:1,profile});
   const cleared=E.copy(p);
   cleared.records=Object.fromEntries(pack.map(m=>[m.id,clearedRecord(m.id,{rounds:5,standing:4,deployed:4,suppliesUsed:0,crewExtracted:0,squadBoarded:0})]));

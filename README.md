@@ -1,6 +1,26 @@
-> **Current build 0.67.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
+> **Current build 0.68.0.** Export a save backup before updating. The original story, roster and save key are retained. Rebuilt standalone and web HTML are included; no new dependencies are required.
 
 # Silver City · Lower Section Rescue 3D
+
+**Build 0.68.0 · Lower Section Containment & Defense Operations (Enhancement 064)**
+
+Open **Field Operations** after the rescue. Three original optional mission families extend the catalog to **14 families / 56 variants**, using the existing Recruit, Agent (Standard), Veteran and Commander difficulties. Each requires at least two deployed recruits and its own campaign milestone.
+
+| Mission | Unlock | Tactical objective |
+| --- | --- | --- |
+| Shelter Relay Defense | Relay Under Siege clear | Protect a 12-integrity relay through two reinforcement waves; hold the shelter station for 1/2/2/3 consecutive completed rounds. |
+| Twin Junction Hold | Service Line clear | Survive two waves and occupy both separate junction stations at 1/2/2/3 consecutive round ends. |
+| Pressure Lock Containment | Blackout Junction clear | Protect a 14-integrity relay through three waves, then occupy both lock stations for 1/2/3/3 consecutive completed rounds. |
+
+- The two-wave missions schedule arrivals in rounds 2 and 4; the three-wave mission also has a round-6 wave. Recruit gets one reinforcement per wave, higher difficulties get two. Occupied entry tiles delay reserves until the next round boundary. Initial patrol elimination does not complete a mission.
+- Hold counting starts only when every reinforcement has arrived. A station is held only if a living combat recruit occupies the tile at round end. Missing coverage resets the streak, and hostiles do not need to be defeated if the actual hold condition succeeds. Relay destruction, fewer living recruits than required stations, or the operation deadline ends the attempt. The two-wave deadlines are 13/13/14/15 rounds; three-wave deadlines are 15/15/16/17. Finishing the last required hold exactly at the deadline is valid.
+- Mission cards display wave forecasts, station coordinates, hold durations, and relay requirements. Live HUD, grid markers, objective panels, results and archive distinguish arrival, final hold and reset states. The existing 3D view consumes the same tactical symbols. Bounded round-end receipts and reinforcement events are checked in resumable checkpoints and saved runs; results retain actual progress. Review and backup validation reject inconsistent wave IDs, receipts, terminal states or counts. Historical receipts are game-state evidence, not cryptographic proof.
+- Existing rewards, first clears, mastery, directives, eligible alternate patrols, honors, custom Field Tours, replay and Campaign Command Objectives include the new operations. No new currency, campaign canon, external assets, dependency or save key. Preserve a version-1 backup before updating and do not downgrade after saving new operation records.
+- **Qualification:** 417/417 game tests. Prepared synthetic squads completed all 12 base variants, 48 directives (including Grid Control), 42 eligible alternate patrol variants and a three-leg custom tour using legal game actions. Both editions rebuilt deterministically. Actual human balance with normally progressed recruits, Windows/mobile visual and hosted synchronization checks remain pending.
+
+**Paired qualification:** CIN Studios 1.30.0 backend 288/288 and interface 136/136; total **841/841** across both applications. A disposable Studio copy changes only the expected game-version assertion. Loopback integration: exact script/CSP parity, 29 readiness probes and zero blockers; original package-library flow passed. Against the verified published 0.67.0 engine: **487 existing deployment configurations, 22,558 identical action transitions, 203 identical accepted settlements**. No actual owner data or real saves touched.
+
+---
 
 **Build 0.67.0 · Lower Section Logistics & Escort Operations (Enhancement 062)**
 
