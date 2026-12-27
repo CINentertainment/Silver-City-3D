@@ -1,3 +1,11 @@
+# Enhancement 082 playtest checklist — 0.77.0 review candidate
+
+- Export existing save; open candidate standalone HTML without overwriting approved local installation.
+- Start a fresh mission or load a disposable copy. Rotate map, move and attack with Rook/Sword, Iven/Lance, Nera/Gun and Tarn/Hammer, verify reaction/brace; zoom into Enhanced close-up and switch to Performance.
+- Armory: default tier-one variants, rotate, frame/full figure/armor/portrait, preview Walk, Idle, Ready, Brace and Play Attack. Verify reduced-motion behavior. Try alternate branch, gear and outfit and verify original customized renderer preserves appearance.
+- Confirm save/load and combat outcomes match the existing build, and inspect cold startup, cached renders and animation on actual owner hardware.
+- Verify game launches from approved Studio pairing only after owner approval. See ENHANCEMENT_082.md. Do not publish a new update channel for this candidate before approval.
+
 # Build 0.76.0 acceptance checklist — Human-Form Graphics IV
 
 - [ ] Export/save backup and open review HTML separately; verify game 0.76.0 paired with Studio 1.37.0, approved channel still generation 79.

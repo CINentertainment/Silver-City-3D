@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.76.0';
+const buildNumber = '0.77.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -2483,6 +2483,10 @@ function cosmeticMenu() {
     button('armory-zoom', 'Zoom in', '1', armoryZoom >= 4.2 ? 'disabled' : '') +
     button('armory-reset-view', 'Reset view') + button('armory-attack', 'Play attack') +
     (Object.hasOwn(Scene.palette, unit.spirit) ? button('armory-spirit', 'Preview ' + unit.spirit) : '') +
+    (globalThis.CINRoster?.eligible({...unit,branch,tier:branch===loadout.branch?loadout.tier:1,gear:loadout.gear,cosmetics:{...equipped,...armoryLook}},false,true) ?
+      '<div class="row" role="group" aria-label="Rigged animation previews">'+
+      button('armory-motion','Walk','walk')+button('armory-motion','Idle','idle')+
+      button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+'</div>' : '') +
     '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view.</p></div>' +
     '<div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
@@ -4310,7 +4314,7 @@ function paintArmoryPreview(canvas, attack = '') {
   const loadout = profile.units[recruit.id];
   stopAnimation = Scene.paintArmory(canvas, armoryAngle, {
     ...recruit, branch: armoryBranch || loadout.branch, tier: !armoryBranch || armoryBranch === loadout.branch ? loadout.tier : 1, gear: loadout.gear, cosmetics: { ...loadout.cosmetics, ...armoryLook }
-  }, attack, { orbit: armoryOrbit, zoom: attack ? Math.min(armoryZoom, 1.45) : armoryZoom });
+  }, attack, { orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
 }
 
 game.addEventListener('pointerdown', event => {
@@ -5080,6 +5084,7 @@ game.addEventListener('click', event => {
       armoryOrbit = 0;
       armoryZoom = 1.6;
     }
+    if (action === 'armory-motion' && ['walk','idle','ready','brace'].includes(value)) armoryAttack=value;
     if (action === 'armory-attack' || action === 'armory-spirit') {
       const recruit = E.roster(profile).find(unit => unit.id === styleRecruit);
       armoryAttack = action === 'armory-spirit' ? 'spirit' : 'weapon';

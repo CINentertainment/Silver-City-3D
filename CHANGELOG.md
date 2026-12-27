@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.77.0 · Graphics Modernization V — Original textured roster
+
+- Four starter characters, eight original 081-derived quantized skinned meshes, five clips each, shared 256px runtime copies of original maps, CPU normal/metallic-roughness response and UV base-color sampling.
+- Automatic tactical/close-up geometry selection, static figure caching, lighter active-animation raster supersampling, armory clip controls and procedural fallback for unsupported variants.
+- Both self-contained game editions below existing Studio 2 MiB document budget. No gameplay engine, save, server, audio or cloud changes.
+- Paired CIN Studios 1.38.0 remains unchanged. Candidate awaits owner approval.
+
 # Silver City 3D · Build 0.76.0 · Human-Form Graphics IV — Rigged Rook Pilot
 
 - Two original, self-contained indexed GLB models for default tier-one Sword Rook; 17-joint armature and Walk/Sword/Brace clips. Muted purple garment, seam/zipper detail and rigid armor/weapon mounts.

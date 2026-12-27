@@ -1,3 +1,5 @@
+> **Build 0.77.0 — Enhancement 082 (review candidate).** Original textured starter roster for Rook, Iven, Nera and Tarn, paired tactical/close-up LODs, five skeletal clips and offline lightweight runtime copies. Paired with approved CIN Studios 1.38.0. See [ENHANCEMENT_082.md](ENHANCEMENT_082.md). Export a save before review; install through the Update Manager only after owner approval.
+
 > **Current build 0.76.0 — Enhancement 080 review candidate.** First original portable rigged character pilot for default Sword Rook, with two embedded GLB LODs, skinned clip playback, tailored uniform, verified procedural fallback, unchanged gameplay and saves. Paired with approved CIN Studios 1.37.0. See [ENHANCEMENT_080.md](ENHANCEMENT_080.md). Export a save before review; install through the Update Manager only after owner approval.
 
 > **Previous build 0.75.0 — approved Enhancement 078.** Export a save backup before updating. Story, roster, gameplay engine and save key are unchanged; no new runtime dependencies.

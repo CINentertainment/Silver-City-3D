@@ -1374,6 +1374,7 @@ const Scene = (() => {
         pose.lift += style.lift * windup;
         pose.tilt += step * 0.46;
         pose.weapon += style.swing * (impact - windup);
+        pose.attackProgress=progress;
         pose.dx = dx;
         pose.dy = dy;
       }
@@ -1488,7 +1489,7 @@ const Scene = (() => {
     }
     const pixels=out.createImageData(w,h);
     const data=pixels.data, zBuffer=new Float32Array(w*h).fill(-Infinity);
-    for (const [a,b,c,color,vertexColors,surface] of tris) {
+    for (const [a,b,c,color,vertexColors,surface,texture] of tris) {
       const ax=a[0]*scale-x0-.5, ay=a[1]*scale-y0-.5;
       const bx=b[0]*scale-x0-.5, by=b[1]*scale-y0-.5;
       const cx=c[0]*scale-x0-.5, cy=c[1]*scale-y0-.5;
@@ -1501,6 +1502,8 @@ const Scene = (() => {
       const r0=ca>>16,g0=(ca>>8)&255,b0=ca&255;
       const dr1=(cb>>16)-r0,dg1=((cb>>8)&255)-g0,db1=(cb&255)-b0;
       const dr2=(cc>>16)-r0,dg2=((cc>>8)&255)-g0,db2=(cc&255)-b0;
+      const bank=texture?.[3],ts=bank?.s,plane=bank?.plane,texBase=texture?texture[4]*7*plane:0;
+      const tuv=texture?.[0],tu=texture?.[1],tv=texture?.[2];
       for(let y=top;y<=bottom;y++){
         let u=(left-ax)*ux+(y-ay)*uy, v=(left-ax)*vx+(y-ay)*vy;
         for(let x=left;x<=right;x++,u+=ux,v+=vx){
@@ -1523,8 +1526,12 @@ const Scene = (() => {
             material=kind===1?grain*.24:kind===2?grain*.39+(((ix+iz)&1)?1.8:-1.8):
               grain*.22+((iz%5+5)%5===0?2.7:0);
           }
-          data[4*i]=r0+dr1*u+dr2*v+material; data[4*i+1]=g0+dg1*u+dg2*v+material;
-          data[4*i+2]=b0+db1*u+db2*v+material; data[4*i+3]=255;
+          let red=r0+dr1*u+dr2*v+material,green=g0+dg1*u+dg2*v+material,blue=b0+db1*u+db2*v+material;
+          if(texture){const U=tuv[0]+(tu[0]-tuv[0])*u+(tv[0]-tuv[0])*v,V=tuv[1]+(tu[1]-tuv[1])*u+(tv[1]-tuv[1])*v;
+            const tx=Math.floor((U-Math.floor(U))*ts),ty=Math.floor((V-Math.floor(V))*ts),idx=texBase+ty*ts+tx;
+            red*=bank.raw[idx]/255;green*=bank.raw[idx+plane]/255;blue*=bank.raw[idx+2*plane]/255;
+          }
+          data[4*i]=red;data[4*i+1]=green;data[4*i+2]=blue;data[4*i+3]=255;
         }
       }
     }
@@ -1722,8 +1729,9 @@ const Scene = (() => {
     const id=unit.id, branch=unit.branch||unit.branches?.[0];
     // Release-pinned original rig; unsupported variants and missing/invalid
     // model bytes intentionally take the established procedural route.
-    if(!capture&&globalThis.CINRigged?.eligible(unit,boss,enhanced)){
-      const baked=globalThis.CINRigged.render({unit,pose,step,fine,project:projectVertex,shade});
+    const modelRuntime=globalThis.CINRoster??globalThis.CINRigged;
+    if(!capture&&modelRuntime?.eligible(unit,boss,enhanced)){
+      const baked=modelRuntime.render({unit,pose,step,fine,sizePx,project:projectVertex,shade});
       if(baked?.length)return baked;
     }
     const civilian=!!unit.civilian, enemy=unit.side==='enemy'&&!civilian;
@@ -2292,7 +2300,7 @@ const Scene = (() => {
     let frame = 0;
     const first = performance.now();
     const [horizon, darkness, accent] = scenery[environment?.site] ?? defaultScenery;
-    const frameDuration = (environment?.departed ? 1400 : duration) * (view.pace ?? 1);
+    const frameDuration = view.previewDuration ?? ((environment?.departed ? 1400 : duration) * (view.pace ?? 1));
     const lastActors = new Map(previous.map(unit => [unit.id, unit]));
     const protectedUnits = view.fadeWalls ? tiles.filter(tile => tile.actor && (tile.active || tile.selected)) : [];
     const fadedWalls = new Set(tiles.filter(tile => tile.wall &&
@@ -2432,8 +2440,11 @@ const Scene = (() => {
         const angle=(angles[index]+(view.orbit??0))*Math.PI/180+direction;
         const anchor=project(x+.5,y+.5,elevation+pose.lift);
         const fine=studio || (enhanced&&sizePx>=150);
-        const scale=studio?2.5:enhanced?3:2;
-        const stationary=!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined;
+        const stationary=!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
+        // Static figures retain their full supersampling. Moving rigged models
+        // use a lighter raster target to bound per-frame CPU/pixel work.
+        const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
+        const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
           unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,boss,angle,sizePx,pitch,fine,enhanced]):null;
         drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
@@ -2880,6 +2891,7 @@ const Scene = (() => {
         const unit = tile.actor;
         let [x, y, z, motion] = position(unit, ease);
         const pose = battlePose(unit, attacks, time);
+        if(studio&&Number.isInteger(view.previewClip)){pose.previewClip=view.previewClip;pose.previewTime=time;}
         x += pose.x;
         y += pose.y;
         const team = unit.civilian ? '#78e4cb' : unit.side === 'ally' ? '#c5adff' : '#ffab95';
@@ -3232,6 +3244,13 @@ const Scene = (() => {
 
   function paintArmory(canvas, angle, recruit, playAttack, view = {}) {
     const actor = { ...recruit, x: 5, y: 4, side: 'ally' };
+    const clips={walk:0,idle:2,ready:3,brace:4};
+    if(Object.hasOwn(clips,playAttack)){
+      const allowed=globalThis.CINRoster?.eligible(actor,false,true);
+      const animate=allowed&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      return paint(canvas,angle,[{x:5,y:4,actor}],[],[],new Map(),animate,true,true,null,allowed ? .5 : 1,
+        {...view,center:5.5,zoom:(view.zoom??1.36)*1.55,focus:.49,previewClip:allowed?clips[playAttack]:undefined,previewDuration:playAttack==='idle'?3000:1100});
+    }
     const ranged = ['Gun', 'Railgun', 'Carbine', 'Crossbow'].includes(actor.branch);
     const target = { x: ranged ? 7 : 6, y: 4 };
     const tiles = (playAttack ? [4, 5, 6, 7] : [5]).map(x => ({ x, y: 4, actor: x === 5 ? actor : null }));
