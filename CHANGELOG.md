@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.88.0 · Guest Checkpoint Protection and Recovery
+
+- Preserve unreadable guest checkpoints and pause autosaving when the observed browser checkpoint changes.
+- Persistent accessible warning, campaign-backup and unreadable-original download; validated explicit import can recover an unchanged original.
+- Existing guest save key, campaign backup format, compatible local migration, account checkpoint protocol, graphics and game rules retained.
+
 # Silver City 3D · Build 0.87.0 · Graphics Modernization — Surface Realism and Material Response
 
 - Original deterministic UV-space woven folds, twill, leather grain and brushed alloy abrasion; roughness and mapped normal relief derived from existing immutable texture banks.

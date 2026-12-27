@@ -1,3 +1,7 @@
+# Enhancement 102 playtest — 0.88.0 review candidate
+
+- Export important progress before review. In a disposable browser profile test normal deployment/resume, blocked storage, malformed checkpoint preservation, two tabs, raw export, backup preview/cancel/confirm, mobile wrapping and keyboard focus. See ENHANCEMENT_102.md for details. Account sync and 100 graphics are unchanged. Physical browser/device checks and deployment remain pending.
+
 # Enhancement 100 playtest — 0.87.0 review candidate
 
 - Export a save. In Armory Full figure, rotate zoomed views of fabric, leather and armor on nine original looks with and without the optional 088 detail pack. Compare 098 native reference views, Walk/Ready/Brace, and Enhanced vs Performance field. Dedicated Portrait remains unchanged.

@@ -42,7 +42,7 @@
   }
 
   function saveStatus() {
-    if (!active) return 'Guest progress is stored in this browser.';
+    if (!active) return 'Guest checkpoint status is shown in the game.';
     if (conflict) return 'Save conflict · Choose a checkpoint in Cloud saves.';
     if (checkpoint().dirty) return 'Checkpoint saved here · Cloud sync pending.';
     if (account?.player === active && checkpoint().revision) return 'Checkpoint synced to your account.';
@@ -50,6 +50,7 @@
   }
 
   function updateDashboard() {
+    if (!active) return; // The game owns guest persistence status.
     const label = document.querySelector?.('[data-command-save]');
     if (label) label.textContent = saveStatus();
   }

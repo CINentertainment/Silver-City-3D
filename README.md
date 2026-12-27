@@ -1,3 +1,5 @@
+> **Enhancement 102 review candidate — 0.88.0:** Guest Checkpoint Protection and Recovery. Truthful local save status, corrupt original preservation, best-effort competing-tab detection, and explicit backup recovery. All Enhancement 100 graphics retained; approved generation 101 remains authoritative. See [ENHANCEMENT_102.md](ENHANCEMENT_102.md).
+
 > **Enhancement 100 review candidate — 0.87.0:** Surface Realism and Material Response. Original UV-space fabric, leather and brushed-alloy relief, material-specific lighting and unchanged anatomy/rigs, source pack and gameplay. See [ENHANCEMENT_100.md](ENHANCEMENT_100.md). Generation 99 remains approved.
 
 > **Enhancement 098 review candidate — 0.86.0:** Full-body Anatomy and Fitted Armor. Nine identity-specific weighted body profiles, tapered armor silhouettes and the 096 sculpt/groom carried into full-figure Armory; original topology, clips, weapon grip and Performance retained. See [ENHANCEMENT_098.md](ENHANCEMENT_098.md).

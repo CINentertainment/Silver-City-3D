@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.87.0';
+const buildNumber = '0.88.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -16,6 +16,9 @@ let logisticsPlan=null,logisticsReview=null,logisticsReturn='';
 let equipmentPlan=null,equipmentReview=null,equipmentReturn='';
 let campaignReturn = null;
 let briefing = null;
+// Guest checkpoints retain the exact observed value; never overwrite an unreadable
+// or competing checkpoint on an ordinary autosave. Account sync stays separate.
+const guestSave = { observed: false, raw: null, unreadable: null, status: 'new', notice: '' };
 let profile = load();
 let yardConversation = '';
 let yardChoice = '';
@@ -182,8 +185,27 @@ function sameJournalCheckpoint(battle,campaign) {
 
 function load() {
   try {
-    const saved = JSON.parse(cloud ? cloud.read() : localStorage.getItem(saveKey));
-    if (saved?.units && saved?.supports && Array.isArray(saved.stock)) {
+    const raw = (cloud ? cloud.read() : localStorage.getItem(saveKey)) ?? null;
+    if (!cloud?.active) {
+      guestSave.observed = true;
+      guestSave.raw = raw;
+      guestSave.status = raw === null ? 'new' : 'unreadable';
+      guestSave.unreadable = raw;
+    }
+    const saved = JSON.parse(raw);
+    const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    // Check the minimum playable core, not every optional historical record:
+    // the existing local migration and optional-record repairs remain available.
+    const guestCore = () => record(saved.units) && record(saved.supports) &&
+      E.recruits.every(unit => record(saved.units[unit.id])) &&
+      Object.values(saved.units).every(unit => record(unit) &&
+        typeof unit.branch === 'string' && Number.isSafeInteger(unit.tier) &&
+        unit.tier >= 1 && unit.tier <= 3 && Number.isSafeInteger(unit.level) && unit.level > 0 &&
+        record(unit.progress) && ['skills', 'traits', 'unlocked', 'items'].every(field => Array.isArray(unit[field]))) &&
+      ['vale', 'mira'].every(id => record(saved.supports[id]) && Number.isSafeInteger(saved.supports[id].level)) &&
+      E.roster(saved).every(unit => unit.branches.includes(saved.units[unit.id].branch)) &&
+      Object.hasOwn(E.supports, saved.support) && Object.hasOwn(saved.units, saved.extra);
+    if (saved?.units && saved?.supports && Array.isArray(saved.stock) && (cloud?.active || guestCore())) {
       const { suspended, readinessReturn, briefing: savedBriefing, ...campaign } = saved;
       if (savedBriefing && E.episodeUnlocked(campaign, savedBriefing.episode) &&
           Object.hasOwn(E.difficulties, savedBriefing.difficulty)) briefing = savedBriefing;
@@ -206,11 +228,20 @@ function load() {
       }
       if (!E.validLab(campaign)) delete campaign.loadoutLab;
       if (!E.validBattleReplay(campaign)) delete campaign.battleReplay;
-      return E.updateRoster(campaign);
+      const migrated = E.updateRoster(campaign);
+      if (!cloud?.active) {
+        guestSave.status = 'saved';
+        guestSave.unreadable = null;
+      }
+      return migrated;
     }
   } catch {
-    // The game can still run when browser storage is unavailable.
+    if (!cloud?.active && !guestSave.observed) guestSave.status = 'blocked';
   }
+  // Do not carry partial metadata from an unreadable campaign into a new session.
+  briefing = null;
+  campaignReturn = null;
+  suspendedBattle = null;
   return E.newProfile();
 }
 
@@ -223,15 +254,54 @@ function serializedCheckpoint(candidate = profile, returnPoint = campaignReturn)
   });
 }
 
-function save(candidate = profile, returnPoint = campaignReturn) {
+function save(candidate = profile, returnPoint = campaignReturn, replaceUnreadable = false) {
   try {
     const data = serializedCheckpoint(candidate, returnPoint);
+    if (cloud?.active) {
+      cloud.save(data);
+      return true;
+    }
+    // A read failure at startup or a changed value requires reopening the game.
+    // This comparison is best-effort conflict prevention, not a cross-tab lock.
+    if (!guestSave.observed || guestSave.status === 'changed') return false;
+    const current = (cloud ? cloud.read() : localStorage.getItem(saveKey)) ?? null;
+    if (current !== guestSave.raw) {
+      guestSave.status = 'changed';
+      return false;
+    }
+    if (guestSave.unreadable !== null && !replaceUnreadable) {
+      guestSave.status = 'unreadable';
+      return false;
+    }
     if (cloud) cloud.save(data);
     else localStorage.setItem(saveKey, data);
+    guestSave.raw = data;
+    guestSave.unreadable = null;
+    guestSave.status = 'saved';
+    guestSave.notice = '';
     return true;
   } catch {
+    if (!cloud?.active && guestSave.status !== 'changed') guestSave.status = 'write-failed';
     return false;
   }
+}
+
+const guestSaveMessages = {
+  new: 'New guest campaign. Progress is saved here only when browser storage accepts a checkpoint.',
+  saved: 'Last checkpoint saved in this browser. Export a backup before switching devices or clearing browser data.',
+  blocked: 'Browser storage could not be read. This session is not being saved. Export a campaign backup before leaving; reopen after enabling storage.',
+  'write-failed': 'The last checkpoint could not be written. Your latest progress may exist only in this tab. Export a campaign backup before leaving.',
+  unreadable: 'The existing browser checkpoint could not be opened. It is preserved, and automatic saving is paused. Download the original or explicitly restore a valid backup.',
+  changed: 'The browser checkpoint changed outside this session. Automatic saving is paused to protect it. Export your current campaign, then reopen the game.'
+};
+function guestSaveWarning() {
+  if (cloud?.active || ['new', 'saved'].includes(guestSave.status)) return '';
+  return '<section class="guest-save-warning" aria-label="Guest save warning">' +
+    '<p role="status">' + guestSaveMessages[guestSave.status] + '</p><div class="row">' +
+    button('guest-export', 'Export campaign backup') +
+    (guestSave.unreadable !== null ? button('guest-raw', 'Download original checkpoint') : '') +
+    '</div><p class="muted">Campaign backups do not include an in-progress battle.' +
+    (guestSave.notice ? ' ' + guestSave.notice : '') + '</p></section>';
 }
 
 function readBackup(text) {
@@ -352,14 +422,18 @@ function readBackup(text) {
 }
 
 function exportBackup(candidate = profile) {
-  const blob = new Blob([JSON.stringify({
+  downloadSave(JSON.stringify({
     format: 'silver-city-3d-save', version: 1, profile: candidate
-  }, null, 2)], { type: 'application/json' });
+  }, null, 2), 'silver-city-save.json');
+}
+
+function downloadSave(data, filename) {
+  const blob = new Blob([data], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'silver-city-save.json';
+    link.download = filename;
     link.click();
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -1106,14 +1180,16 @@ function backupPreview(candidate) {
 
 function saveMenu() {
   const help = webEdition ?
-    'Guest progress is saved in this browser. To bring over a campaign from the download build, export its save there and choose the JSON file here.' :
+    'Guest checkpoints are local to this browser. To bring over a campaign from the download build, export its save there and choose the JSON file here.' :
     'Export your campaign progress before changing browsers or folders.';
   return '<section class="panel"><h2>Save backup</h2><p>' + help + '</p>' +
     '<div class="row">' + button('save-export', 'Export save') +
     '<label>Choose a save backup <input type="file" accept=".json,application/json" data-change="save-file"></label></div>' +
     (pendingBackup ? '<section class="record"><h3>Import preview</h3>' +
       '<p>Current save · ' + backupPreview(profile) + '</p><p>Selected backup · ' + backupPreview(pendingBackup) + '</p>' +
-      '<p>Replacing your save overwrites your current campaign progress.</p><div class="row">' +
+      '<p>Replacing your save overwrites your current campaign progress.' +
+      (!cloud?.active && guestSave.unreadable !== null ? ' This also replaces the unreadable original; download it first if you want to retain a copy.' : '') +
+      '</p><div class="row">' +
       button('save-confirm', 'Replace current save', '', 'class="primary"') +
       button('save-cancel', 'Cancel import') + '</div></section>' : '') + '</section>';
 }
@@ -1357,14 +1433,12 @@ function challengeMenu() {
 }
 
 function commandSaveStatus() {
-  let status = 'Progress is stored in this browser.';
-  try {
-    status = cloud?.status?.() ?? (localStorage.getItem(saveKey) ?
-      'Checkpoint saved in this browser.' : 'Progress is stored in this browser.');
-  } catch {
-    status = 'Browser storage unavailable.';
+  if (!cloud?.active) {
+    // Errors have a dedicated persistent, actionable status at the top of the game.
+    return ['new', 'saved'].includes(guestSave.status) ?
+      '<p class="muted" data-command-save role="status">' + guestSaveMessages[guestSave.status] + '</p>' : '';
   }
-  return '<p class="muted" data-command-save role="status">' + status + '</p>';
+  return '<p class="muted" data-command-save role="status">' + cloud.status() + '</p>';
 }
 
 function rememberBriefing() {
@@ -4160,7 +4234,7 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
   const battleFocused = Boolean(focus?.closest?.('.battle, .battle-heading'));
   const gameFocused = Boolean(game.contains?.(focus));
   const focusedSummary = focus?.tagName==='SUMMARY' ? focus.closest?.('details[data-key]')?.dataset.key : null;
-  game.innerHTML = !state ? hub() : state.phase === 'battle' ? battle() : results();
+  game.innerHTML = guestSaveWarning() + (!state ? hub() : state.phase === 'battle' ? battle() : results());
   stopAnimation?.();
   const canvas = game.querySelector?.('.scene canvas');
   if (state?.phase === 'battle' && canvas && !flatView) {
@@ -4611,6 +4685,17 @@ game.addEventListener('click', event => {
   if (!control) return;
   FieldAudio.unlock();
   const { action, value } = control.dataset;
+  if (action === 'guest-export' || action === 'guest-raw') {
+    if (cloud?.active || ['new', 'saved'].includes(guestSave.status)) return;
+    try {
+      if (action === 'guest-raw') {
+        if (guestSave.unreadable === null) return;
+        downloadSave(guestSave.unreadable, 'silver-city-original-checkpoint.json');
+      } else exportBackup();
+      guestSave.notice = 'Download requested.';
+    } catch { guestSave.notice = 'Download could not be started.'; }
+    render(); return;
+  }
   if(['detail-hosted','detail-clear'].includes(action)){if(!state&&menu==='cosmetics'&&globalThis.CINDetail){if(action==='detail-clear'){CINDetail.clear();render();}else{const promise=CINDetail.loadHosted();render();promise.then(()=>{if(!state&&menu==='cosmetics')render();});}}return;}
   if(action==='cursor'&&state?.phase==='battle'){navigateTacticalCursor(value);return;}
   if(action==='tile'&&state?.phase==='battle')adoptTacticalTile(control);
@@ -5021,7 +5106,7 @@ game.addEventListener('click', event => {
       }
       if (action === 'save-cancel') pendingBackup = null;
       if (action === 'save-confirm' && pendingBackup) {
-        if (save(pendingBackup, null)) {
+        if (save(pendingBackup, null, true)) {
           campaignReturn = null;
           profile = pendingBackup;logisticsPlan=null;logisticsReview=null;logisticsReturn='';equipmentPlan=null;equipmentReview=null;equipmentReturn='';tourDraft=[];tourPick='';tourConfirm=false;
           labDraft=null;labPending=null;
@@ -5035,7 +5120,7 @@ game.addEventListener('click', event => {
           armoryLook = {};
           hubNotice = 'Backup restored.';
         } else {
-          hubNotice = 'Browser storage is unavailable. Your current save was kept.';
+          hubNotice = 'Backup could not be saved. Your current checkpoint was kept.';
         }
       }
     }

@@ -561,3 +561,11 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .cell.stabilization-hazard{background:repeating-linear-gradient(125deg,#4b2261,#4b2261 6px,#3c1d55 6px,#3c1d55 12px);box-shadow:inset 0 0 0 2px #c899ff;color:#f8efff}
 .cell.stabilization-next:not(.stabilization-hazard){border:2px dashed #ceb8ed}
 @media(max-width:760px){.armory-layout{grid-template-columns:minmax(0,1fr);gap:12px}.armory-framing button,.armory-controls button{padding:.5rem .6rem}}
+
+/* Guest checkpoint safety: text and actionable controls, never color alone. */
+.guest-save-warning{border:1px solid #c8a16c;border-radius:12px;background:#241e1b;color:#fff0d9;padding:12px 16px;margin:0 0 12px}
+.guest-save-warning p{margin:0 0 8px;overflow-wrap:anywhere}
+.guest-save-warning p:last-child{margin:8px 0 0}
+.guest-save-warning .row{flex-wrap:wrap;gap:8px}
+.guest-save-warning button{min-height:44px;max-width:100%;white-space:normal}
+.guest-save-warning button:focus-visible{outline:2px solid #f8d8a1;outline-offset:3px}
