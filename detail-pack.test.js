@@ -59,3 +59,47 @@ test('all nine detail rigs deform across the seven original clips and retain sam
   assert.ok(min>80&&Number.isFinite(min),id+': '+min);
  }
 });
+
+const clock=()=>{let next=0;const timers=new Map();return {
+ timers,setTimeout(fn,ms){assert.equal(ms,45000);timers.set(++next,fn);return next;},
+ clearTimeout(id){timers.delete(id);},fire(){const entry=[...timers][0];assert.ok(entry);timers.delete(entry[0]);entry[1]();}
+};};
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
+test('stalled headers time out without waiting for fetch; late response cannot replace current roster',async()=>{
+ const timer=clock(),wait=deferred();let signal,lateCanceled=0;
+ const c=load('web',{...timer,AbortController,location:{protocol:'https:'},fetch:(_u,o)=>{signal=o.signal;return wait.promise;}}),D=c.CINDetail;
+ assert.ok(await D.loadFile(file(bytes)));const rev=D.status().revision;
+ const request=D.loadHosted();assert.ok(D.status().pending);assert.equal(timer.timers.size,1);
+ timer.fire();assert.equal(await request,false);assert.equal(signal.aborted,true);assert.equal(D.status().pending,false);
+ assert.match(D.status().message,/timed out.*Previous detail roster remains active/);assert.equal(D.status().revision,rev);assert.ok(D.status().ready);
+ wait.resolve({ok:true,body:{getReader:()=>({cancel(){lateCanceled++;}})}});await new Promise(r=>setImmediate(r));
+ assert.equal(lateCanceled,1);assert.equal(D.status().revision,rev);assert.equal(timer.timers.size,0);
+});
+test('cancel releases a stalled stream even if reader cancellation never settles; retry succeeds',async()=>{
+ const timer=clock(),wait=deferred();let signal,cancels=0;
+ const c=load('web',{...timer,AbortController,location:{protocol:'https:'},fetch:async(_u,o)=>{signal=o.signal;return {ok:true,body:{getReader:()=>({read:()=>wait.promise,cancel(){cancels++;return new Promise(()=>{});}})}};}}),D=c.CINDetail;
+ const request=D.loadHosted();await new Promise(r=>setImmediate(r));assert.equal(D.cancel(),true);
+ assert.equal(await request,false);assert.equal(signal.aborted,true);assert.equal(cancels,1);assert.equal(timer.timers.size,0);assert.equal(D.status().ready,false);
+ assert.match(D.status().message,/canceled.*Standard roster remains active/);
+ assert.ok(await D.loadFile(file(bytes)));const rev=D.status().revision;
+ wait.resolve({done:false,value:bytes});await new Promise(r=>setImmediate(r));assert.equal(D.status().revision,rev);assert.equal(D.status().ready,true);assert.equal(D.cancel(),false);
+});
+test('stalled local file read times out; clearing and superseding verification invalidate all late completions',async()=>{
+ const timer=clock(),c=load('web',{...timer,AbortController}),D=c.CINDetail;
+ const a=deferred(),b=deferred();
+ const old=D.loadFile({size:bytes.length,arrayBuffer:()=>a.promise});
+ const newer=D.loadFile({size:bytes.length,arrayBuffer:()=>b.promise});assert.equal(await old,false);assert.equal(timer.timers.size,1);
+ timer.fire();assert.equal(await newer,false);assert.match(D.status().message,/timed out/);assert.equal(D.status().ready,false);
+ const now=D.loadFile(file(bytes));assert.ok(await now);const rev=D.status().revision;
+ a.resolve(await file(bytes).arrayBuffer());b.resolve(await file(bytes).arrayBuffer());await new Promise(r=>setImmediate(r));
+ assert.equal(D.status().revision,rev);assert.equal(timer.timers.size,0);
+ const stalled=deferred(),pending=D.loadFile({size:bytes.length,arrayBuffer:()=>stalled.promise});
+ D.clear();assert.equal(await pending,false);assert.equal(D.status().ready,false);assert.equal(timer.timers.size,0);
+ stalled.resolve(await file(bytes).arrayBuffer());await new Promise(r=>setImmediate(r));assert.equal(D.status().ready,false);
+});
+test('deadline covers a stalled digest; late valid digest cannot activate a timed-out operation',async()=>{
+ const timer=clock(),wait=deferred(),c=load('web',{...timer,crypto:{subtle:{digest:()=>wait.promise}}}),D=c.CINDetail;
+ const request=D.loadFile(file(bytes));await new Promise(r=>setImmediate(r));timer.fire();assert.equal(await request,false);
+ wait.resolve(await webcrypto.subtle.digest('SHA-256',bytes));await new Promise(r=>setImmediate(r));
+ assert.equal(D.status().ready,false);assert.equal(D.status().revision,0);assert.equal(D.status().pending,false);assert.equal(timer.timers.size,0);
+});

@@ -1,3 +1,8 @@
+# Enhancement 106 playtest — 0.90.0 review candidate
+
+- Use disposable browser data. Navigate to Armory; load the exact optional detail pack. Throttle network in a browser, cancel a pending download, retry, and confirm the previous detail roster stays active if the replacement times out. Use standard roster to deliberately remove the active optional pack.
+- Exercise blocked network, malformed file and navigation away/return; confirm progress and the 104 hub remain intact. Test a real desktop/narrow browser before owner acceptance. Deadline uses a 45-second browser timer; background-tab throttling can delay timer delivery. Studio 105 still bundles 0.89.0, and generation 105 remains authoritative until separate approval.
+
 # Enhancement 104 playtest — 0.89.0 review candidate
 
 - Use disposable browser data. Check all 27 hub destinations, mobile wrapping and accessible summary/button focus; start the campaign, choose an unlocked mission, deploy, resume and verify the original save backup protections.

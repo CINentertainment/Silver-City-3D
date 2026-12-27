@@ -1,3 +1,5 @@
+> **Enhancement 106 review candidate — 0.90.0:** Resilient optional graphics loading. Armory gets a cancel control, a 45-second loading deadline, safe retry and existing-detail preservation on failed replacement. The original 088 packet, standard graphics, gameplay and saves are unchanged. See [ENHANCEMENT_106.md](ENHANCEMENT_106.md).
+
 > **Enhancement 104 review candidate — 0.89.0:** Command Hub and First Deployment. Six everyday destinations, four expandable groups, a briefing-first mission selection, visible keyboard focus, and unchanged gameplay, graphics and guest checkpoint protections. Approved generation 103 remains authoritative. See [ENHANCEMENT_104.md](ENHANCEMENT_104.md).
 
 > **Enhancement 102 review candidate — 0.88.0:** Guest Checkpoint Protection and Recovery. Truthful local save status, corrupt original preservation, best-effort competing-tab detection, and explicit backup recovery. All Enhancement 100 graphics retained; approved generation 101 remains authoritative. See [ENHANCEMENT_102.md](ENHANCEMENT_102.md).

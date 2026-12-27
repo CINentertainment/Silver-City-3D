@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.89.0';
+const buildNumber = '0.90.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -2533,6 +2533,7 @@ function cosmeticMenu() {
   const equipped = loadout.cosmetics ?? {};
   const preview = { ...equipped, ...armoryLook };
   const branch = armoryBranch || loadout.branch;
+  const detailStatus=globalThis.CINDetail?.status();
   const canSave = Object.values(preview).every(id => !id || profile.cosmeticsOwned.includes(id));
   const presets = ['1', '2'].map(slot => {
     const look = loadout.looks?.[slot];
@@ -2590,7 +2591,7 @@ function cosmeticMenu() {
       button('armory-motion','Walk','walk')+button('armory-motion','Idle','idle')+
       button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+button('armory-motion','Focus','focus')+button('armory-motion','Resolve','resolve')+'</div><div class="row" role="group" aria-label="Facial performance previews">'+button('armory-motion','Blink','blink')+button('armory-motion','Cinematic','cinematic')+'</div>' : '') +
     '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view. Portrait offers close facial framing; Blink and Cinematic play a short facial performance. ' + (globalThis.CINRosterData?.edition==='web'?'Browser uses tactical meshes by default; load the detail pack for high-detail portraits.':'Desktop includes detailed portraits; the optional detail pack upgrades them.') + '</p></div>' +
-    '<div><label>Preview renderer ' + select('scene-detail',option('enhanced','Enhanced',sceneDetail)+option('gpu','WebGL2 (experimental)',sceneDetail)+option('performance','Performance (battle only)',sceneDetail),'Preview renderer')+'</label><div class="panel"><strong>High-detail roster</strong><p class="muted">'+(globalThis.CINDetail?.status().message||'Standard roster active.')+'</p><label>Choose detail pack <input type="file" accept="application/json,.json" data-change="detail-file"></label>'+button('detail-hosted','Load hosted pack')+button('detail-clear','Use standard roster')+'</div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
+    '<div><label>Preview renderer ' + select('scene-detail',option('enhanced','Enhanced',sceneDetail)+option('gpu','WebGL2 (experimental)',sceneDetail)+option('performance','Performance (battle only)',sceneDetail),'Preview renderer')+'</label><div class="panel"><strong>High-detail roster</strong><p class="muted" role="status" aria-live="polite">'+(detailStatus?.message||'Standard roster active.')+'</p><label>Choose detail pack <input type="file" accept="application/json,.json" data-change="detail-file"></label>'+button('detail-hosted','Load hosted pack','',detailStatus?.pending?'disabled':'')+(detailStatus?.pending?button('detail-cancel','Cancel loading'):'')+button('detail-clear','Use standard roster')+'</div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
     '</label><p><strong>Preview</strong><br>' + (E.cosmetics[preview.outfit]?.name ?? 'Standard outfit') +
     ' · ' + (E.cosmetics[preview.effect]?.name ?? 'Standard effect') + '</p>' +
@@ -4731,7 +4732,7 @@ game.addEventListener('click', event => {
     } catch { guestSave.notice = 'Download could not be started.'; }
     render(); return;
   }
-  if(['detail-hosted','detail-clear'].includes(action)){if(!state&&menu==='cosmetics'&&globalThis.CINDetail){if(action==='detail-clear'){CINDetail.clear();render();}else{const promise=CINDetail.loadHosted();render();promise.then(()=>{if(!state&&menu==='cosmetics')render();});}}return;}
+  if(['detail-hosted','detail-clear','detail-cancel'].includes(action)){if(!state&&menu==='cosmetics'&&globalThis.CINDetail){if(action==='detail-clear'){CINDetail.clear();render();}else if(action==='detail-cancel'){CINDetail.cancel();render();}else if(!CINDetail.status().pending){const promise=CINDetail.loadHosted();render();promise.then(()=>{if(!state&&menu==='cosmetics')render();});}}return;}
   if(action==='cursor'&&state?.phase==='battle'){navigateTacticalCursor(value);return;}
   if(action==='tile'&&state?.phase==='battle')adoptTacticalTile(control);
   if (action === 'epilogue-replay' && !state && menu === 'archive' && archiveMission === 'lastlight' && savedEpilogue()) {

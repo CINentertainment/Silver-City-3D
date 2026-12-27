@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.90.0 · Resilient Optional Graphics Loading
+
+- Bound optional hosted and local detail-pack loading to a 45-second browser timer, including streamed data and hash verification.
+- Add explicit cancel, duplicate-download prevention and a live status message. Cancel, timeout and invalid replacement preserve an already active roster; late completions cannot overwrite a new selection.
+- Keep the original 088 detail-pack bytes, standard renderer, graphics assets, navigation, game rules and save format unchanged.
+
 # Silver City 3D · Build 0.89.0 · Command Hub and First Deployment
 
 - Keep six primary destinations visible; group all remaining hub destinations into native progressive disclosures with active-state and focus preservation.

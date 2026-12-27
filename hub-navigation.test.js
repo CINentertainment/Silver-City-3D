@@ -7,7 +7,7 @@ const attr=(tag,key)=>tag.match(new RegExp('(?:^|\\s)'+key+'="([^"]*)"'))?.[1];
 // A DOM-contract harness for native disclosures and visible-button activation.
 // Real layout, assistive technology and keyboard-native summary behavior still
 // require browser/device acceptance; no DOM behavior is asserted from a screenshot.
-function openGame(file,storage=new Map()){
+function openGame(file,storage=new Map(),extra={}){
  const handlers={},writes=[];let html='',details=[],buttons=[],heading=null;
  const body={tagName:'BODY',dataset:{},closest:()=>null};
  const doc={activeElement:body,documentElement:{dataset:{edition:file.startsWith('web/')?'web':''}},querySelector:()=>panel};
@@ -39,7 +39,7 @@ function openGame(file,storage=new Map()){
   contains(n){return n!==body;},addEventListener(k,fn){handlers[k]=fn;}
  };
  const context=vm.createContext({document:doc,location:{protocol:'file:'},
-  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>{writes.push(k);storage.set(k,v);}},setTimeout:()=>1,clearTimeout:()=>{}});
+  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>{writes.push(k);storage.set(k,v);}},setTimeout:()=>1,clearTimeout:()=>{},...extra});
  const run=code=>vm.runInContext(code,context);
  for(const [,script]of fs.readFileSync(path.join(__dirname,file),'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g))run(script);
  const detail=key=>details.find(d=>d.dataset.key===key);
@@ -114,5 +114,23 @@ for(const file of EDITIONS){
   assert.match(resumed.panel.innerHTML,/Suspended battle/);
   assert.equal(resumed.nav(),'');
   resumed.click('resume-battle');assert.equal(resumed.run('state.episode'),'rescue');
+ });
+}
+
+for(const file of EDITIONS){
+ test(file+' detail loading disables duplicates, exposes an accessible cancel action and preserves guest checkpoint',async()=>{
+  const g=openGame(file,new Map(),{location:{protocol:'https:'},fetch:()=>new Promise(()=>{}),AbortController});
+  const prior=g.run('JSON.stringify(profile)');g.click('menu','cosmetics');
+  assert.match(g.panel.innerHTML,/role="status" aria-live="polite"/);
+  g.click('detail-hosted');
+  assert.equal(g.run('CINDetail.status().pending'),true);
+  assert.equal(g.buttons().find(b=>b.dataset.action==='detail-hosted').disabled,true);
+  assert.ok(g.buttons().some(b=>b.dataset.action==='detail-cancel'&&!b.disabled));
+  g.click('detail-cancel');await new Promise(r=>setImmediate(r));
+  assert.equal(g.run('CINDetail.status().pending'),false);assert.match(g.panel.innerHTML,/Detail pack loading canceled/);
+  assert.equal(g.buttons().find(b=>b.dataset.action==='detail-hosted').disabled,false);
+  assert.equal(g.buttons().some(b=>b.dataset.action==='detail-cancel'),false);
+  assert.equal(g.run('JSON.stringify(profile)'),prior);assert.equal(g.writes.filter(k=>k===SAVE).length,0);
+  g.click('menu','home');assert.equal(g.run('menu'),'home');
  });
 }
