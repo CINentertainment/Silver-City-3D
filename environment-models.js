@@ -39,7 +39,7 @@ function shade(n,rough,metal,accent,emissive){
  const a=.45+.54*key+.24*fill+.13*Math.max(0,n[2]),spec=(.10+.33*metal)*(1-.5*rough)*Math.max(0,dot(n,[-.30,.61,.73]))**(4+18*(1-rough));
  const tint=[(accent>>16)&255,(accent>>8)&255,accent&255],s=[1.04,.99,.96].map((v,k)=>Math.round(clamp(a*v+spec+rim*tint[k]/255*.16,0,1)*255));return (s[0]<<16)|(s[1]<<8)|s[2];
 }
-function render(id,lod,project,fit,rotation=0,accent=0xb8c9e8){
+function render(id,lod,project,fit,rotation=0,accent=0xb8c9e8,rig=null){
  const m=model(id,lod);if(!m)return null;
  const [lo,hi]=m.bounds,span=hi.map((v,k)=>v-lo[k]),center=[(hi[0]+lo[0])/2,lo[1],(hi[2]+lo[2])/2],s=fit.map((v,k)=>v/span[k]);
  const c=Math.cos(rotation),r=Math.sin(rotation),bank=maps(),tris=[];
@@ -52,7 +52,7 @@ function render(id,lod,project,fit,rotation=0,accent=0xb8c9e8){
    const area=(pb[0]-pa[0])*(pc[1]-pa[1])-(pb[1]-pa[1])*(pc[0]-pa[0]);if(Math.abs(area)<1e-7)continue;
    const e=p.pos[b].map((v,j)=>v-p.pos[a][j]),f=p.pos[c].map((v,j)=>v-p.pos[a][j]),u=p.uv[b].map((v,j)=>v-p.uv[a][j]),v=p.uv[c].map((v,j)=>v-p.uv[a][j]),det=u[0]*v[1]-u[1]*v[0];
    const T=Math.abs(det)>1e-8?e.map((x,j)=>(v[1]*x-u[1]*f[j])/det):[1,0,0],B=Math.abs(det)>1e-8?f.map((x,j)=>(u[0]*x-v[0]*e[j])/det):[0,0,1];
-   const colors=[a,b,c].map(i=>{const [n,rough,metal]=mappedNormal(p,i,T,B,bank);return shade(worldNormal(n),rough,metal,accent,p.mat===7);});
+   const colors=[a,b,c].map(i=>{const [n,rough,metal]=mappedNormal(p,i,T,B,bank);return rig&&root.CINLighting&&p.mat!==7?root.CINLighting.shade(0xffffff,root.CINLighting.world(worldNormal(n),rig.angle),rough,metal,'surface',rig):shade(worldNormal(n),rough,metal,accent,p.mat===7);});
    const avg=(shift)=>Math.round(colors.reduce((s,c)=>s+((c>>shift)&255),0)/3),ink=(avg(16)<<16)|(avg(8)<<8)|avg(0);
    tris.push([pa,pb,pc,ink,colors,null,[p.uv[a],p.uv[b],p.uv[c],bank,p.mat,true]]);
   }

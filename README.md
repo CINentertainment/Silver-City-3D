@@ -1,3 +1,5 @@
+> **Enhancement 090 review candidate — 0.82.0:** Material-aware lighting and atmospheric integration. Enhanced and WebGL2 share the revised material response; optional high-detail asset pack remains the exact approved 088 file. See [ENHANCEMENT_090.md](ENHANCEMENT_090.md).
+
 > **Build 0.81.0 — Enhancement 088 (review candidate).** Original nine-model detail roster, higher-density close-up sculpts and 512px material banks as a separate hash-verified optional file. Select detail-roster-088.json in Armory; the default remains self-contained and all previous game art and rules are retained. See [ENHANCEMENT_088.md](ENHANCEMENT_088.md). Approved generation 87 remains active.
 
 > **Build 0.80.0 — Enhancement 087 (review candidate).** Opt-in WebGL2 depth raster for original textured mesh sprites, proven CPU fallback, retained gameplay and art. Native GLES shader testing is complete; real browser/hardware acceptance remains pending. See [ENHANCEMENT_087.md](ENHANCEMENT_087.md). Approved generation 86 remains active. Export a save before review.

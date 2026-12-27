@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.82.0 · Graphics Modernization — Material-aware lighting
+
+- Shared view-space material lighting, independent roughness/metalness, softer skin, Fresnel highlights and analytical strip reflections.
+- Bounded proximity-based attack and practical illumination, safe floor soft directional shadows and modest atmospheric depth.
+- Exact approved meshes, textures, gameplay, saves and standard/Performance fallback preserved. See ENHANCEMENT_090.md.
+
 # Silver City 3D · Build 0.81.0 · Graphics Modernization X — Detail roster
 
 - Nine original refined high-detail close-up models; face, proportions, material and idle motion refinements. 512px banks in a separately loadable immutable data file.

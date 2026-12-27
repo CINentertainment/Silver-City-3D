@@ -1608,7 +1608,7 @@ const Scene = (() => {
     return {eyeX,eyeZ,noseWidth,cheek,jaw,section,front,sculpt};
   }
 
-  function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss, capture=null) {
+  function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss, capture=null, lighting=null) {
     const tris=[], sine=Math.sin(angle), cosine=Math.cos(angle);
     // Close-up models use denser sculpted ring geometry; the tactical and
     // performance levels preserve the same silhouette, bone sockets and materials.
@@ -1640,13 +1640,14 @@ const Scene = (() => {
     // Warm key, cool sky fill and a narrow violet edge light. Material gloss
     // is deliberately stronger on enamel and steel than on skin and fabric.
     const colors = new Map();
-    function shade(color,n,gloss,material){
+    function shade(color,n,gloss,material,rough,metal){
       let rgb=colors.get(color);
       if(rgb===undefined){rgb=parseInt(color.slice(1),16);colors.set(color,rgb);}
       if(gloss===2)return rgb;
       // Apply the same pose rotation as the surface, so falling and lunging
       // characters receive consistent light rather than sliding highlights.
       const [x,y,z]=unit3(rotate(n));
+      if(lighting&&!capture&&globalThis.CINLighting)return CINLighting.shade(rgb,[x,y,z],rough??Math.max(.24,1-(gloss||0)),metal??0,material===0?'skin':material===3?'hair':'surface',lighting);
       const key=Math.max(0,-.55*x+.59*y+.59*z);
       const fill=Math.max(0,.62*x+.53*y+.37*z);
       const ambient=.39+.17*Math.max(0,z)+.075*Math.max(0,-y);
@@ -2314,6 +2315,8 @@ const Scene = (() => {
     let frame = 0;
     const first = performance.now();
     const [horizon, darkness, accent] = scenery[environment?.site] ?? defaultScenery;
+    const lighting=enhanced&&globalThis.CINLighting,lightAngle=(angles[index]+(view.orbit??0))*Math.PI/180,lightAccent=parseInt(accent.slice(1),16);
+    const baseLight=lighting&&lighting.profile(lightAccent,studio,lightAngle);
     const frameDuration = view.previewDuration ?? ((environment?.departed ? 1400 : duration) * (view.pace ?? 1));
     const lastActors = new Map(previous.map(unit => [unit.id, unit]));
     const protectedUnits = view.fadeWalls ? tiles.filter(tile => tile.actor && (tile.active || tile.selected)) : [];
@@ -2461,14 +2464,16 @@ const Scene = (() => {
         const angle=(angles[index]+(view.orbit??0))*Math.PI/180+direction;
         const anchor=project(x+.5,y+.5,elevation+pose.lift);
         const fine=studio || (enhanced&&sizePx>=150);
-        const stationary=!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
+        const pulse=lighting&&lighting.pulse(x,y,attacks,time,lightAngle,tiles);
+        const actorLight=baseLight&&{...baseLight,pulse};
+        const stationary=!pulse?.dynamic&&!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
         // Static figures retain their full supersampling. Moving rigged models
         // use a lighter raster target to bound per-frame CPU/pixel work.
         const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
         const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
-          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu,globalThis.CINDetail?.status().revision??0]):null;
-        drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
+          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu,lighting?lightAccent:0,pulse,globalThis.CINDetail?.status().revision??0]):null;
+        drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss,null,actorLight),scale,key,ctx,
           anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces,actorMeshCache,gpu);
       }
 
@@ -2480,9 +2485,12 @@ const Scene = (() => {
           const lod=art.lod(zoom),anchor=project(x,y,z),m=art.model(id,lod);
           if(!m)return false;
           const projected=(a,b,c)=>{const v=project(x+a,y+b,z+c);return [v[0]-anchor[0],v[1]-anchor[1],v[2]-anchor[2]];};
-          const key=JSON.stringify(['env',id,lod,index,view.orbit??0,zoom,fit,rot,accent,gpu]);
+          const haze=lighting?Math.max(0,Math.min(1,(4-y)/7)):0;
+          const practical=lighting&&lighting.pulse(x-.5,y-.5,[],time,lightAngle,tiles);
+          const rig=baseLight&&{...baseLight,depth:haze,pulse:practical};
+          const key=JSON.stringify(['env',id,lod,index,view.orbit??0,zoom,fit,rot,accent,gpu,haze,practical]);
           const layers=ground?[]:faces,start=layers.length;
-          drawFigure(()=>art.render(id,lod,projected,fit,rot,parseInt(accent.slice(1),16))??[],ground?1.5:2,key,ctx,anchor,
+          drawFigure(()=>art.render(id,lod,projected,fit,rot,lightAccent,rig)??[],ground?1.5:2,key,ctx,anchor,
             anchor[2]+fit[1]*.50,opacity,layers,environmentMeshCache,gpu);
           if(layers.length===start)return false;
           if(ground){for(const layer of layers){if(layer.image)ctx.drawImage(layer.image,layer.x,layer.y,layer.width,layer.height);else outline(layer.pixels,layer.color,layer.edge);}}
@@ -2601,6 +2609,7 @@ const Scene = (() => {
           ['#bac9fc1c', '#41465710', '#0a102255'];
         outline(pixels, ramp(ctx, pixels[0], pixels[2], steel));
         outline(pixels, reflectedSky);
+        if(lighting&&lighting.receiver(tile,tile.x,tile.y,elevation))outline(pixels,accent+Math.round(Math.max(0,4-tile.y)*3).toString(16).padStart(2,'0'));
         if (tile.water || tile.fire) return;
         // Fine brushed metal and subtle diffuse wear, confined to the tile.
         // Never repaint movement/target/danger outlines.
@@ -2969,6 +2978,15 @@ const Scene = (() => {
         const team = unit.civilian ? '#78e4cb' : unit.side === 'ally' ? '#c5adff' : '#ffab95';
         const [sx, sy] = project(x + .5, y + .5, z);
         const scale = (sy - project(x + .5, y + .5, z + 1)[1]) / size;
+        if(lighting&&!studio&&ctx.clip&&ctx.rotate){
+          const receivers=tiles.filter(t=>lighting.receiver(t,x,y,z));
+          if(receivers.length){
+            ctx.save();ctx.beginPath();
+            for(const t of receivers){const q=corners(t.x,t.y,z+.003).map(p=>project(...p));ctx.moveTo(...q[0].slice(0,2));for(const p of q.slice(1))ctx.lineTo(...p.slice(0,2));ctx.closePath();}
+            ctx.clip();const dx=-lighting.key[0],dy=-lighting.key[1],wx=dx*Math.cos(lightAngle)+dy*Math.sin(lightAngle),wy=-dx*Math.sin(lightAngle)+dy*Math.cos(lightAngle);
+            const [ex,ey]=project(x+.5+wx*.54,y+.5+wy*.54,z);ctx.translate((sx+ex)/2,(sy+ey)/2);ctx.rotate(Math.atan2(ey-sy,ex-sx));light(ctx,0,0,(studio?28:32)*scale,'#02040a',.41,.38);ctx.restore();
+          }
+        }
         if(enhanced){
           const [tx,ty]=project(x+.72,y+.68,z+.004);
           light(ctx,tx,ty+2,(studio?24:30)*scale,'#03050c',.36,studio?.17:.32);

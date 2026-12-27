@@ -613,3 +613,8 @@ preview, and select **Replace current save**.
 For each issue, record the build number, browser, episode, camera angle if
 relevant, steps to reproduce, and what happened. Include a screenshot if it
 helps show the issue.
+
+
+## Enhancement 090 qualification (0.82.0 candidate)
+
+521 game tests, 365 paired Studio Python tests (disposable expected game-version adjustment only), 172 Studio JavaScript tests and 37 integrated readiness probes passed. Native 512px high-detail scene sprite checks, two-edition Performance image parity and GPU fallback parity passed. Owner: compare the actual 088/090 Armory and field renders, inspect fabric/skin/metal response, use the Armory Load hosted pack option, then check attack/fire/relay lighting, tactical indicators and saves on target devices. Actual browser GPU performance and hosted deployment remain unverified.
