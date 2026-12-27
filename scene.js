@@ -1375,6 +1375,7 @@ const Scene = (() => {
         pose.tilt += step * 0.46;
         pose.weapon += style.swing * (impact - windup);
         pose.attackProgress=progress;
+        pose.attackPeak=style.peak;
         pose.dx = dx;
         pose.dy = dy;
       }
@@ -2453,8 +2454,12 @@ const Scene = (() => {
         if(step||motion.footLift){
           pose.footLift=motion.footLift;
           pose.gaitTurn=motion.turn;
-          pose.lift+=motion.bob;
-          pose.tilt+=Math.abs(step)*.00030;
+          // Roster rigs now carry their own pelvis and leg motion. Preserve
+          // the established bob and tilt on Performance and procedural actors.
+          if(!globalThis.CINRoster?.eligible(unit,environment?.boss?.x===unit.x&&environment?.boss?.y===unit.y,enhanced)){
+            pose.lift+=motion.bob;
+            pose.tilt+=Math.abs(step)*.00030;
+          }
         }
         const boss=environment?.boss?.x===unit.x && environment?.boss?.y===unit.y;
         const zoom=(studio?2.7:1)*(view.zoom??1);

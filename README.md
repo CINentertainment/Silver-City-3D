@@ -1,3 +1,5 @@
+> **Enhancement 092 review candidate — 0.83.0:** Character Animation Realism. Contact-aware procedural gait and skeletal blending across original rigs, subtle pelvis/chest/head motion, smoother branch-timed combat and facial transitions. Exact meshes, gameplay and Performance retained. See [ENHANCEMENT_092.md](ENHANCEMENT_092.md).
+
 > **Enhancement 090 review candidate — 0.82.0:** Material-aware lighting and atmospheric integration. Enhanced and WebGL2 share the revised material response; optional high-detail asset pack remains the exact approved 088 file. See [ENHANCEMENT_090.md](ENHANCEMENT_090.md).
 
 > **Build 0.81.0 — Enhancement 088 (review candidate).** Original nine-model detail roster, higher-density close-up sculpts and 512px material banks as a separate hash-verified optional file. Select detail-roster-088.json in Armory; the default remains self-contained and all previous game art and rules are retained. See [ENHANCEMENT_088.md](ENHANCEMENT_088.md). Approved generation 87 remains active.

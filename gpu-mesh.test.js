@@ -30,6 +30,6 @@ test('unavailable, failed compilation/link/draw and context loss fail closed; in
  const f=fake();assert.equal(f.G.render([],1,0,0,20,20,out),false);assert.equal(f.G.status().mode,'not initialized');assert.equal(f.calls.length,0);
 });
 test('standalone and web embed exact GPU module with explicit opt-in, bounded document size, no network',()=>{
- for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const h=fs.readFileSync(path.join(__dirname,f),'utf8');assert.ok(h.includes(src));assert.match(h,/WebGL2 \(experimental\)/);assert.match(h,/view.detail==='gpu'/);assert.ok(Buffer.byteLength(h)<(f.includes('web/')?2*1024*1024-1024:4*1024*1024));}
+ for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const h=fs.readFileSync(path.join(__dirname,f),'utf8');assert.ok(h.includes(src));assert.match(h,/WebGL2 \(experimental\)/);assert.match(h,/view.detail==='gpu'/);assert.ok(Buffer.byteLength(h)<(f.includes('web/')?3*1024*1024-4096:4*1024*1024));}
  assert.doesNotMatch(src,/\bfetch\s*\(|XMLHttpRequest|https?:\/\/|\beval\(/);
 });

@@ -62,17 +62,31 @@ const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0}
 function getMaps(){if(maps)return maps;const data=root.CINRosterData,s=data.textureSize;need((data.edition==='desktop'&&s===256)||(data.edition==='web'&&s===128),'Invalid texture dimensions');const raw=unpack(data.maps);need(raw.length===5*7*s*s,'Invalid texture bank');return maps={raw,s,plane:s*s};}
 function get(id,lod){const key=id+':'+lod;if(models.has(key))return models.get(key);if(failed.has(key))return null;try{const p=root.CINRosterData?.roster?.[id]?.[lod];const model=parse(unpack(p),p);getMaps();models.set(key,model);return model;}catch(e){failed.add(key);return null;}}
 function sample(bank,tex,u,v){const {raw,s,plane}=bank,x=Math.floor((u-Math.floor(u))*s)%s,y=Math.floor((v-Math.floor(v))*s)%s,i=tex*7*plane+y*s+x;return [raw[i],raw[i+plane],raw[i+2*plane],raw[i+3*plane],raw[i+4*plane],raw[i+5*plane],raw[i+6*plane]];}
+// 092: deterministic, frame-independent crossfade on the shared 22-joint rig.
+const ease=t=>{t=clamp(t);return t*t*(3-2*t);};
 function motion(pose,step){
-  if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7)return {clip:pose.previewClip,time:clamp(pose.previewTime||0),strength:1};
-  const focus={clip:5,time:.4,strength:1};
-  if(pose.crouch>.001)return {clip:4,time:clamp(pose.crouch/.16),strength:1,expression:focus};
-  if(Number.isFinite(pose.attackProgress)){
-    const t=clamp(pose.attackProgress);return {clip:1,time:t,strength:Math.min(1,Math.sin(Math.PI*t)*3),expression:{clip:6,time:t,strength:1}};
+  const focus={clip:5,time:.4,strength:1},layers=[];
+  const add=(clip,time,strength=1,facialOnly=false)=>{if(strength>0)layers.push({clip,time,strength,facialOnly});};
+  if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7){
+    const clip=pose.previewClip,time=clamp(pose.previewTime||0),gait=clip===0?1:0,brace=clip===4?ease(time):0;
+    add(clip,time);if(clip===3)layers[0].headLead=true;return {clip,time,strength:1,layers,gait,phase:time,brace,turn:0};
   }
-  if(Math.abs(pose.weapon)>1e-4){const t=clamp(.5+pose.weapon/2.2);return {clip:1,time:t,strength:1,expression:{clip:6,time:t,strength:1}};}
-  const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift)),expression=pose.expression==='focus'?focus:null;
-  if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude,expression};
-  return {clip:-1,time:0,strength:1,expression};
+  const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift)),phase=(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1;
+  const brace=ease(clamp((pose.crouch||0)/.16)),gait=amplitude*(1-brace);
+  let clip=-1,time=0,strength=1,expression=pose.expression==='focus'?focus:null;
+  if(gait>.0001){clip=0;time=phase;strength=gait;add(0,phase,gait);}
+  if(brace>.0001){clip=4;time=brace;strength=1;add(4,brace);if(!expression)expression={...focus,strength:brace};}
+  if(Number.isFinite(pose.attackProgress)){
+    const p=clamp(pose.attackProgress),peak=clamp(pose.attackPeak||.43,.22,.78),w=ease(p/.20)*ease((1-p)/.22);
+    // Retiming aligns the authored follow-through with the presentation peak;
+    // the fade returns to locomotion/brace rather than resetting to bind pose.
+    const t=p<=peak?.9*p/peak:.9+.1*(p-peak)/(1-peak);
+    if(w>0){clip=1;time=t;strength=w;add(1,t,w);if(expression)add(expression.clip,expression.time,expression.strength*(1-w),true);expression={clip:6,time:p,strength:w};}
+  } else if(Math.abs(pose.weapon||0)>1e-4&&!brace){
+    const t=clamp(.5+pose.weapon/2.2),w=ease(Math.abs(pose.weapon)/.3);clip=1;time=t;strength=w;add(1,t,w);expression={clip:6,time:t,strength:w};
+  }
+  if(expression)add(expression.clip,expression.time,expression.strength,true);
+  return {clip,time,strength,expression,layers,gait,phase,brace,turn:pose.gaitTurn||0};
 }
 function lodFor(fine,size,enhanced=true){return !enhanced?null:fine||size>=150?'closeup':'tactical';}
 function prepareMaterial(p,bank){
@@ -83,7 +97,7 @@ function prepareMaterial(p,bank){
   p.mappedNormal=mapped;p.gloss=gloss;p.mr=mr;
 }
 function renderMesh(model,bank,lod,pose,step,project,shade){
-    const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength,m.expression),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
+    const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
     for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
       for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}

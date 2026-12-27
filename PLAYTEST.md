@@ -1,3 +1,9 @@
+# Enhancement 092 playtest — 0.83.0 review candidate
+
+- Export a save, open the candidate separately. In Armory select an eligible character and optional exact 088 high-detail pack; verify Walk, Ready, Brace, Focus and Resolve alongside weapon/spirit previews.
+- Watch stance and swing, weight transfer and starts/stops on field routes, branch strike/reaction blending and standard/detail fallbacks. Confirm reduced motion, Performance and WebGL2.
+- Verify save/reload, gear/appearance variants, turn state and UI tactical cues. Review supplied sampled-motion comparison; real device performance and hosting integration remain pending. Studio 1.42.0 pinned fallback remains 0.82.0. Generation 91 stays active.
+
 # Enhancement 088 playtest — 0.81.0 review candidate
 
 - Export a save. Open the candidate HTML separately; load detail-roster-088.json from Armory in a WebCrypto-capable browser. Select Armor/Portrait and compare to Use standard roster.

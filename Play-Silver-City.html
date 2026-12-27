@@ -7860,19 +7860,69 @@ function parse(bytes){
   const clips=d.animations.map(a=>{need(a.channels.length<=17,'Clip budget');return {name:a.name,channels:a.channels.map(c=>{const s=a.samplers[c.sampler],kind=c.target.path,j=c.target.node;need(s.interpolation==='LINEAR'&&['rotation','translation'].includes(kind)&&j>=0&&j<17,'Unsupported track');const t=data(s.input,1,[5126]),dim=kind==='rotation'?4:3,out=data(s.output,dim,[5126]);need(t.length>=2&&t[0]===0&&t[t.length-1]===1&&t.every((v,i)=>i===0||v>t[i-1])&&out.length===t.length*dim,'Invalid animation track');return {j,kind,t,out,dim};})};});
   need(clips.map(c=>c.name).join('|')==='Walk cycle|Sword wind-up and strike|Brace','Unexpected animation clips');return {d,primitives,inverse,clips,vertices,triangles};
 }
-function localPose(model,clip=-1,time=0,strength=1,expression=null){
+// 092: sample local transforms first, then blend on the skeleton. The original
+// localPose path remains available for the pilot and asset-integrity checks.
+const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
+const faceJoints=new Set(['jaw','browL','browR','eyeL','eyeR']);
+function localTransforms(model,layers,eased=false){
   const nodes=model.d.nodes.slice(0,model.inverse.length/16),local=nodes.map(n=>({t:n.translation.slice(),q:n.rotation.slice()}));
-  function apply(index,phase,amount,facialOnly=false){if(index<0||!model.clips[index])return;for(const c of model.clips[index].channels){
-    if(facialOnly&&!['jaw','browL','browR','eyeL','eyeR'].includes(nodes[c.j].name))continue;
-    const t=clamp(phase);let k=0;while(k<c.t.length-2&&c.t[k+1]<t)k++;
-    const f=(t-c.t[k])/(c.t[k+1]-c.t[k]),a=Array.from(c.out.subarray(k*c.dim,(k+1)*c.dim)),b=Array.from(c.out.subarray((k+1)*c.dim,(k+2)*c.dim));
-    const val=c.kind==='rotation'?slerp(a,b,f):a.map((v,i)=>v+(b[i]-v)*f),node=local[c.j];
-    if(c.kind==='rotation')node.q=slerp(node.q,val,amount);else node.t=node.t.map((v,i)=>v+(val[i]-v)*amount);
-  }}
-  apply(clip,time,strength);if(expression)apply(expression.clip,expression.time,expression.strength??1,true);
-  const w=[];function walk(j,parent){w[j]=mul(parent,trs(local[j].t,local[j].q));for(const child of nodes[j].children??[])walk(child,w[j]);}
-  walk(0,I());return w.map((a,j)=>mul(a,model.inverse.subarray(j*16,j*16+16)));
+  for(const {clip:index,time:phase,strength:amount=1,facialOnly=false,headLead=false} of layers){
+    if(index<0||!model.clips[index]||amount<=0)continue;
+    for(const c of model.clips[index].channels){
+      if(facialOnly&&!faceJoints.has(nodes[c.j].name))continue;
+      const lead=headLead?Math.sin(Math.PI*clamp(phase))*(nodes[c.j].name==='head'?.09:-.04):0;
+      const t=clamp(phase+lead);let k=0;while(k<c.t.length-2&&c.t[k+1]<t)k++;
+      let f=(t-c.t[k])/(c.t[k+1]-c.t[k]);if(eased)f=smooth(f);
+      const a=Array.from(c.out.subarray(k*c.dim,(k+1)*c.dim)),b=Array.from(c.out.subarray((k+1)*c.dim,(k+2)*c.dim));
+      const val=c.kind==='rotation'?slerp(a,b,f):a.map((v,i)=>v+(b[i]-v)*f),node=local[c.j];
+      if(c.kind==='rotation')node.q=slerp(node.q,val,amount);else node.t=node.t.map((v,i)=>v+(val[i]-v)*amount);
+    }
+  }return local;
 }
+function matrices(model,local){const nodes=model.d.nodes,w=[];function walk(j,parent){w[j]=mul(parent,trs(local[j].t,local[j].q));for(const child of nodes[j].children??[])walk(child,w[j]);}walk(0,I());return w.map((a,j)=>mul(a,model.inverse.subarray(j*16,j*16+16)));}
+function localPose(model,clip=-1,time=0,strength=1,expression=null){return matrices(model,localTransforms(model,[{clip,time,strength},...(expression?[{...expression,facialOnly:true}]:[])]));}
+const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((r,v,i)=>r+v*b[i],0),norm=a=>{const n=Math.hypot(...a);return n>1e-9?scale(a,1/n):[0,0,1];};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const qmul=(a,b)=>{const [x,y,z,w]=a,[i,j,k,h]=b;return [w*i+x*h+y*k-z*j,w*j-x*k+y*h+z*i,w*k+x*j-y*i+z*h,w*h-x*i-y*j-z*k];};
+const conj=q=>[-q[0],-q[1],-q[2],q[3]],axisQ=(a,t)=>[...scale(a,Math.sin(t/2)),Math.cos(t/2)],qrot=(q,v)=>qmul(qmul(q,[...v,0]),conj(q)).slice(0,3);
+function aim(a,b){a=norm(a);b=norm(b);const d=clamp(dot(a,b),-1,1);if(d<-.99999)return axisQ(norm(cross(a,Math.abs(a[0])<.8?[1,0,0]:[0,1,0])),Math.PI);const v=[...cross(a,b),1+d];return scale(v,1/Math.hypot(...v));}
+// Analytic periodic stride: 62% stance with a flat ankle trajectory, 38%
+// swing with smooth heel/toe clearance. Position and velocity match at wrap.
+function footTrajectory(phase){const p=((phase%1)+1)%1,stance=.62,stride=.125;if(p<stance)return {z:-stride+2*stride*p/stance,lift:0,roll:0,contact:true};const t=(p-stance)/(1-stance),v=2*stride*(1-stance)/stance,h=t*t*(3-2*t),arc=Math.sin(Math.PI*t)**2;return {z:stride*(1-2*h)+v*(2*t*t*t-3*t*t+t),lift:.088*arc,roll:.14*Math.sin(2*Math.PI*t)*arc,contact:false};}
+function solveLeg(nodes,local,index,target,roll,weight){
+  const hip=local[index],calf=local[index+1],foot=local[index+2],pelvis=local[0];
+  const a=nodes[index+1].translation,b=nodes[index+2].translation,L=Math.hypot(...a),M=Math.hypot(...b);
+  // Solve in pelvis-local coordinates; preserve the two original segment lengths.
+  const end=sub(qrot(conj(pelvis.q),sub(target,pelvis.t)),hip.t),direction=norm(end),length=clamp(Math.hypot(...end),Math.abs(L-M)+.001,L+M-.001);
+  const axis=norm(sub([index===9?-.12:.12,0,-1],scale(direction,dot([index===9?-.12:.12,0,-1],direction))));
+  const along=(L*L-M*M+length*length)/(2*length),knee=add(scale(direction,along),scale(axis,Math.sqrt(Math.max(0,L*L-along*along))));
+  const lower=sub(scale(direction,length),knee),q1=aim(a,knee),q2=aim(b,qrot(conj(q1),lower)),worldQ=qmul(pelvis.q,qmul(q1,q2)),q3=qmul(conj(worldQ),axisQ([1,0,0],roll));
+  hip.q=slerp(hip.q,q1,weight);calf.q=slerp(calf.q,q2,weight);foot.q=slerp(foot.q,q3,weight);
+}
+function mixedLocal(model,plan){
+  const local=localTransforms(model,plan.layers,true),nodes=model.d.nodes;
+  if(nodes.length!==22)return local;
+  const gait=clamp(plan.gait||0),brace=clamp(plan.brace||0),phase=plan.phase||0,turn=clamp(plan.turn||0,-1,1),step=Math.sin(phase*2*Math.PI);
+  if(gait>0){
+    // Pelvis transfer is internal to the rig; camera/world position stays on the
+    // tactical route. Mild chest counter-rotation keeps the head more stable.
+    local[0].t=add(local[0].t,[.018*step*gait,-(.055+.009*Math.cos(phase*4*Math.PI))*gait,0]);
+    local[0].q=qmul(local[0].q,axisQ([0,0,1],-.028*step*gait));
+    local[1].q=qmul(local[1].q,axisQ([0,1,0],.065*step*gait));
+    local[2].q=qmul(local[2].q,axisQ([0,1,0],-.11*step*gait));
+    local[3].q=qmul(local[3].q,axisQ([0,1,0],(.045*step+.07*turn)*gait));
+  }
+  // The same IK pass stabilizes both feet during a brace. Blend in only near
+  // active motion, so even a fractional route start/end cannot snap the rig.
+  const weight=smooth(Math.max(gait,brace)/.16);
+  if(weight>0)for(const [j,offset] of [[9,0],[12,.5]]){
+    const f=footTrajectory(phase+offset),rest=add(add(add(nodes[0].translation,nodes[j].translation),nodes[j+1].translation),nodes[j+2].translation);
+    const target=add(rest,[(j===9?-1:1)*.018*brace,f.lift*gait,f.z*gait]);
+    solveLeg(nodes,local,j,target,f.roll*gait,weight);
+  }
+  return local;
+}
+function mixedPose(model,plan){return matrices(model,mixedLocal(model,plan));}
 function motion(pose,step){if(pose.crouch>.001)return {clip:2,time:clamp(pose.crouch/.16),strength:1};if(Math.abs(pose.weapon)>1e-4)return {clip:1,time:clamp(.5+pose.weapon/2.2),strength:1};const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift));if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude};return {clip:-1,time:0,strength:1};}
 const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0};
 function get(lod){if(models.has(lod))return models.get(lod);if(failed.has(lod))return null;try{const a=root.CINRookModels?.[lod];need(a&&typeof a.base64==='string'&&a.base64.length<=2700000,'Model absent');const bytes=assetBytes(a);need(bytes.length===a.bytes,'Unexpected byte count');const m=parse(bytes);need(m.vertices===a.vertices&&m.triangles===a.triangles,'Unexpected asset metrics');models.set(lod,m);return m;}catch(e){failed.add(lod);return null;}}
@@ -7887,7 +7937,7 @@ function render({pose,step,fine,project,shade}){
     if(!triangles.length)throw Error('Empty raster');counts[lod]++;return triangles;
   }catch(e){failed.add(lod);models.delete(lod);counts.fallback++;return null;}}
 const status=()=>({draws:{...counts},loaded:[...models.keys()],failed:[...failed]});
-const api={eligible,render,parse,assetBytes,unpack,localPose,motion,skinVertex,status};root.CINRigged=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={eligible,render,parse,assetBytes,unpack,localPose,mixedPose,mixedLocal,footTrajectory,motion,skinVertex,status};root.CINRigged=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
 
 /* Original 083 character production pack, quantized offline CPU runtime.
@@ -7954,17 +8004,31 @@ const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0}
 function getMaps(){if(maps)return maps;const data=root.CINRosterData,s=data.textureSize;need((data.edition==='desktop'&&s===256)||(data.edition==='web'&&s===128),'Invalid texture dimensions');const raw=unpack(data.maps);need(raw.length===5*7*s*s,'Invalid texture bank');return maps={raw,s,plane:s*s};}
 function get(id,lod){const key=id+':'+lod;if(models.has(key))return models.get(key);if(failed.has(key))return null;try{const p=root.CINRosterData?.roster?.[id]?.[lod];const model=parse(unpack(p),p);getMaps();models.set(key,model);return model;}catch(e){failed.add(key);return null;}}
 function sample(bank,tex,u,v){const {raw,s,plane}=bank,x=Math.floor((u-Math.floor(u))*s)%s,y=Math.floor((v-Math.floor(v))*s)%s,i=tex*7*plane+y*s+x;return [raw[i],raw[i+plane],raw[i+2*plane],raw[i+3*plane],raw[i+4*plane],raw[i+5*plane],raw[i+6*plane]];}
+// 092: deterministic, frame-independent crossfade on the shared 22-joint rig.
+const ease=t=>{t=clamp(t);return t*t*(3-2*t);};
 function motion(pose,step){
-  if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7)return {clip:pose.previewClip,time:clamp(pose.previewTime||0),strength:1};
-  const focus={clip:5,time:.4,strength:1};
-  if(pose.crouch>.001)return {clip:4,time:clamp(pose.crouch/.16),strength:1,expression:focus};
-  if(Number.isFinite(pose.attackProgress)){
-    const t=clamp(pose.attackProgress);return {clip:1,time:t,strength:Math.min(1,Math.sin(Math.PI*t)*3),expression:{clip:6,time:t,strength:1}};
+  const focus={clip:5,time:.4,strength:1},layers=[];
+  const add=(clip,time,strength=1,facialOnly=false)=>{if(strength>0)layers.push({clip,time,strength,facialOnly});};
+  if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7){
+    const clip=pose.previewClip,time=clamp(pose.previewTime||0),gait=clip===0?1:0,brace=clip===4?ease(time):0;
+    add(clip,time);if(clip===3)layers[0].headLead=true;return {clip,time,strength:1,layers,gait,phase:time,brace,turn:0};
   }
-  if(Math.abs(pose.weapon)>1e-4){const t=clamp(.5+pose.weapon/2.2);return {clip:1,time:t,strength:1,expression:{clip:6,time:t,strength:1}};}
-  const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift)),expression=pose.expression==='focus'?focus:null;
-  if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude,expression};
-  return {clip:-1,time:0,strength:1,expression};
+  const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift)),phase=(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1;
+  const brace=ease(clamp((pose.crouch||0)/.16)),gait=amplitude*(1-brace);
+  let clip=-1,time=0,strength=1,expression=pose.expression==='focus'?focus:null;
+  if(gait>.0001){clip=0;time=phase;strength=gait;add(0,phase,gait);}
+  if(brace>.0001){clip=4;time=brace;strength=1;add(4,brace);if(!expression)expression={...focus,strength:brace};}
+  if(Number.isFinite(pose.attackProgress)){
+    const p=clamp(pose.attackProgress),peak=clamp(pose.attackPeak||.43,.22,.78),w=ease(p/.20)*ease((1-p)/.22);
+    // Retiming aligns the authored follow-through with the presentation peak;
+    // the fade returns to locomotion/brace rather than resetting to bind pose.
+    const t=p<=peak?.9*p/peak:.9+.1*(p-peak)/(1-peak);
+    if(w>0){clip=1;time=t;strength=w;add(1,t,w);if(expression)add(expression.clip,expression.time,expression.strength*(1-w),true);expression={clip:6,time:p,strength:w};}
+  } else if(Math.abs(pose.weapon||0)>1e-4&&!brace){
+    const t=clamp(.5+pose.weapon/2.2),w=ease(Math.abs(pose.weapon)/.3);clip=1;time=t;strength=w;add(1,t,w);expression={clip:6,time:t,strength:w};
+  }
+  if(expression)add(expression.clip,expression.time,expression.strength,true);
+  return {clip,time,strength,expression,layers,gait,phase,brace,turn:pose.gaitTurn||0};
 }
 function lodFor(fine,size,enhanced=true){return !enhanced?null:fine||size>=150?'closeup':'tactical';}
 function prepareMaterial(p,bank){
@@ -7975,7 +8039,7 @@ function prepareMaterial(p,bank){
   p.mappedNormal=mapped;p.gloss=gloss;p.mr=mr;
 }
 function renderMesh(model,bank,lod,pose,step,project,shade){
-    const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength,m.expression),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
+    const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
     for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
       for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
@@ -9634,6 +9698,7 @@ const Scene = (() => {
         pose.tilt += step * 0.46;
         pose.weapon += style.swing * (impact - windup);
         pose.attackProgress=progress;
+        pose.attackPeak=style.peak;
         pose.dx = dx;
         pose.dy = dy;
       }
@@ -10712,8 +10777,12 @@ const Scene = (() => {
         if(step||motion.footLift){
           pose.footLift=motion.footLift;
           pose.gaitTurn=motion.turn;
-          pose.lift+=motion.bob;
-          pose.tilt+=Math.abs(step)*.00030;
+          // Roster rigs now carry their own pelvis and leg motion. Preserve
+          // the established bob and tilt on Performance and procedural actors.
+          if(!globalThis.CINRoster?.eligible(unit,environment?.boss?.x===unit.x&&environment?.boss?.y===unit.y,enhanced)){
+            pose.lift+=motion.bob;
+            pose.tilt+=Math.abs(step)*.00030;
+          }
         }
         const boss=environment?.boss?.x===unit.x && environment?.boss?.y===unit.y;
         const zoom=(studio?2.7:1)*(view.zoom??1);
@@ -11792,7 +11861,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.82.0';
+const buildNumber = '0.83.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';

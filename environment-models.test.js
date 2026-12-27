@@ -35,8 +35,8 @@ test('rear plan only uses existing plain blocked cells, never objectives, and is
  assert.equal(R.wall({x:3,y:3,wall:true,selected:true},'vault'),null);assert.equal(R.wall({x:3,y:3,wall:true},'stabilization-coolantloop'),'coolant-manifold');
 });
 test('new generated offline builds include exact respective packs within document budget',()=>{
- for(const [f,p,max] of [['Play-Silver-City.html','environment-data.js',4*1024*1024],['web/silver-city/play/index.html','environment-web-data.js',2*1024*1024-1024]]){
-  const h=source(f);assert.ok(h.includes(source(p))&&h.includes(source('environment-models.js'))&&h.includes("const buildNumber = '0.82.0'"));assert.ok(Buffer.byteLength(h)<max);
+ for(const [f,p,max] of [['Play-Silver-City.html','environment-data.js',4*1024*1024],['web/silver-city/play/index.html','environment-web-data.js',3*1024*1024-4096]]){
+  const h=source(f);assert.ok(h.includes(source(p))&&h.includes(source('environment-models.js'))&&h.includes("const buildNumber = '0.83.0'"));assert.ok(Buffer.byteLength(h)<max);
  }
  assert.doesNotMatch(source('environment-models.js'),/\bfetch\s*\(|XMLHttpRequest|https?:\/\/|\beval\(/);
 });

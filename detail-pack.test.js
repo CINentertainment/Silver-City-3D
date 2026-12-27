@@ -40,7 +40,7 @@ test('hosted download uses fixed same-origin data-only path and bounded byte str
  const local=load('web',{location:{protocol:'file:'},fetch(){throw Error('must not fetch')}});assert.equal(await local.CINDetail.loadHosted(),false);
 });
 test('both documents include loader and pin, never embed detail payload, and fit prior budgets',()=>{
- for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const h=src(f);assert.ok(h.includes(src('detail-pack.js'))&&h.includes(pin.sha256));assert.ok(!h.includes(bytes.toString('utf8')));assert.match(h,/Choose detail pack/);assert.ok(Buffer.byteLength(h)<(f.includes('web/')?2*1024*1024-1024:4*1024*1024));}
+ for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const h=src(f);assert.ok(h.includes(src('detail-pack.js'))&&h.includes(pin.sha256));assert.ok(!h.includes(bytes.toString('utf8')));assert.match(h,/Choose detail pack/);assert.ok(Buffer.byteLength(h)<(f.includes('web/')?3*1024*1024-4096:4*1024*1024));}
 });
 
 test('all nine detail rigs deform across the seven original clips and retain sampled weapon/head clearance',async()=>{

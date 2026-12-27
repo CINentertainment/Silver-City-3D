@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.83.0 · Graphics Modernization — Character Animation Realism
+
+- Contact-aware gait, two-segment leg IK, torso counter-rotation and smooth layered skeletal motion.
+- Branch-timed strike, brace and focus/resolve blending; head-led ready preview.
+- All existing original character/environment assets, maps, saves and gameplay retained. Performance parity verified at four sampled route phases.
+
 # Silver City 3D · Build 0.82.0 · Graphics Modernization — Material-aware lighting
 
 - Shared view-space material lighting, independent roughness/metalness, softer skin, Fresnel highlights and analytical strip reflections.
