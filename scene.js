@@ -2476,6 +2476,8 @@ const Scene = (() => {
         const pulse=lighting&&lighting.pulse(x,y,attacks,time,lightAngle,tiles);
         const actorLight=baseLight&&{...baseLight,pulse};
         const portrait=studio&&!!view.portraitMode;
+        // Full-figure Armory uses the existing bounded portrait groom + fitted body.
+        if(studio&&!portrait)pose.fullBodyArt=true;
         const stationary=!portrait&&!pulse?.dynamic&&!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
         // Static figures retain their full supersampling. Moving rigged models
         // use a lighter raster target to bound per-frame CPU/pixel work.

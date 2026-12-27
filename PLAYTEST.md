@@ -1,3 +1,8 @@
+# Enhancement 098 playtest — 0.86.0 review candidate
+
+- Export an important save and open separately. Compare all nine original roster looks in Full figure, rotate, preview Walk/Ready/Brace, and compare field Enhanced to Performance. Try the exact optional 088 pack and ordinary standard fallback.
+- Verify original weapons/grip, dedicated Portrait, unsupported/custom looks, gameplay, and reduced motion. Studio 097 fallback remains pinned to 0.85.0; generation 97 remains approved. Physical-browser/hardware acceptance and public deployment remain pending.
+
 # Enhancement 096 playtest — 0.85.0 review candidate
 
 - Export a save and open the candidate separately. In Armory select Portrait, rotate, and compare all nine original looks, with and without the optional 088 detail pack. Check hairline, tresses, braid, nose, jaw, lip contours and skin at multiple angles.

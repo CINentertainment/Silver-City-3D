@@ -1,3 +1,5 @@
+> **Enhancement 098 review candidate — 0.86.0:** Full-body Anatomy and Fitted Armor. Nine identity-specific weighted body profiles, tapered armor silhouettes and the 096 sculpt/groom carried into full-figure Armory; original topology, clips, weapon grip and Performance retained. See [ENHANCEMENT_098.md](ENHANCEMENT_098.md).
+
 > **Enhancement 096 review candidate — 0.85.0:** Individualized Portrait Sculpture and Directional Hair. Original bind-space face meshes and smooth swept hair, crop, long tresses and braid; no tactical or source-pack changes. See [ENHANCEMENT_096.md](ENHANCEMENT_096.md).
 
 > **Enhancement 094 review candidate — 0.84.0:** Facial Realism and Cinematic Character Graphics. Original rigged roster with true eyelid deformation, bounded blinks, subtle gaze and expressive movement, closer portrait framing and complexion-preserving facial lighting. See [ENHANCEMENT_094.md](ENHANCEMENT_094.md).

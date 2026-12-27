@@ -8229,10 +8229,98 @@ function portraitModel(model,id){
   portraits.set(model,{id,model:derived});return derived;
 }
 
+// 098: identity-specific, bounded bind-space anatomy and fitted armor.
+// Keep all joint locations, indices, UVs, skin weights and animation tracks.
+// Deform the existing surfaces, not the simulation or source model packets.
+const bodyProfiles=Object.freeze({
+  // chest, waist, hips, upper arms, forearms, thighs, calves, head
+  rook:[.95,.93,.97,.88,.83,.96,.92,.96],
+  iven:[.92,.90,.93,.85,.84,.91,.91,.95],
+  nera:[.94,.91,1.02,.86,.85,.98,.91,.96],
+  tarn:[1.01,.98,1.00,.96,.90,1.02,.97,.97],
+  vey:[.93,.92,.96,.89,.85,.94,.92,.95],
+  cairn:[1.02,1.00,1.01,.97,.91,1.02,.98,.97],
+  lumen:[.91,.88,.99,.85,.83,.96,.90,.96],
+  sable:[.95,.91,.98,.89,.86,.97,.93,.95],
+  'rook-field':[.95,.93,.97,.88,.83,.96,.92,.96]
+});
+function bindCenters(model){
+  const centers=[];
+  const visit=(i,parent)=>{const n=model.d.nodes[i],q=parent.map((x,k)=>x+n.translation[k]);centers[i]=q;for(const j of n.children||[])visit(j,q);};
+  visit(0,[0,0,0]);return centers;
+}
+function bodyTransform(a,weights,centers,profile){
+  const [x,y,z]=a,ax=Math.abs(x),out=[0,0,0];
+  // Scale radial distance around each limb's actual bind axis. The end bands
+  // ease back toward 1 so elbows, wrists, knees and boots stay attached.
+  function limb(j,end,amount,bulge){
+    const c=centers[j],d=centers[end].map((v,k)=>v-c[k]),v=a.map((q,k)=>q-c[k]),l=dot(d,d),t=clamp(dot(v,d)/l);
+    const r=v.map((q,k)=>q-d[k]*t),mid=Math.sin(Math.PI*t)**2;
+    const f=1+(amount-1)*(.40+.60*mid)+bulge*Math.sin(2*Math.PI*t)*mid;
+    return a.map((q,k)=>q+(f-1)*r[k]);
+  }
+  function torso(){
+    // Narrow abdominal and belt volumes, retain ribcage and the natural hip
+    // transition; soften front/back bulk without moving the pelvis.
+    const chest=Math.exp(-(((y-1.27)/.145)**2)),waist=Math.exp(-(((y-1.06)/.15)**2)),hip=Math.exp(-(((y-.91)/.13)**2));
+    const collar=ease((1.54-y)/.10),side=ease((ax-.13)/.11);
+    const sx=1+collar*((profile[0]-1)*chest+(profile[1]-1)*waist+(profile[2]-1)*hip);
+    const sz=1+collar*(-.115*chest-.045*waist);
+    const shoulderDrop=-.010*chest*side*collar;
+    return [x*sx,y+shoulderDrop,z*sz];
+  }
+  for(const [j,w] of weights){
+    let b=a;
+    if(j<=2)b=torso();
+    else if(j>=3&&j<=8){
+      const c=centers[3],k=1+(profile[7]-1)*ease((y-c[1])/.07);
+      b=[x*k,c[1]+(y-c[1])*k,z*k];
+    }else if(j===9||j===12)b=limb(j,j+1,profile[5],.026);
+    else if(j===10||j===13)b=limb(j,j+1,profile[6],.055);
+    else if(j===15||j===18){
+      b=limb(j,j+1,profile[3],.040);
+      // Round out the high shoulder pad crown, blending toward its joint.
+      b[1]-=.014*ease((y-centers[j][1])/.055)*ease((ax-.15)/.10);
+    }else if(j===16||j===19)b=limb(j,j+1,profile[4],.038);
+    // feet, gloves, grip and weapon (11/14/17/20/21) are exact.
+    for(let k=0;k<3;k++)out[k]+=w*b[k];
+  }
+  // Numeric guards prevent malformed or unexpected model shapes from
+  // amplifying displacement. The known packet inventory is otherwise intact.
+  if(!out.every(Number.isFinite)||Math.hypot(...out.map((q,k)=>q-a[k]))>.075)return a;
+  return out;
+}
+const bodies=new WeakMap();
+function bodyModel(model,id){
+  const profile=bodyProfiles[id];if(!profile)return model;
+  const prior=bodies.get(model);if(prior?.id===id)return prior.model;
+  const centers=bindCenters(model),primitives=model.primitives.map(p=>{
+    const pos=new Float32Array(p.pos),normal=new Float32Array(p.normal);let changed=false;
+    for(let i=0;i<pos.length;i+=3){
+      const j=i/3*4,weights=[];
+      for(let k=0;k<4;k++)if(p.weight[j+k]>0)weights.push([p.joint[j+k],p.weight[j+k]]);
+      if(weights.every(([j])=>[11,14,17,20,21].includes(j)))continue;
+      const a=Array.from(p.pos.subarray(i,i+3)),b=bodyTransform(a,weights,centers,profile);
+      if(Math.hypot(...b.map((v,k)=>v-a[k]))<1e-7)continue;
+      changed=true;pos.set(b,i);
+      const n=Array.from(p.normal.subarray(i,i+3)),u=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),v=cross(n,u),e=.0006;
+      const q=bodyTransform(a.map((x,k)=>x+u[k]*e),weights,centers,profile),r=bodyTransform(a.map((x,k)=>x+v[k]*e),weights,centers,profile);
+      normal.set(norm(cross(q.map((x,k)=>x-b[k]),r.map((x,k)=>x-b[k]))),i);
+    }
+    if(!changed)return p;
+    const copy={...p,pos,normal};delete copy.mappedNormal;delete copy.portraitTones;
+    if(p.groom)copy.mappedNormal=normal;else{delete copy.gloss;delete copy.mr;}
+    return copy;
+  });
+  const derived={...model,primitives,bodyIdentity:id};
+  bodies.set(model,{id,model:derived});return derived;
+}
+
 function renderMesh(model,bank,lod,pose,step,project,shade,id){
     if(pose.portraitMode)model=portraitModel(model,id);
+    else model=bodyModel(pose.fullBodyArt?portraitModel(model,id):model,id);
     const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
-    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=p.groom?p.groomTones:m.face?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
+    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=p.groom?p.groomTones:(m.face||pose.fullBodyArt)?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
       for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive||p.groom?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
@@ -8250,7 +8338,7 @@ function render({unit,pose,step,fine,sizePx,project,shade}){
   catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
 const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
-const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones,portraitModel,sculptPoint};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones,portraitModel,sculptPoint,bodyModel,bindCenters,bodyTransform};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
 
 // Exact CIN 085 static geometry and downsampled original materials. Generated; do not edit.
@@ -10991,6 +11079,8 @@ const Scene = (() => {
         const pulse=lighting&&lighting.pulse(x,y,attacks,time,lightAngle,tiles);
         const actorLight=baseLight&&{...baseLight,pulse};
         const portrait=studio&&!!view.portraitMode;
+        // Full-figure Armory uses the existing bounded portrait groom + fitted body.
+        if(studio&&!portrait)pose.fullBodyArt=true;
         const stationary=!portrait&&!pulse?.dynamic&&!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
         // Static figures retain their full supersampling. Moving rigged models
         // use a lighter raster target to bound per-frame CPU/pixel work.
@@ -12069,7 +12159,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.85.0';
+const buildNumber = '0.86.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';

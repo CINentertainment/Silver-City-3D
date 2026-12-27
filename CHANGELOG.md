@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.86.0 · Graphics Modernization — Full-body Anatomy and Fitted Armor
+
+- Nine individualized anatomical profiles shape torso, shoulders, armor, limbs and modest head proportions on the existing weighted mesh.
+- Full-figure Armory now reuses the original bounded portrait sculpture and groom. Enhanced field retains exact topology; feet, grip, weapons, rig, clips and source packs remain unchanged.
+- Performance, dedicated Portrait, rules and saves remain intact. No new asset downloads.
+
 # Silver City 3D · Build 0.85.0 · Graphics Modernization — Individualized Portrait Sculpture and Hair
 
 - Nine original portrait variants receive bounded individualized facial geometry, lip shaping, recomputed surface normals, skin tone variation and original directional groom meshes.
