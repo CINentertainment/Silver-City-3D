@@ -1451,7 +1451,7 @@ const Scene = (() => {
   const environmentMeshCache={entries:new Map(),pixels:0,limit:1800000,count:64};
   // Per-vertex light interpolation keeps organic forms smooth while retaining
   // deliberately sharp hard-surface silhouettes. Flat panels still use one ink.
-  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces, pool=actorMeshCache) {
+  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces, pool=actorMeshCache, gpu=false) {
     const figureCache=pool.entries;
     const buffer = globalThis.OffscreenCanvas;
     const canRaster = ctx.drawImage && (buffer || globalThis.document?.createElement);
@@ -1488,6 +1488,8 @@ const Scene = (() => {
       }
       return;
     }
+    const accelerated=gpu&&globalThis.CINGpuMesh?.render(tris,scale,x0,y0,w,h,out);
+    if(!accelerated){
     const pixels=out.createImageData(w,h);
     const data=pixels.data, zBuffer=new Float32Array(w*h).fill(-Infinity);
     for (const [a,b,c,color,vertexColors,surface,texture] of tris) {
@@ -1546,6 +1548,7 @@ const Scene = (() => {
       }
     }
     out.putImageData(pixels,0,0);
+    }
     const entry={image,x:x0/scale,y:y0/scale,width:w/scale,height:h/scale};
     if(key){
       // Cap total surface area as well as entry count on mobile.
@@ -2304,6 +2307,7 @@ const Scene = (() => {
     if (!ctx) return;
     const project = camera(index, studio, view);
     const enhanced = view.detail !== 'performance';
+    const gpu=view.detail==='gpu';
     const resolution = enhanced ? 2 : 1;
     canvas.width = width * resolution;
     canvas.height = height * resolution;
@@ -2463,9 +2467,9 @@ const Scene = (() => {
         const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
         const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
-          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced]):null;
+          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu]):null;
         drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
-          anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces);
+          anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces,actorMeshCache,gpu);
       }
 
       // Static environment sprites use true mesh depth within each object;
@@ -2476,10 +2480,10 @@ const Scene = (() => {
           const lod=art.lod(zoom),anchor=project(x,y,z),m=art.model(id,lod);
           if(!m)return false;
           const projected=(a,b,c)=>{const v=project(x+a,y+b,z+c);return [v[0]-anchor[0],v[1]-anchor[1],v[2]-anchor[2]];};
-          const key=JSON.stringify(['env',id,lod,index,view.orbit??0,zoom,fit,rot,accent]);
+          const key=JSON.stringify(['env',id,lod,index,view.orbit??0,zoom,fit,rot,accent,gpu]);
           const layers=ground?[]:faces,start=layers.length;
           drawFigure(()=>art.render(id,lod,projected,fit,rot,parseInt(accent.slice(1),16))??[],ground?1.5:2,key,ctx,anchor,
-            anchor[2]+fit[1]*.50,opacity,layers,environmentMeshCache);
+            anchor[2]+fit[1]*.50,opacity,layers,environmentMeshCache,gpu);
           if(layers.length===start)return false;
           if(ground){for(const layer of layers){if(layer.image)ctx.drawImage(layer.image,layer.x,layer.y,layer.width,layer.height);else outline(layer.pixels,layer.color,layer.edge);}}
           art.placed(id);return true;

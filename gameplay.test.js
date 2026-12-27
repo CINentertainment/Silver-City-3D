@@ -1391,3 +1391,23 @@ for (const file of ['Play-Silver-City.html','web/silver-city/play/index.html']) 
     assert.match(game.panel.innerHTML,/3\/3/);
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+  test(file+' experimental WebGL2 is opt-in, persisted from Armory and battle, not in gameplay saves',()=>{
+    let game=openGame(file);
+    assert.equal(game.run('sceneDetail'),'enhanced');
+    game.run("menu='cosmetics';render()");
+    assert.match(game.panel.innerHTML,/Preview renderer/);
+    game.change('scene-detail','gpu');
+    assert.equal(game.run('sceneDetail'),'gpu');
+    assert.equal(JSON.parse(game.storage.get('silver-city-battle-camera')).sceneDetail,'gpu');
+    game=openGame(file,game.storage);
+    assert.equal(game.run('sceneDetail'),'gpu');
+    game.click('continue-campaign');game.click('deploy');
+    assert.match(game.panel.innerHTML,/WebGL2 \(experimental\)/);
+    assert.equal(game.checkpoint().sceneDetail,undefined);
+    game.change('scene-detail','bogus');assert.equal(game.run('sceneDetail'),'enhanced');
+    game.change('scene-detail','gpu');assert.equal(game.run('sceneDetail'),'gpu');
+    game.change('scene-detail','performance');assert.equal(game.run('sceneDetail'),'performance');
+  });
+}

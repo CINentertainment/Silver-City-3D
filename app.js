@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.79.0';
+const buildNumber = '0.80.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -145,7 +145,7 @@ function loadCamera() {
   return {
     cameraAngle: Number.isInteger(angle) && angle >= 0 && angle < Scene.angles.length ? angle : 1,
     flatView: saved?.flatView === true,
-    sceneDetail: saved?.sceneDetail === 'performance' ? 'performance' : 'enhanced',
+    sceneDetail: ['performance','gpu'].includes(saved?.sceneDetail) ? saved.sceneDetail : 'enhanced',
     cameraView: normalizeBattleView(saved?.cameraView)
   };
 }
@@ -2488,7 +2488,7 @@ function cosmeticMenu() {
       button('armory-motion','Walk','walk')+button('armory-motion','Idle','idle')+
       button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+button('armory-motion','Focus','focus')+button('armory-motion','Resolve','resolve')+'</div>' : '') +
     '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view. ' + (globalThis.CINRosterData?.edition==='web'?'Browser uses tactical meshes. Desktop includes higher-detail portraits.':'Desktop includes detailed portraits.') + '</p></div>' +
-    '<div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
+    '<div><label>Preview renderer ' + select('scene-detail',option('enhanced','Enhanced',sceneDetail)+option('gpu','WebGL2 (experimental)',sceneDetail)+option('performance','Performance (battle only)',sceneDetail),'Preview renderer')+'</label><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
     '</label><p><strong>Preview</strong><br>' + (E.cosmetics[preview.outfit]?.name ?? 'Standard outfit') +
     ' · ' + (E.cosmetics[preview.effect]?.name ?? 'Standard effect') + '</p>' +
@@ -3419,7 +3419,7 @@ function board(unit) {
     (!flatView ? '<div class="row pan-controls" role="group" aria-label="Pan battlefield">' +
       [['left', '←'], ['up', '↑'], ['down', '↓'], ['right', '→']].map(([direction, icon]) =>
         button('camera-pan', icon, direction, 'aria-label="Pan ' + direction + '"')).join('') + '</div>' : '') +
-    '<label class="scene-detail">3D graphics ' + select('scene-detail', option('enhanced','Enhanced',sceneDetail) +
+    '<label class="scene-detail">3D graphics ' + select('scene-detail', option('enhanced','Enhanced',sceneDetail) + option('gpu','WebGL2 (experimental)',sceneDetail) +
       option('performance','Performance',sceneDetail), '3D graphics quality') + '</label>' +
     battlePaceControls() + audioControls() + tacticalPreferenceControls() + '</details></div>' +
     (threatOverlay && !state.practice ? '<p class="threat-note">Coral outlines show possible enemy move-and-attack reach on the current board.</p>' : '') +
@@ -4314,7 +4314,7 @@ function paintArmoryPreview(canvas, attack = '') {
   const loadout = profile.units[recruit.id];
   stopAnimation = Scene.paintArmory(canvas, armoryAngle, {
     ...recruit, branch: armoryBranch || loadout.branch, tier: !armoryBranch || armoryBranch === loadout.branch ? loadout.tier : 1, gear: loadout.gear, cosmetics: { ...loadout.cosmetics, ...armoryLook }
-  }, attack, { orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace','focus','resolve'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
+  }, attack, { detail:sceneDetail==='gpu'?'gpu':'enhanced', orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace','focus','resolve'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
 }
 
 game.addEventListener('pointerdown', event => {
@@ -4429,8 +4429,8 @@ game.addEventListener('change', event => {
     if (!state && !suspendedBattle && menu==='lab') {editLab(operation,value,dataset.id,checked);render();}
     return;
   }
-  if (operation === 'scene-detail' && state?.phase === 'battle') {
-    sceneDetail = value === 'performance' ? 'performance' : 'enhanced';
+  if (operation === 'scene-detail' && (state?.phase === 'battle' || (!state && menu==='cosmetics'))) {
+    sceneDetail = ['performance','gpu'].includes(value) ? value : 'enhanced';
     saveCamera();
     render();
     return;

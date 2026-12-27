@@ -1,3 +1,11 @@
+# Enhancement 087 playtest — 0.80.0 review candidate
+
+- Export a save; open candidate HTML separately in a real WebGL2-capable browser.
+- In Armory, choose WebGL2 (experimental); compare original Rook with Enhanced at the three zoom presets; preview Walk/attack, rotate and zoom.
+- Battle: compare Enhanced, WebGL2 (experimental), Performance, and flat view. Verify combat, paths, picking, camera, save/reload; verify fallback after disabling acceleration.
+- Native OpenGL ES shader test is not browser hardware verification. Check frame pacing on owner devices before default enablement.
+- Approved channel 86 remains unchanged. Do not publish 087 without owner approval and explicit source upload authorization.
+
 # Enhancement 086 playtest checklist — 0.79.0 review candidate
 
 - Export a save; open the candidate standalone HTML separately.

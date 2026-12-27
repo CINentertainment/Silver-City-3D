@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.80.0 · Graphics Modernization IX — WebGL2 foundation
+
+- Opt-in WebGL2 raster backend for original textured mesh sprites with UV texture atlas and depth tests; existing CPU skinning, projection, world composition and procedural rendering remain.
+- Persist experimental renderer preference from Armory or battlefield, keep Enhanced CPU default and Performance fallback. Bound GPU buffers/textures and retain CPU on unsupported contexts/errors.
+- Native GLES shader parity verification; real browser/device acceptance pending. No gameplay or art changes.
+
 # Silver City 3D · Build 0.79.0 · Graphics Modernization VIII — Environment integration
 
 - Native rendering of six original asset families with desktop tactical/detail and browser tactical LODs.
