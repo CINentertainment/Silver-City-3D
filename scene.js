@@ -1447,11 +1447,12 @@ const Scene = (() => {
   // A small per-actor depth buffer resolves crossing limbs, loose hair and
   // layered clothing. Only its visible rectangle is allocated. Reuse the
   // surface for stationary figures while other actors move on the board.
-  const figureCache = new Map();
-  let cachedPixels = 0;
+  const actorMeshCache={entries:new Map(),pixels:0,limit:3600000,count:80};
+  const environmentMeshCache={entries:new Map(),pixels:0,limit:1800000,count:64};
   // Per-vertex light interpolation keeps organic forms smooth while retaining
   // deliberately sharp hard-surface silhouettes. Flat panels still use one ink.
-  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces) {
+  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces, pool=actorMeshCache) {
+    const figureCache=pool.entries;
     const buffer = globalThis.OffscreenCanvas;
     const canRaster = ctx.drawImage && (buffer || globalThis.document?.createElement);
     function queue(entry) {
@@ -1548,12 +1549,12 @@ const Scene = (() => {
     const entry={image,x:x0/scale,y:y0/scale,width:w/scale,height:h/scale};
     if(key){
       // Cap total surface area as well as entry count on mobile.
-      while(figureCache.size && (cachedPixels+w*h>3600000 || figureCache.size>=80)){
+      while(figureCache.size && (pool.pixels+w*h>pool.limit || figureCache.size>=pool.count)){
         const oldest=figureCache.keys().next().value, prior=figureCache.get(oldest);
-        cachedPixels-=prior.image.width*prior.image.height;
+        pool.pixels-=prior.image.width*prior.image.height;
         figureCache.delete(oldest);
       }
-      if(w*h<=3600000){figureCache.set(key,entry);cachedPixels+=w*h;}
+      if(w*h<=pool.limit){figureCache.set(key,entry);pool.pixels+=w*h;}
     }
     queue(entry);
   }
@@ -2316,6 +2317,13 @@ const Scene = (() => {
       protectedUnits.some(unit => obscuresUnit(project, tile, unit))));
 
     const wallKeys = enhanced && !studio ? new Set(tiles.filter(t => t.wall).map(t => t.x + ',' + t.y)) : null;
+    // Only the tactical field uses the static environment pack. Preserve the
+    // previous renderer for armory, estates, Performance and missing packets.
+    const art=globalThis.CINEnvironment,zoom=view.zoom??1;
+    const artEnabled=Boolean(art&&enhanced&&!studio&&tiles.length>=77&&!['room','camp'].includes(environment?.site)&&
+      Number.isFinite(zoom)&&zoom>=.6&&zoom<=2.5&&ctx.drawImage&&(globalThis.OffscreenCanvas||globalThis.document?.createElement));
+    const rearArt=artEnabled?art.rear(tiles,environment?.site):new Map();
+    const artTiles=artEnabled?new Map(tiles.map(t=>[t.x+','+t.y,t])):null;
     const elevations = new Map(tiles.filter(tile => tile.elevation).map(tile => [tile.x + ',' + tile.y, tile.elevation]));
     const heightAt = ({ x, y }) => elevations.get(x + ',' + y) ?? 0;
 
@@ -2371,7 +2379,7 @@ const Scene = (() => {
       if (!canvas.isConnected) return;
       const time = animate ? Math.min(1, (now - first) / frameDuration) : stillTime;
       const ease = 1 - (1 - time) ** 3;
-      const faces = [];
+      const faces = [],rearPlaced=new Set();
       let projectModel = project;
       let opacity = 1;
       ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
@@ -2460,10 +2468,41 @@ const Scene = (() => {
           anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces);
       }
 
+      // Static environment sprites use true mesh depth within each object;
+      // cache independently from actors. World placement remains decorative.
+      function environmentMesh(id,x,y,z,fit,rot=0,ground=false){
+        if(!artEnabled)return false;
+        try{
+          const lod=art.lod(zoom),anchor=project(x,y,z),m=art.model(id,lod);
+          if(!m)return false;
+          const projected=(a,b,c)=>{const v=project(x+a,y+b,z+c);return [v[0]-anchor[0],v[1]-anchor[1],v[2]-anchor[2]];};
+          const key=JSON.stringify(['env',id,lod,index,view.orbit??0,zoom,fit,rot,accent]);
+          const layers=ground?[]:faces,start=layers.length;
+          drawFigure(()=>art.render(id,lod,projected,fit,rot,parseInt(accent.slice(1),16))??[],ground?1.5:2,key,ctx,anchor,
+            anchor[2]+fit[1]*.50,opacity,layers,environmentMeshCache);
+          if(layers.length===start)return false;
+          if(ground){for(const layer of layers){if(layer.image)ctx.drawImage(layer.image,layer.x,layer.y,layer.width,layer.height);else outline(layer.pixels,layer.color,layer.edge);}}
+          art.placed(id);return true;
+        }catch{return false;}
+      }
+
       // The cap and its bevels form a single opaque block. Queue the connected
       // faces at one depth so small grilles cannot sort behind their own lid.
       function bulkhead(x, y, z, w, d, h, colors) {
         if (w < .89 || d < .89 || h < .15 || opacity < 1) return box(x, y, z, w, d, h, colors);
+        const tx=Math.floor(x),ty=Math.floor(y),tile=artTiles?.get(tx+','+ty);
+        const rearID=rearArt.get(tx+','+ty);
+        // Replace only a plain interior existing full-wall visual; keep a
+        // low solid base and exact blocked footprint, not a new collision.
+        const replacement=tile&&tx>0&&tx<10&&ty>0&&ty<7&&h>=.3&&h<=.72&&Math.abs(z-heightAt(tile))<.03?art.wall(tile,environment?.site):null;
+        if(replacement){
+          const depthFit=replacement==='station-facade'?.30:replacement==='ventilator'?.68:.60;
+          const fit=[w*.90,h*.91,d*depthFit];
+          if(environmentMesh(replacement,x+w/2,y+d*.60,z+h*.10,fit)){
+            box(x,y,z,w,d,h*.12,colors);
+            return;
+          }
+        }
         const depth = project(x + w / 2, y + d / 2, z + h * .62)[2];
         const at = (u, v, rise = h) => project(x + u * w, y + v * d, z + rise);
         const panel = (pixels, color, edge) => faces.push({ pixels, depth, color, edge, opacity });
@@ -2538,6 +2577,11 @@ const Scene = (() => {
             shaft(.17,tower,tower+.08,'#ffd596');
             shaft(.21,tower+.08,tower+.115,front);
           }
+        }
+        if(rearID && tile && Math.abs(z-heightAt(tile))<.03 && h<=.30){
+          const fit=rearID==='utility-light'?[.25,.80,.30]:rearID==='station-facade'?[.90,.66,.23]:
+            rearID==='service-gateway'?[.90,.62,.30]:rearID==='coolant-manifold'?[.88,.48,.52]:[.64,.60,.56];
+          if(environmentMesh(rearID,x+w/2,y+d*.54,z+h+.008,fit))rearPlaced.add(tx+','+ty);
         }
       }
 
@@ -2640,10 +2684,15 @@ const Scene = (() => {
             environment.site==='stabilization-fumegate'?'#473c3c':'#393447'):
           floorColor[Math.floor(x * 3 + y) % floorColor.length];
         const ground = corners(x, y, elevation, 0.025).map(point => project(...point));
-        outline(ground, tile.gridSurge ? '#614524' : tile.pulseMarked ? '#653951' : tint,
-          tile.selected ? '#ffe09b' : tile.gridSurge ? '#ffca69' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664',
-          tile.selected ? 4 : tile.gridSurge || tile.pulseMarked || tile.aim ? 3 : 1);
-        if (enhanced && !studio && !tile.wall && !tile.selected && !tile.path && !tile.aim &&
+        const border=tile.selected ? '#ffe09b' : tile.gridSurge ? '#ffca69' : tile.pulseMarked ? '#ff9cba' : tile.aim === 'attack' ? '#ffa996' : tile.aim === 'aid' ? '#9ee4d1' : tile.aim === 'overwatch' ? '#ffd28b' : tile.threat ? '#d58b82' : tile.path ? '#a891d0' : '#555664';
+        const borderWidth=tile.selected ? 4 : tile.gridSurge || tile.pulseMarked || tile.aim ? 3 : 1;
+        outline(ground, tile.gridSurge ? '#614524' : tile.pulseMarked ? '#653951' : tint,border,borderWidth);
+        const modeled=artEnabled&&art.deck(tile)&&environmentMesh('drainage-deck',x+.5,y+.5,elevation-.006,[.92,.018,.92],0,true);
+        if(modeled){
+          // Static deck remains present beneath units and reachable/selected
+          // cells; reapply the original tactical ink above the depth sprite.
+          outline(ground,tile.path?'#615082aa':null,border,borderWidth);
+        }else if (enhanced && !studio && !tile.wall && !tile.selected && !tile.path && !tile.aim &&
             !tile.threat && !tile.pulseMarked && !tile.gridSurge && !tile.gridControl) {
           deckFinish(tile, ground, elevation, variation);
         }
@@ -2882,6 +2931,15 @@ const Scene = (() => {
       }
 
       opacity = 1;
+      if(artEnabled){
+        for(const [key,id] of rearArt){
+          if(!rearPlaced.has(key)||(id!=='utility-light'&&id!=='service-gateway'))continue;
+          const t=artTiles.get(key);
+          if(!t||fadedWalls.has(t))continue;
+          const [px,py]=project(t.x+.5,t.y+.72,heightAt(t)+.018);
+          light(ctx,px,py,66*zoom,'#e9bd84',.23,.46);
+        }
+      }
       if(enhanced && !studio && !['room','camp'].includes(environment?.site)){
         for(const tile of tiles.filter(t=>t.cover || (t.wall && t.x>0&&t.x<10&&t.y>0&&t.y<7))){
           const [px,py]=project(tile.x+.57,tile.y+.74,heightAt(tile)+.009);

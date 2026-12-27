@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.79.0 · Graphics Modernization VIII — Environment integration
+
+- Native rendering of six original asset families with desktop tactical/detail and browser tactical LODs.
+- UV mapped base-color, approximate normal/metallic-roughness response, emissive lighting and cached depth-rastered geometry.
+- Deterministic visual placement only; original rules, saves, character assets and special sites preserved. Performance and invalid data fall back to legacy scenery.
+- 086 local review candidate, 085 publication authorization pending; approved channel generation 84 unchanged.
+
 # Silver City 3D · Build 0.78.0 · Graphics Modernization VI — Advanced roster
 
 - Integrates all nine original 083 model pairs in desktop, and all nine tactical rigs in browser.

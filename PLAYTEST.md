@@ -1,3 +1,11 @@
+# Enhancement 086 playtest checklist — 0.79.0 review candidate
+
+- Export a save; open the candidate standalone HTML separately.
+- Compare actual 084/086 game screenshots; try Enhanced tactical/zoomed detail, pan and rotate, inspect façades, vents, panels and lights.
+- Move and attack; check path highlights, selection, original special-site markers, controls and saves. Check Performance graphics and owner-device pacing.
+- Browser intentionally uses six tactical assets and reduced texture size; desktop offers 12 LODs.
+- Do not install/promote until owner review and explicit external publication authorization.
+
 # Enhancement 084 playtest checklist — 0.78.0 review candidate
 
 - Export existing save before review. Use the candidate desktop HTML in a separate test browser profile.

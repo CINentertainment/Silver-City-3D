@@ -6,7 +6,7 @@ const game = edition => read('shell.html')
   .replace('/*VISUAL_FINISH*/', () => read('visual-finish.css'))
   .replace('/*ENGINE*/', () => read('engine.js'))
   .replace('/*ROOK_MODELS*/', () => read(edition === 'web' ? 'character-roster-web-data.js' : 'character-roster-data.js'))
-  .replace('/*RIGGED_MODEL*/', () => read('rigged-model.js') + '\n' + read('character-roster.js'))
+  .replace('/*RIGGED_MODEL*/', () => read('rigged-model.js') + '\n' + read('character-roster.js') + '\n' + read(edition === 'web' ? 'environment-web-data.js' : 'environment-data.js') + '\n' + read('environment-models.js'))
   .replace('/*SCENE*/', () => read('scene.js'))
   .replace('/*AUDIO*/', () => read('audio.js'))
   .replace('/*APP*/', () => read('app.js'));
