@@ -1,3 +1,11 @@
+# Enhancement 088 playtest — 0.81.0 review candidate
+
+- Export a save. Open the candidate HTML separately; load detail-roster-088.json from Armory in a WebCrypto-capable browser. Select Armor/Portrait and compare to Use standard roster.
+- Inspect all eligible recruits and Rook Field Coat; preview Walk, Idle, Ready, Brace, Focus, Resolve and attack; rotate/zoom; compare WebGL2 (experimental) and Enhanced.
+- Confirm tactical battle views and existing gear/looks, Performance mode, progression and save/reload remain unaffected. Corrupt/incorrect pack must reject. Pack reload is manual; not persisted to player saves.
+- Integrated Studio 1.40.0 currently accepts manual pack selection but cannot serve its hosted URL; standalone Node fixed path is qualified. Browser hardware performance remains pending.
+- Approved generation 87 stays active until owner approval and explicit publication authorization.
+
 # Enhancement 087 playtest — 0.80.0 review candidate
 
 - Export a save; open candidate HTML separately in a real WebGL2-capable browser.

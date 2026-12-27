@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.81.0 · Graphics Modernization X — Detail roster
+
+- Nine original refined high-detail close-up models; face, proportions, material and idle motion refinements. 512px banks in a separately loadable immutable data file.
+- SHA-256 pinned explicit import, bounded lazy model cache, per-model and standard roster fallback, same-origin fixed Node asset path. Studio hosted pack route requires a separate change.
+- Original tactical and desktop default assets, gameplay/save schema and procedural fallback preserved. Actual native visual validation; browser/GPU-device acceptance pending.
+
 # Silver City 3D · Build 0.80.0 · Graphics Modernization IX — WebGL2 foundation
 
 - Opt-in WebGL2 raster backend for original textured mesh sprites with UV texture atlas and depth tests; existing CPU skinning, projection, world composition and procedural rendering remain.

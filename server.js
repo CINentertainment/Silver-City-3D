@@ -6,6 +6,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { createHash, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
+const detailPin=require('./detail-pack-pin.js');
 
 const derive = promisify(scrypt);
 const route = '/silver-city/play/';
@@ -32,6 +33,8 @@ async function readBody(req, limit) {
 }
 
 function createServer({ database, origin, page, publicSignup = false }) {
+  const detailPath=route+"assets/"+detailPin.file;
+  const detailFile=path.join(__dirname,"web/silver-city/play/assets",detailPin.file);
   const address = new URL(origin);
   const secure = address.protocol === 'https:';
   if (!secure && !(address.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(address.hostname))) {
@@ -77,6 +80,13 @@ function createServer({ database, origin, page, publicSignup = false }) {
           'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
           'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         }).end(page);
+        return;
+      }
+      if (req.method === 'GET' && pathname === detailPath) {
+        let bytes;
+        try { bytes=fs.readFileSync(detailFile); } catch { return send(404,{error:'Detail pack unavailable.'}); }
+        if(bytes.length!==detailPin.bytes||digest(bytes)!==detailPin.sha256)return send(503,{error:'Detail pack invalid.'});
+        res.writeHead(200,{'Content-Type':'application/json','Content-Length':bytes.length,'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'}).end(bytes);
         return;
       }
       if (!pathname?.startsWith(api)) return send(404, { error: 'Page not found.' });

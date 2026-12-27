@@ -67,3 +67,13 @@ test('Account sessions isolate checkpoints and reject stale device writes', asyn
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('only the exact public immutable detail asset is served, with matching digest and no arbitrary path access', async()=>{
+  const pin=require('./detail-pack-pin'),crypto=require('node:crypto'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'silver-detail-'));
+  const server=createServer({database:path.join(dir,'detail.sqlite'),origin:'http://127.0.0.1',page:'<title>Silver City</title>'});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/silver-city/play/assets/';
+  try{const r=await fetch(base+pin.file);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/immutable/);
+    const b=Buffer.from(await r.arrayBuffer());assert.equal(b.length,pin.bytes);assert.equal(crypto.createHash('sha256').update(b).digest('hex'),pin.sha256);
+    assert.equal((await fetch(base+'arbitrary.json')).status,404);assert.equal((await fetch(base+'%2e%2e%2fserver.js')).status,404);
+  }finally{await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
+});

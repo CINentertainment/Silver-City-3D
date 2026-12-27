@@ -82,15 +82,24 @@ function prepareMaterial(p,bank){
   for(let i=0;i<n;i++){const j=i*3,N=Array.from(p.normal.subarray(j,j+3)),T0=Array.from(tangent.subarray(j,j+3)),q=dot(N,T0),T=norm(T0.map((v,k)=>v-N[k]*q)),B0=cross(N,T),B=B0.map(x=>x*(dot(B0,Array.from(bitangent.subarray(j,j+3)))<0?-1:1)),s=sample(bank,p.tex,p.uv[i*2],p.uv[i*2+1]),nx=(s[3]/127.5-1)*p.normalScale,ny=(s[4]/127.5-1)*p.normalScale,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny));mapped.set(norm(N.map((v,k)=>v*nz+T[k]*nx+B[k]*ny)),j);gloss[i]=p.emissive?2:clamp((1-p.rough*s[5]/255)*.8+p.metal*s[6]/255*.2);}
   p.mappedNormal=mapped;p.gloss=gloss;
 }
-function render({unit,pose,step,fine,sizePx,project,shade}){
-  const id=modelKey(unit),requested=lodFor(fine,sizePx),lod=root.CINRosterData?.edition==='web'?'tactical':requested,key=id+':'+lod,model=id&&get(id,lod);if(!model){counts.fallback++;return null;}
-  try{const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength,m.expression),triangles=[],bank=getMaps();if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
+function renderMesh(model,bank,lod,pose,step,project,shade){
+    const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength,m.expression),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
     for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i],p.tex));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
       for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j],p.tex));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
-    need(triangles.length>0,'Empty raster');counts[lod]++;return triangles;
-  }catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
+    need(triangles.length>0,'Empty raster');return triangles;
+
+}
+function render({unit,pose,step,fine,sizePx,project,shade}){
+  const id=modelKey(unit),requested=lodFor(fine,sizePx),lod=root.CINRosterData?.edition==='web'?'tactical':requested,key=id+':'+lod;
+  if(id&&requested==='closeup'){
+    const extra=root.CINDetail?.get(id);
+    if(extra)try{const tris=renderMesh(extra.model,extra.bank,'closeup',pose,step,project,shade);root.CINDetail.drawn();counts.closeup++;return tris;}catch(e){root.CINDetail.fail(id);}
+  }
+  const model=id&&get(id,lod);if(!model){counts.fallback++;return null;}
+  try{const tris=renderMesh(model,getMaps(),lod,pose,step,project,shade);counts[lod]++;return tris;}
+  catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
 const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
 const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

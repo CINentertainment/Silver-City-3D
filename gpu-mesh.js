@@ -45,7 +45,7 @@ function prepare(tris,scale,x0,y0,w,h){
   for(let i=0;i<3;i++){const p=t[i];if(!p||p.length<3||!p.every(Number.isFinite))return null;low=Math.min(low,p[2]);high=Math.max(high,p[2]);}
   const tex=t[6];if(tex){if(bank&&bank!==tex[3])return null;bank=tex[3];}
  }
- if(!bank||![32,128,256].includes(bank.s)||bank.plane!==bank.s*bank.s||!bank.raw||bank.raw.length%(7*bank.plane)!==0)return null;
+ if(!bank||![32,128,256,512].includes(bank.s)||bank.plane!==bank.s*bank.s||!bank.raw||bank.raw.length%(7*bank.plane)!==0)return null;
  const count=bank.raw.length/(7*bank.plane);if(count<1||count>8)return null;
  const verts=new Float32Array(tris.length*30),span=high-low;let o=0;
  for(const t of tris){

@@ -2467,7 +2467,7 @@ const Scene = (() => {
         const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
         const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
-          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu]):null;
+          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu,globalThis.CINDetail?.status().revision??0]):null;
         drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
           anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces,actorMeshCache,gpu);
       }

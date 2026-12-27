@@ -36,7 +36,7 @@ test('rear plan only uses existing plain blocked cells, never objectives, and is
 });
 test('new generated offline builds include exact respective packs within document budget',()=>{
  for(const [f,p,max] of [['Play-Silver-City.html','environment-data.js',4*1024*1024],['web/silver-city/play/index.html','environment-web-data.js',2*1024*1024-1024]]){
-  const h=source(f);assert.ok(h.includes(source(p))&&h.includes(source('environment-models.js'))&&h.includes("const buildNumber = '0.80.0'"));assert.ok(Buffer.byteLength(h)<max);
+  const h=source(f);assert.ok(h.includes(source(p))&&h.includes(source('environment-models.js'))&&h.includes("const buildNumber = '0.81.0'"));assert.ok(Buffer.byteLength(h)<max);
  }
  assert.doesNotMatch(source('environment-models.js'),/\bfetch\s*\(|XMLHttpRequest|https?:\/\/|\beval\(/);
 });
