@@ -1528,8 +1528,17 @@ const Scene = (() => {
           }
           let red=r0+dr1*u+dr2*v+material,green=g0+dg1*u+dg2*v+material,blue=b0+db1*u+db2*v+material;
           if(texture){const U=tuv[0]+(tu[0]-tuv[0])*u+(tv[0]-tuv[0])*v,V=tuv[1]+(tu[1]-tuv[1])*u+(tv[1]-tuv[1])*v;
-            const tx=Math.floor((U-Math.floor(U))*ts),ty=Math.floor((V-Math.floor(V))*ts),idx=texBase+ty*ts+tx;
-            red*=bank.raw[idx]/255;green*=bank.raw[idx+plane]/255;blue*=bank.raw[idx+2*plane]/255;
+            const tx=(U-Math.floor(U))*ts,ty=(V-Math.floor(V))*ts,ix=Math.floor(tx),iy=Math.floor(ty),idx=texBase+iy*ts+ix;
+            if(texture[5]){
+              // Static desktop close-ups sample four wrapped texels. Moving
+              // actors keep the bounded nearest-texel fast path.
+              const right=texBase+iy*ts+(ix+1)%ts,bottom=texBase+((iy+1)%ts)*ts+ix,diagonal=texBase+((iy+1)%ts)*ts+(ix+1)%ts;
+              const fx=tx-ix,fy=ty-iy,a=(1-fx)*(1-fy),b=fx*(1-fy),c=(1-fx)*fy,d=fx*fy;
+              const raw=bank.raw;
+              red*=(a*raw[idx]+b*raw[right]+c*raw[bottom]+d*raw[diagonal])/255;
+              green*=(a*raw[idx+plane]+b*raw[right+plane]+c*raw[bottom+plane]+d*raw[diagonal+plane])/255;
+              blue*=(a*raw[idx+2*plane]+b*raw[right+2*plane]+c*raw[bottom+2*plane]+d*raw[diagonal+2*plane])/255;
+            }else{red*=bank.raw[idx]/255;green*=bank.raw[idx+plane]/255;blue*=bank.raw[idx+2*plane]/255;}
           }
           data[4*i]=red;data[4*i+1]=green;data[4*i+2]=blue;data[4*i+3]=255;
         }
@@ -1627,7 +1636,7 @@ const Scene = (() => {
     // Warm key, cool sky fill and a narrow violet edge light. Material gloss
     // is deliberately stronger on enamel and steel than on skin and fabric.
     const colors = new Map();
-    function shade(color,n,gloss){
+    function shade(color,n,gloss,material){
       let rgb=colors.get(color);
       if(rgb===undefined){rgb=parseInt(color.slice(1),16);colors.set(color,rgb);}
       if(gloss===2)return rgb;
@@ -1636,17 +1645,17 @@ const Scene = (() => {
       const [x,y,z]=unit3(rotate(n));
       const key=Math.max(0,-.55*x+.59*y+.59*z);
       const fill=Math.max(0,.62*x+.53*y+.37*z);
-      const ambient=.43+.15*Math.max(0,z)+.065*Math.max(0,-y);
+      const ambient=.39+.17*Math.max(0,z)+.075*Math.max(0,-y);
       const rim=Math.max(0,.86*x-.40*y+.32*z)**3;
       // A broad fabric/skin response and sharper, anisotropic-looking
       // enamel/steel highlights; never change emissive interface inks.
       const reflect=Math.max(0,-.27*x+.81*y+.52*z);
-      const sheen=(gloss||0)*100*reflect**(9+gloss*17);
+      const sheen=(gloss||0)*(material===3?55:material===2?112:76)*reflect**(material===3?8:9+(gloss||0)*17);
       const bounce=Math.max(0,.18*x+.63*y-.75*z)*.075;
-      const diffuse=ambient+.72*key+.24*fill+bounce;
-      const r=Math.min(255,(rgb>>16)*diffuse+rim*28+sheen+key*10+3);
-      const g=Math.min(255,((rgb>>8)&255)*diffuse+rim*38+sheen+key*5+4);
-      const b=Math.min(255,(rgb&255)*(diffuse+.045)+rim*54+sheen+fill*10+5);
+      const diffuse=ambient+.77*key+.28*fill+bounce;
+      const r=Math.min(255,(rgb>>16)*diffuse+rim*19+sheen+key*9+3);
+      const g=Math.min(255,((rgb>>8)&255)*diffuse+rim*29+sheen+key*5+4);
+      const b=Math.min(255,(rgb&255)*(diffuse+.045)+rim*43+sheen+fill*10+5);
       return (r<<16)|(g<<8)|Math.floor(b);
     }
     function panel(points,color,gloss=.08){
@@ -1758,7 +1767,7 @@ const Scene = (() => {
       vey:'#d2a07e',cairn:'#c58f68',sable:'#d4a391',lumen:'#a67158'})[id]||'#c49077';
     const hair=({rook:'#462a32',iven:'#c3d6e4',nera:'#392039',tarn:'#5e443a',vey:'#583545',
       cairn:'#48312b',sable:'#763753',lumen:'#422538'})[id]||'#352636';
-    const style=unit.appearance?.hair||({nera:'long',lumen:'braid',tarn:'crop',cairn:'crop',sable:'crest'})[id]||'sweep';
+    const style=unit.appearance?.hair||(id==='rook'&&outfit==='rookfield'?'crop':null)||({nera:'long',lumen:'braid',tarn:'crop',cairn:'crop',sable:'crest'})[id]||'sweep';
     const waist=slim?70:heavy?90:77, chest=slim?99:heavy?126:108;
     const stance=heavy?90:slim?67:76;
     const hipWidth=slim?94:heavy?105:96;
@@ -2446,7 +2455,7 @@ const Scene = (() => {
         const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
         const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
-          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,boss,angle,sizePx,pitch,fine,enhanced]):null;
+          unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced]):null;
         drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss),scale,key,ctx,
           anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces);
       }
@@ -2891,6 +2900,7 @@ const Scene = (() => {
         const unit = tile.actor;
         let [x, y, z, motion] = position(unit, ease);
         const pose = battlePose(unit, attacks, time);
+        if(!studio&&tile.active&&unit.side==='ally')pose.expression='focus';
         if(studio&&Number.isInteger(view.previewClip)){pose.previewClip=view.previewClip;pose.previewTime=time;}
         x += pose.x;
         y += pose.y;
@@ -2899,7 +2909,8 @@ const Scene = (() => {
         const scale = (sy - project(x + .5, y + .5, z + 1)[1]) / size;
         if(enhanced){
           const [tx,ty]=project(x+.72,y+.68,z+.004);
-          light(ctx,tx,ty+2,(studio?20:26)*scale,'#03050c',.42,studio?.17:.32);
+          light(ctx,tx,ty+2,(studio?24:30)*scale,'#03050c',.36,studio?.17:.32);
+          light(ctx,sx,sy+1,(studio?13:16)*scale,'#020308',.48,studio?.12:.24);
           light(ctx,sx-5*scale,sy+1,11*scale,'#02040a',.76,.29);
           light(ctx,sx+5*scale,sy+1,11*scale,'#02040a',.76,.29);
         }
@@ -3244,7 +3255,7 @@ const Scene = (() => {
 
   function paintArmory(canvas, angle, recruit, playAttack, view = {}) {
     const actor = { ...recruit, x: 5, y: 4, side: 'ally' };
-    const clips={walk:0,idle:2,ready:3,brace:4};
+    const clips={walk:0,idle:2,ready:3,brace:4,focus:5,resolve:6};
     if(Object.hasOwn(clips,playAttack)){
       const allowed=globalThis.CINRoster?.eligible(actor,false,true);
       const animate=allowed&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

@@ -29,8 +29,19 @@ function parse(bytes){
   const clips=d.animations.map(a=>{need(a.channels.length<=17,'Clip budget');return {name:a.name,channels:a.channels.map(c=>{const s=a.samplers[c.sampler],kind=c.target.path,j=c.target.node;need(s.interpolation==='LINEAR'&&['rotation','translation'].includes(kind)&&j>=0&&j<17,'Unsupported track');const t=data(s.input,1,[5126]),dim=kind==='rotation'?4:3,out=data(s.output,dim,[5126]);need(t.length>=2&&t[0]===0&&t[t.length-1]===1&&t.every((v,i)=>i===0||v>t[i-1])&&out.length===t.length*dim,'Invalid animation track');return {j,kind,t,out,dim};})};});
   need(clips.map(c=>c.name).join('|')==='Walk cycle|Sword wind-up and strike|Brace','Unexpected animation clips');return {d,primitives,inverse,clips,vertices,triangles};
 }
-function localPose(model,clip=-1,time=0,strength=1){const nodes=model.d.nodes.slice(0,17),local=nodes.map(n=>({t:n.translation.slice(),q:n.rotation.slice()}));if(clip>=0){for(const c of model.clips[clip].channels){const t=clamp(time);let k=0;while(k<c.t.length-2&&c.t[k+1]<t)k++;const f=(t-c.t[k])/(c.t[k+1]-c.t[k]),a=Array.from(c.out.subarray(k*c.dim,(k+1)*c.dim)),b=Array.from(c.out.subarray((k+1)*c.dim,(k+2)*c.dim));const val=c.kind==='rotation'?slerp(a,b,f):a.map((v,i)=>v+(b[i]-v)*f),node=local[c.j];if(c.kind==='rotation')node.q=slerp(node.q,val,strength);else node.t=node.t.map((v,i)=>v+(val[i]-v)*strength);}}
-  const w=[];function walk(j,parent){w[j]=mul(parent,trs(local[j].t,local[j].q));for(const child of nodes[j].children??[])walk(child,w[j]);}walk(0,I());return w.map((a,j)=>mul(a,model.inverse.subarray(j*16,j*16+16)));}
+function localPose(model,clip=-1,time=0,strength=1,expression=null){
+  const nodes=model.d.nodes.slice(0,model.inverse.length/16),local=nodes.map(n=>({t:n.translation.slice(),q:n.rotation.slice()}));
+  function apply(index,phase,amount,facialOnly=false){if(index<0||!model.clips[index])return;for(const c of model.clips[index].channels){
+    if(facialOnly&&!['jaw','browL','browR','eyeL','eyeR'].includes(nodes[c.j].name))continue;
+    const t=clamp(phase);let k=0;while(k<c.t.length-2&&c.t[k+1]<t)k++;
+    const f=(t-c.t[k])/(c.t[k+1]-c.t[k]),a=Array.from(c.out.subarray(k*c.dim,(k+1)*c.dim)),b=Array.from(c.out.subarray((k+1)*c.dim,(k+2)*c.dim));
+    const val=c.kind==='rotation'?slerp(a,b,f):a.map((v,i)=>v+(b[i]-v)*f),node=local[c.j];
+    if(c.kind==='rotation')node.q=slerp(node.q,val,amount);else node.t=node.t.map((v,i)=>v+(val[i]-v)*amount);
+  }}
+  apply(clip,time,strength);if(expression)apply(expression.clip,expression.time,expression.strength??1,true);
+  const w=[];function walk(j,parent){w[j]=mul(parent,trs(local[j].t,local[j].q));for(const child of nodes[j].children??[])walk(child,w[j]);}
+  walk(0,I());return w.map((a,j)=>mul(a,model.inverse.subarray(j*16,j*16+16)));
+}
 function motion(pose,step){if(pose.crouch>.001)return {clip:2,time:clamp(pose.crouch/.16),strength:1};if(Math.abs(pose.weapon)>1e-4)return {clip:1,time:clamp(.5+pose.weapon/2.2),strength:1};const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift));if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude};return {clip:-1,time:0,strength:1};}
 const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0};
 function get(lod){if(models.has(lod))return models.get(lod);if(failed.has(lod))return null;try{const a=root.CINRookModels?.[lod];need(a&&typeof a.base64==='string'&&a.base64.length<=2700000,'Model absent');const bytes=assetBytes(a);need(bytes.length===a.bytes,'Unexpected byte count');const m=parse(bytes);need(m.vertices===a.vertices&&m.triangles===a.triangles,'Unexpected asset metrics');models.set(lod,m);return m;}catch(e){failed.add(lod);return null;}}

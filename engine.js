@@ -297,6 +297,7 @@
     Math.max(0, Math.min(promotionMax, unit.promotion)) : 0;
 
   const cosmetics = {
+    rookfield: { name: 'Rook Field Coat & Crop', slot: 'outfit', cost: 0, recruit: 'rook', colors: ['#b7c7dc','#23263b','#43566c'] },
     signalweave: { name: 'Signalweave Coat', slot: 'outfit', cost: 45, colors: ['#b892df','#3d3158','#775fa4'] },
     copperfield: { name: 'Copperfield Armor', slot: 'outfit', cost: 45, colors: ['#d69d66','#513b39','#987050'] },
     harborblue: { name: 'Harbor Blue Uniform', slot: 'outfit', cost: 45, colors: ['#83b2cd','#253c57','#507492'] },
@@ -327,7 +328,7 @@
 
   function equipCosmetic(profile, recruit, slot, id) {
     if (!Object.hasOwn(profile.units, recruit) || !['outfit', 'effect'].includes(slot)) return false;
-    if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== slot)) return false;
+    if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== slot || (cosmetics[id]?.recruit && cosmetics[id].recruit!==recruit))) return false;
     const unit = profile.units[recruit];
     unit.cosmetics ??= {};
     unit.cosmetics[slot] = id;
@@ -339,7 +340,7 @@
     if (!unit || !['1', '2'].includes(slot)) return false;
     for (const type of ['outfit', 'effect']) {
       const id = look[type];
-      if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== type)) return false;
+      if (id && (!profile.cosmeticsOwned.includes(id) || cosmetics[id]?.slot !== type || (cosmetics[id]?.recruit && cosmetics[id].recruit!==recruit))) return false;
     }
     unit.looks ??= {};
     unit.looks[slot] = { outfit: look.outfit || '', effect: look.effect || '' };

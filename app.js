@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.77.0';
+const buildNumber = '0.78.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -246,8 +246,8 @@ function readBackup(text) {
     value.every(key => typeof key === 'string' && Object.hasOwn(catalog, key));
   const numbers = value => entries(value, count);
   const optional = (value, valid) => value === undefined || valid(value);
-  const look = value => entries(value, (id, slot) => ['outfit', 'effect'].includes(slot) &&
-    (id === '' || (typeof id === 'string' && Object.hasOwn(E.cosmetics, id) && E.cosmetics[id].slot === slot)));
+  const look = (value,recruit) => entries(value, (id, slot) => ['outfit', 'effect'].includes(slot) &&
+    (id === '' || (typeof id === 'string' && Object.hasOwn(E.cosmetics, id) && E.cosmetics[id].slot === slot && (!E.cosmetics[id].recruit||E.cosmetics[id].recruit===recruit))));
 
   const recruits = [...E.recruits, ...E.summonPool];
   // Vey's default loadout is supplied by the same migration used for browser saves.
@@ -263,8 +263,8 @@ function readBackup(text) {
     list(unit.skills, E.skills) && unit.skills.every(name => !E.isTechnique(name)) && list(unit.traits, E.traits) && list(unit.unlocked, E.traits) &&
     list(unit.items, E.items) && optional(unit.deployed, value => typeof value === 'boolean') &&
     optional(unit.promotion, value => count(value) && value <= E.promotionMax) &&
-    optional(unit.cosmetics, look) &&
-    optional(unit.looks, value => entries(value, (entry, slot) => ['1', '2'].includes(slot) && look(entry)));
+    optional(unit.cosmetics, value=>look(value,id)) &&
+    optional(unit.looks, value => entries(value, (entry, slot) => ['1', '2'].includes(slot) && look(entry,id)));
   const validGlasslineRun=(run,id)=>{
     const mission=E.missionFor(id),summary=run.summary;
     if(mission?.fieldPack||mission?.logisticsPack)return run.difficulty===mission.difficulty&&!run.cosmetic&&E.validFieldPackSummary(summary,mission,run.won);
@@ -2443,7 +2443,7 @@ function cosmeticMenu() {
   const selector = select('style-recruit', roster.map(recruit =>
     option(recruit.id, recruit.name, unit.id)).join(''), 'Style recruit');
   const previewSelected = (slot, id) => (armoryLook[slot] ?? equipped[slot]) === id;
-  const cards = Object.entries(E.cosmetics).map(([id, item]) => {
+  const cards = Object.entries(E.cosmetics).filter(([,item])=>!item.recruit||item.recruit===unit.id).map(([id, item]) => {
     const owned = profile.cosmeticsOwned.includes(id);
     const active = equipped[item.slot] === id;
     const preview = item.slot === 'outfit' ? portrait(unit, id) :
@@ -2457,14 +2457,14 @@ function cosmeticMenu() {
         profile.styleTokens < item.cost ? 'disabled' : '');
     return '<section class="panel cosmetic-card"><div class="recruit-header">' + preview +
       '<div><h3>' + item.name + '</h3><small>' + (item.slot === 'outfit' ? 'Outfit' : 'Weapon effect') +
-      ' · All weapon branches</small></div></div>' +
+      (item.recruit?' · Rook only':' · All weapon branches')+'</small></div></div>' +
       '<div class="row">' + button('style-preview', previewSelected(item.slot, id) ? 'Previewing' : 'Try on', id) +
       action + '</div>' +
       (item.price ? '<p class="muted direct-price">Planned direct purchase ' + item.price + '</p>' : '') + '</section>';
   }).join('');
   return '<section class="panel briefing"><div class="row spread"><h2>Armory</h2>' +
     '<div class="credit-balance"><strong>' + profile.styleTokens + '</strong> Style Tokens</div></div>' +
-    '<p>Earn Style Tokens through mission clears and side quests. Unlock once and equip on any recruit.</p>' +
+    '<p>Earn Style Tokens through mission clears and side quests. Unlock shared looks once; character-specific looks are marked.</p>' +
     '<section class="collection"><div><h3>Nightwatch Collection</h3><p>Asymmetric field coat and silver shoulder trim. Pair with Violet Flare.</p></div>' +
     button('style-collection', 'Try full look', '', 'class="primary"') +
     button('silhouette-compare', compareSilhouettes ? 'Close silhouette check' : 'Compare silhouettes') + '</section>' +
@@ -2486,8 +2486,8 @@ function cosmeticMenu() {
     (globalThis.CINRoster?.eligible({...unit,branch,tier:branch===loadout.branch?loadout.tier:1,gear:loadout.gear,cosmetics:{...equipped,...armoryLook}},false,true) ?
       '<div class="row" role="group" aria-label="Rigged animation previews">'+
       button('armory-motion','Walk','walk')+button('armory-motion','Idle','idle')+
-      button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+'</div>' : '') +
-    '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view.</p></div>' +
+      button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+button('armory-motion','Focus','focus')+button('armory-motion','Resolve','resolve')+'</div>' : '') +
+    '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view. ' + (globalThis.CINRosterData?.edition==='web'?'Browser uses tactical meshes. Desktop includes higher-detail portraits.':'Desktop includes detailed portraits.') + '</p></div>' +
     '<div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
     '</label><p><strong>Preview</strong><br>' + (E.cosmetics[preview.outfit]?.name ?? 'Standard outfit') +
@@ -4314,7 +4314,7 @@ function paintArmoryPreview(canvas, attack = '') {
   const loadout = profile.units[recruit.id];
   stopAnimation = Scene.paintArmory(canvas, armoryAngle, {
     ...recruit, branch: armoryBranch || loadout.branch, tier: !armoryBranch || armoryBranch === loadout.branch ? loadout.tier : 1, gear: loadout.gear, cosmetics: { ...loadout.cosmetics, ...armoryLook }
-  }, attack, { orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
+  }, attack, { orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace','focus','resolve'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
 }
 
 game.addEventListener('pointerdown', event => {
@@ -5058,7 +5058,7 @@ game.addEventListener('click', event => {
         if (!save()) hubNotice += ' Save unavailable this session.';
       }
     }
-    if (action === 'style-preview' && Object.hasOwn(E.cosmetics, value)) {
+    if (action === 'style-preview' && Object.hasOwn(E.cosmetics, value) && (!E.cosmetics[value].recruit||E.cosmetics[value].recruit===styleRecruit)) {
       armoryLook[E.cosmetics[value].slot] = value;
     }
     if (action === 'style-collection' && menu === 'cosmetics') {
@@ -5084,7 +5084,7 @@ game.addEventListener('click', event => {
       armoryOrbit = 0;
       armoryZoom = 1.6;
     }
-    if (action === 'armory-motion' && ['walk','idle','ready','brace'].includes(value)) armoryAttack=value;
+    if (action === 'armory-motion' && ['walk','idle','ready','brace','focus','resolve'].includes(value)) armoryAttack=value;
     if (action === 'armory-attack' || action === 'armory-spirit') {
       const recruit = E.roster(profile).find(unit => unit.id === styleRecruit);
       armoryAttack = action === 'armory-spirit' ? 'spirit' : 'weapon';
@@ -5104,7 +5104,7 @@ game.addEventListener('click', event => {
       hubNotice = 'Look ' + value + ' equipped.';
       if (!save()) hubNotice += ' Save unavailable this session.';
     }
-    if (action === 'style-unlock' && E.unlockCosmetic(profile, value)) {
+    if (action === 'style-unlock' && E.cosmetics[value] && (!E.cosmetics[value].recruit||E.cosmetics[value].recruit===styleRecruit) && E.unlockCosmetic(profile, value)) {
       const item = E.cosmetics[value];
       E.equipCosmetic(profile, styleRecruit, item.slot, value);
       delete armoryLook[item.slot];

@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.78.0 · Graphics Modernization VI — Advanced roster
+
+- Integrates all nine original 083 model pairs in desktop, and all nine tactical rigs in browser.
+- Adds focus/resolve previews and pose overlays; Rook-only field coat/crop cosmetic.
+- Refines character lighting, soft contact shadows and static desktop texture filtering; keeps bounded lazy decode/cache and procedural fallback.
+- Preserves gameplay rules and existing save schema; browser remains under approved Studio document bound.
+
 # Silver City 3D · Build 0.77.0 · Graphics Modernization V — Original textured roster
 
 - Four starter characters, eight original 081-derived quantized skinned meshes, five clips each, shared 256px runtime copies of original maps, CPU normal/metallic-roughness response and UV base-color sampling.

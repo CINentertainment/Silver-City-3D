@@ -1,3 +1,13 @@
+# Enhancement 084 playtest checklist — 0.78.0 review candidate
+
+- Export existing save before review. Use the candidate desktop HTML in a separate test browser profile.
+- Check original four and Vey/Gun, Cairn/Hammer, Lumen/Gun, Sable/Sword as available; unsupported variants preserve procedural appearance.
+- In Armory try and unlock Rook Field Coat & Crop, equip, save look, reset, restore, and reload. It is free and Rook-only.
+- Review Focus and Resolve at portrait zoom, and walk, attack, idle, ready, brace; use reduced motion if preferred.
+- Play a battle with selected active actor and attacks, switch Performance, export/import a backup. Check save continuity and frame pacing on your actual machine.
+- Compare browser tactical portrait with desktop high-detail portrait. The former intentionally uses tactical geometry to fit Studio’s audit bound.
+- Owner visual acceptance remains pending. Do not promote before approval.
+
 # Enhancement 082 playtest checklist — 0.77.0 review candidate
 
 - Export existing save; open candidate standalone HTML without overwriting approved local installation.

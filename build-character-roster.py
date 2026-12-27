@@ -1,4 +1,4 @@
-"""Build compact offline runtime models from the exact Enhancement 081 GLBs.
+"""Build compact offline runtime models from the exact Enhancement 083 GLBs.
 Requires Python, NumPy and Pillow (build time only). No network resources.
 The original GLBs remain unmodified; the game copies are quantized and mapped.
 """
@@ -36,7 +36,7 @@ def build(path,row):
     raw=path.read_bytes();assert digest(raw)==row['sha256']
     n,=struct.unpack_from('<I',raw,12)
     d=json.loads(raw[20:20+n]);buf=raw[28+n:]
-    assert d['asset']['version']=='2.0' and len(d['skins'])==1 and len(d['nodes'])==18
+    assert d['asset']['version']=='2.0' and len(d['skins'])==1 and len(d['nodes'])==23 and d['skins'][0]['joints']==list(range(22))
     def get(i):
         a=d['accessors'][i];v=d['bufferViews'][a['bufferView']]
         dt={5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[a['componentType']]
@@ -46,7 +46,7 @@ def build(path,row):
     materials=[]
     for m in d['materials']:
         p=m['pbrMetallicRoughness'];rgb=''.join(f'{round(x*255):02x}' for x in p['baseColorFactor'][:3])
-        # 081 has one texture group per material, with 3 consecutive map indices.
+        # 083 has one texture group per material, with 3 consecutive map indices.
         idx=p['baseColorTexture']['index']; assert idx%3==0
         assert p['metallicRoughnessTexture']['index']==idx+2 and m['normalTexture']['index']==idx+1
         materials.append(dict(color='#'+rgb,rough=p['roughnessFactor'],metal=p['metallicFactor'],normal=m['normalTexture'].get('scale',1),emissive=bool(m.get('emissiveFactor')),double=m.get('doubleSided',False),tex=idx//3))
@@ -54,7 +54,7 @@ def build(path,row):
     for m in d['meshes'][0]['primitives']:
         a=m['attributes'];p=get(a['POSITION']);norm=get(a['NORMAL']).copy();j=get(a['JOINTS_0']);w=get(a['WEIGHTS_0']);uv=get(a['TEXCOORD_0']);ind=get(m['indices']).flatten().astype('int32')
         assert np.max(np.abs(p*POS_SCALE))<32767 and np.max(np.abs(uv*UV_SCALE))<32767
-        assert not np.any(w[:,2:]) and np.all(w[:,0].astype('int32')+w[:,1]==255) and np.max(j)<17
+        assert not np.any(w[:,2:]) and np.all(w[:,0].astype('int32')+w[:,1]==255) and np.max(j)<22
         assert np.max(ind)<len(p) and len(ind)%3==0
         pos=np.rint(p*POS_SCALE).astype('<i2');uv=np.rint(uv*UV_SCALE).astype('<i2')
         norm/=np.maximum(np.sum(np.abs(norm),axis=1,keepdims=True),1e-7)
@@ -72,7 +72,9 @@ def build(path,row):
             s=a['samplers'][chan['sampler']]
             tracks.append(dict(j=chan['target']['node'],kind=chan['target']['path'],t=get(s['input']).flatten().tolist(),out=get(s['output']).flatten().tolist(),dim=get(s['output']).shape[1]))
         clips.append(dict(name=a['name'],channels=tracks))
-    meta=dict(parts=parts,materials=materials,nodes=d['nodes'][:17],inverse=get(d['skins'][0]['inverseBindMatrices']).flatten().tolist(),clips=clips,vertices=sum(x[0] for x in parts),triangles=sum(x[1]//3 for x in parts))
+    assert [c['name'] for c in clips[4:]]==['Expression - focus','Expression - resolve','Brace']
+    clips=clips[:4]+[clips[6],clips[4],clips[5]]
+    meta=dict(parts=parts,materials=materials,nodes=d['nodes'][:22],inverse=get(d['skins'][0]['inverseBindMatrices']).flatten().tolist(),clips=clips,vertices=sum(x[0] for x in parts),triangles=sum(x[1]//3 for x in parts))
     assert meta['vertices']==row['vertices'] and meta['triangles']==row['triangles']
     j=json.dumps(meta,separators=(',',':')).encode()
     out=struct.pack('<I',len(j))+j+b''.join(b''.join(a) for a in chunks)
@@ -80,33 +82,40 @@ def build(path,row):
 
 def main():
     asset_dir=pathlib.Path(sys.argv[1]);map_dir=pathlib.Path(sys.argv[2])
-    m=json.loads((asset_dir/'production-manifest.json').read_text())
-    assert m['sourceGame']=='0.76.0' and len(m['assets'])==8
-    # Anchor the approved copies to the independent reviewed source digests.
-    expected={'Rook-tactical':'79ff0307a83bb8e081764b92aa966a1f0354057a1315b8aea18fad7666c76c00','Rook-closeup':'c3dea185fc751ff0f189f95b7820e3278dcd5d3ee571f0302db0aafe2d56283c','Iven-tactical':'71ad3b7211f9a352aad5a0a84e715d4ecb40bc2610e6566152a8c54f25bb8408','Iven-closeup':'d1859ee721e3962757d4fd4b074c89202919be15823414aa1283c9d484059534','Nera-tactical':'cc5d3ffc5a95b898c0b02625710758a6af0c74d6be8eb46098a7cf7c619c1529','Nera-closeup':'5ddc21bf6e9a5bf983dad8497ed1b5756a1352e62f8e682abc7547497264198d','Tarn-tactical':'d70dd094e5e581c06513c5fbb1e37479a65903a5eb6295444ca43af27bcb2757','Tarn-closeup':'c33b6deb7f68bc690db3ac59d9efeefee37809020e10847d92f3119a7ba082b5'}
-    roster={}
+    manifest=(asset_dir/'production-manifest.json').read_bytes()
+    assert digest(manifest)=='f41f486d2d6e4c1cdc2c6dd43ba1e955ed5776e67eff594742b3dc42e7091489'
+    m=json.loads(manifest)
+    assert m['sourceGame']=='0.77.0' and len(m['assets'])==18
+    roster={};source_maps={f.stem:f.read_bytes() for f in map_dir.glob('*.png')}
+    names=['fabric','leather','metal','skin','hair']
+    assert set(source_maps)=={f'{cat}-{kind}' for cat in names for kind in ['base','normal','mr']}
     for row in m['assets']:
-        key=row['character'].title()+'-'+row['lod'];assert row['sha256']==expected[key]
-        roster.setdefault(row['character'],{})[row['lod']]=build(asset_dir/row['file'],row)
-        print(key,roster[row['character']][row['lod']]['packedBytes'])
-    # 256x256 maps for the CPU rasterizer; use the actual original texture imagery.
-    # Preserve RGB base color, normal X/Y, roughness G and metallic B.
-    maps=[]
-    # Texture index ordering follows the GLB image names below.
-    first=m['assets'][0];raw=(asset_dir/first['file']).read_bytes();n=struct.unpack_from('<I',raw,12)[0];d=json.loads(raw[20:20+n])
-    for i in range(0,len(d['textures']),3):
-        chans=[]
-        names=[]
-        for k,channels in [(0,(0,1,2)),(1,(0,1)),(2,(1,2))]:
-            im=d['images'][d['textures'][i+k]['source']];v=d['bufferViews'][im['bufferView']];o=28+n+v.get('byteOffset',0)
-            import io
-            b=raw[o:o+v['byteLength']]
-            # Confirm exact map bytes reside in the supplied source map folder.
-            assert any(f.read_bytes()==b for f in map_dir.glob('*.png'))
-            img=Image.open(io.BytesIO(b)).convert('RGB').resize((256,256),Image.Resampling.LANCZOS)
-            a=np.asarray(img);chans.extend(a[:,:,c].tobytes() for c in channels);names.append(im.get('name',''))
-        maps.append(b''.join(chans));print('map',i//3,names)
-    out={'format':'cin-roster-q1','alphabet':ALPHABET,'posScale':POS_SCALE,'uvScale':UV_SCALE,'normScale':NORM_SCALE,'textureSize':256,'maps':packet(b''.join(maps)),'roster':roster}
-    dest=ROOT/'character-roster-data.js';dest.write_text('// Original CIN 081 GLBs — compact quantized runtime copies; do not edit.\nglobalThis.CINRosterData='+json.dumps(out,separators=(',',':'))+';\n')
-    print('Runtime data bytes:',dest.stat().st_size)
+        key=row['character'] if row['variant']=='standard' else 'rook-field'
+        raw=(asset_dir/row['file']).read_bytes(); assert digest(raw)==row['sha256'] and len(raw)==row['bytes']
+        n=struct.unpack_from('<I',raw,12)[0]; d=json.loads(raw[20:20+n])
+        assert [im['name'] for im in d['images']]==[f'{cat}-{kind}' for cat in names for kind in ['base','normal','mr']]
+        for im in d['images']:
+            v=d['bufferViews'][im['bufferView']];o=28+n+v.get('byteOffset',0)
+            assert raw[o:o+v['byteLength']]==source_maps[im['name']],im['name']
+        roster.setdefault(key,{})[row['lod']]=build(asset_dir/row['file'],row)
+        print(key,row['lod'],roster[key][row['lod']]['packedBytes'])
+    assert len(roster)==9 and all(set(v)=={'tactical','closeup'} for v in roster.values())
+    import io
+    def texture_bank(size):
+        maps=[]
+        for cat in names:
+            chans=[]
+            for kind,channels in [('base',(0,1,2)),('normal',(0,1)),('mr',(1,2))]:
+                img=Image.open(io.BytesIO(source_maps[f'{cat}-{kind}'])).convert('RGB').resize((size,size),Image.Resampling.LANCZOS)
+                a=np.asarray(img);chans.extend(a[:,:,c].tobytes() for c in channels)
+            maps.append(b''.join(chans))
+        return packet(b''.join(maps))
+    def write(file,entries,size,edition):
+        out={'format':'cin-roster-q2','edition':edition,'alphabet':ALPHABET,'posScale':POS_SCALE,'uvScale':UV_SCALE,'normScale':NORM_SCALE,'textureSize':size,'maps':texture_bank(size),'roster':entries}
+        dest=ROOT/file;dest.write_text('// Original CIN 083 GLBs — compact quantized runtime copies; do not edit.\nglobalThis.CINRosterData='+json.dumps(out,separators=(',',':'))+';\n')
+        print(edition,'runtime data bytes:',dest.stat().st_size)
+    write('character-roster-data.js',roster,256,'desktop')
+    # Browser edition preserves the existing Studio 2 MiB bounded document.
+    # It has every tactical rig and expression; high detail is desktop-only.
+    write('character-roster-web-data.js',{k:{'tactical':v['tactical']} for k,v in roster.items()},128,'web')
 if __name__=='__main__': main()

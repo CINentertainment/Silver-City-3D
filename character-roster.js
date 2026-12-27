@@ -1,4 +1,4 @@
-/* Original 081 character production pack, quantized offline CPU runtime.
+/* Original 083 character production pack, quantized offline CPU runtime.
    No network, eval, dynamic scripts, or new save fields. */
 (function(root){'use strict';
 const need=(v,m)=>{if(!v)throw Error(m);},clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -28,33 +28,52 @@ function inflate(input,size){
   }
   need(op===size&&ip===end,'Invalid output length');let a=1,b=0;for(let i=0;i<out.length;i++){a=(a+out[i])%65521;b=(b+a)%65521;}const ad=(b*65536+a)>>>0,expected=new DataView(input.buffer,input.byteOffset+end,4).getUint32(0);need(ad===expected,'Adler mismatch');return out;
 }
-function unpack(p,data=root.CINRosterData){need(data?.format==='cin-roster-q1'&&p&&Number.isInteger(p.bytes)&&Number.isInteger(p.packedBytes),'Missing roster packet');const raw=inflate(decode85(p.data,p.packedBytes,data.alphabet),p.bytes);need(crc32(raw)===p.crc,'CRC mismatch');return raw;}
-const roster={rook:['Sword','Fire'],iven:['Lance','Ice'],nera:['Gun','Bloom'],tarn:['Hammer','Stone']};
-function eligible(u,boss,enhanced){const x=roster[u?.id];return !!(x&&enhanced&&!boss&&u.side!=='enemy'&&!u.civilian&&(u.branch||u.branches?.[0])===x[0]&&(!u.spirit||u.spirit===x[1])&&(u.tier||1)===1&&![u.gear,u.appearance,u.cosmetics].some(y=>Object.values(y||{}).some(Boolean)));}
+function unpack(p,data=root.CINRosterData){need(data?.format==='cin-roster-q2'&&p&&Number.isInteger(p.bytes)&&Number.isInteger(p.packedBytes),'Missing roster packet');const raw=inflate(decode85(p.data,p.packedBytes,data.alphabet),p.bytes);need(crc32(raw)===p.crc,'CRC mismatch');return raw;}
+const roster={rook:['Sword','Fire'],iven:['Lance','Ice'],nera:['Gun','Bloom'],tarn:['Hammer','Stone'],vey:['Gun','Spark'],cairn:['Hammer','Stone'],lumen:['Gun','Bloom'],sable:['Sword','Fire']};
+function modelKey(u,boss=false,enhanced=true){
+  const x=Object.hasOwn(roster,u?.id)?roster[u.id]:null;
+  if(!x||!enhanced||boss||u.side==='enemy'||u.civilian||(u.branch||u.branches?.[0])!==x[0]||(u.spirit&&u.spirit!==x[1])||(u.tier||1)!==1||Object.values(u.gear||{}).some(Boolean)||Object.values(u.appearance||{}).some(Boolean))return null;
+  const outfit=u.cosmetics?.outfit;
+  if(outfit==='rookfield'&&u.id==='rook')return 'rook-field';
+  if(outfit)return null;
+  return u.id;
+}
+function eligible(u,boss,enhanced){return modelKey(u,boss,enhanced)!==null;}
 function parse(raw,packet,data=root.CINRosterData){
-  need(raw.length>=8&&raw.length<=850000,'Model budget');const v=new DataView(raw.buffer,raw.byteOffset,raw.byteLength),jlen=v.getUint32(0,true);need(jlen>0&&jlen<=100000&&jlen+4<=raw.length,'Metadata budget');const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw.subarray(4,4+jlen)));
-  need(Array.isArray(m.parts)&&m.parts.length<=64&&m.parts.length>0&&m.materials?.length<=64&&m.nodes?.length===17&&m.inverse?.length===272&&m.clips?.length===5,'Invalid model inventory');
-  let nv=0,ni=0;for(const [n,i,a] of m.parts){need(Number.isInteger(n)&&n>0&&n<=30000&&Number.isInteger(i)&&i>0&&i%3===0&&Number.isInteger(a)&&m.materials[a],'Invalid primitive');nv+=n;ni+=i;}
-  need(nv===m.vertices&&nv===packet.vertices&&ni/3===m.triangles&&ni/3===packet.triangles&&nv<=30000&&ni<=105000,'Model metrics changed');
+  need(raw.length>=8&&raw.length<=950000,'Model budget');const v=new DataView(raw.buffer,raw.byteOffset,raw.byteLength),jlen=v.getUint32(0,true);need(jlen>0&&jlen<=100000&&jlen+4<=raw.length,'Metadata budget');const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw.subarray(4,4+jlen)));
+  need(Array.isArray(m.parts)&&m.parts.length<=64&&m.parts.length>0&&m.materials?.length<=64&&m.nodes?.length===22&&m.inverse?.length===352&&m.clips?.length===7,'Invalid model inventory');
+  let nv=0,ni=0;for(const [n,i,a] of m.parts){need(Number.isInteger(n)&&n>0&&n<=36000&&Number.isInteger(i)&&i>0&&i%3===0&&Number.isInteger(a)&&m.materials[a],'Invalid primitive');nv+=n;ni+=i;}
+  need(nv===m.vertices&&nv===packet.vertices&&ni/3===m.triangles&&ni/3===packet.triangles&&nv<=36000&&ni<=120000,'Model metrics changed');
   let offset=4+jlen;const starts=[];for(const span of [nv*6,nv*2,nv*4,nv*3,ni*2]){starts.push(offset);offset+=span;}need(offset===raw.length,'Packet structure mismatch');
-  const order=new Set();function walk(i){need(Number.isInteger(i)&&i>=0&&i<17&&!order.has(i),'Invalid rig');order.add(i);const n=m.nodes[i];need(n.translation?.length===3&&n.rotation?.length===4&&[...n.translation,...n.rotation].every(Number.isFinite),'Invalid joint transform');for(const k of n.children||[])walk(k);}walk(0);need(order.size===17&&m.inverse.every(Number.isFinite),'Invalid rig matrices');
-  for(const c of m.clips){need(typeof c.name==='string'&&Array.isArray(c.channels)&&c.channels.length<=17,'Invalid clip');for(const t of c.channels){need(Number.isInteger(t.j)&&t.j>=0&&t.j<17&&['rotation','translation'].includes(t.kind)&&t.dim===(t.kind==='rotation'?4:3)&&t.t.length>=2&&t.t.length<=64&&t.t[0]===0&&t.t.at(-1)>0&&t.t.at(-1)<=10&&t.t.every((x,i)=>Number.isFinite(x)&&(!i||x>t.t[i-1]))&&t.out.length===t.t.length*t.dim&&t.out.every(Number.isFinite),'Invalid track');const duration=t.t.at(-1);t.t=t.t.map(x=>x/duration);t.out=new Float32Array(t.out);}}
+  const order=new Set();function walk(i){need(Number.isInteger(i)&&i>=0&&i<22&&!order.has(i),'Invalid rig');order.add(i);const n=m.nodes[i];need(n.translation?.length===3&&n.rotation?.length===4&&[...n.translation,...n.rotation].every(Number.isFinite),'Invalid joint transform');for(const k of n.children||[])walk(k);}walk(0);need(m.nodes.map(n=>n.name).join('|')==='pelvis|spine|chest|head|jaw|browL|browR|eyeL|eyeR|thighL|calfL|footL|thighR|calfR|footR|upperL|foreL|handL|upperR|foreR|handR|weapon','Rig identity');need(order.size===22&&m.inverse.every(Number.isFinite),'Invalid rig matrices');
+  for(const c of m.clips){need(typeof c.name==='string'&&Array.isArray(c.channels)&&c.channels.length<=22,'Invalid clip');for(const t of c.channels){need(Number.isInteger(t.j)&&t.j>=0&&t.j<22&&['rotation','translation'].includes(t.kind)&&t.dim===(t.kind==='rotation'?4:3)&&t.t.length>=2&&t.t.length<=64&&t.t[0]===0&&t.t.at(-1)>0&&t.t.at(-1)<=10&&t.t.every((x,i)=>Number.isFinite(x)&&(!i||x>t.t[i-1]))&&t.out.length===t.t.length*t.dim&&t.out.every(Number.isFinite),'Invalid track');const duration=t.t.at(-1);t.t=t.t.map(x=>x/duration);t.out=new Float32Array(t.out);}}
   const primitives=m.parts.map(([n,i,mat])=>{
     const readDelta=(off,count,dim,bytes,scale)=>{const out=new Float32Array(count*dim),total=count*dim;for(let k=0;k<dim;k++){let val=0;for(let j=0;j<count;j++){const idx=k*count+j;let x=raw[off+idx];if(bytes===2){x|=raw[off+total+idx]<<8;val=(val+x)<<16>>16;}else val=(val+x)<<24>>24;out[j*dim+k]=val/scale;}}return out;};
     const pos=readDelta(starts[0],n,3,2,data.posScale),oct=readDelta(starts[1],n,2,1,data.normScale),uv=readDelta(starts[2],n,2,2,data.uvScale);starts[0]+=n*6;starts[1]+=n*2;starts[2]+=n*4;
     const normal=new Float32Array(n*3),joint=new Uint8Array(n*4),weight=new Float32Array(n*4);
-    for(let k=0;k<n;k++){let x=oct[2*k],y=oct[2*k+1],z=1-Math.abs(x)-Math.abs(y);if(z<0){const old=x;x=(1-Math.abs(y))*(old>=0?1:-1);y=(1-Math.abs(old))*(y>=0?1:-1);}normal.set(norm([x,y,z]),k*3);joint[k*4]=raw[starts[3]+k];joint[k*4+1]=raw[starts[3]+n+k];need(joint[k*4]<17&&joint[k*4+1]<17,'Invalid skin joint');weight[k*4]=raw[starts[3]+2*n+k]/255;weight[k*4+1]=1-weight[k*4];}
+    for(let k=0;k<n;k++){let x=oct[2*k],y=oct[2*k+1],z=1-Math.abs(x)-Math.abs(y);if(z<0){const old=x;x=(1-Math.abs(y))*(old>=0?1:-1);y=(1-Math.abs(old))*(y>=0?1:-1);}normal.set(norm([x,y,z]),k*3);joint[k*4]=raw[starts[3]+k];joint[k*4+1]=raw[starts[3]+n+k];need(joint[k*4]<22&&joint[k*4+1]<22,'Invalid skin joint');weight[k*4]=raw[starts[3]+2*n+k]/255;weight[k*4+1]=1-weight[k*4];}
     starts[3]+=n*3;const ids=readDelta(starts[4],i,1,2,1);starts[4]+=i*2;need(ids.every(x=>Number.isInteger(x)&&x>=0&&x<n),'Invalid triangle index');
     const material=m.materials[mat];need(/^#[0-9a-f]{6}$/.test(material.color)&&Number.isInteger(material.tex)&&material.tex>=0&&material.tex<5&&[material.rough,material.metal,material.normal].every(Number.isFinite),'Invalid material');
     return {pos,normal,uv,joint,weight,ind:new Uint32Array(ids),...material,normal,normalScale:material.normal};
   });
   return {d:{nodes:m.nodes},inverse:new Float32Array(m.inverse),clips:m.clips,primitives,vertices:nv,triangles:ni/3};
 }
-const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0},clipsUsed=[0,0,0,0,0];let maps=null;
-function getMaps(){if(maps)return maps;const data=root.CINRosterData,s=data.textureSize;need(s===256,'Invalid texture dimensions');const raw=unpack(data.maps);need(raw.length===5*7*s*s,'Invalid texture bank');return maps={raw,s,plane:s*s};}
+const models=new Map(),failed=new Set(),counts={tactical:0,closeup:0,fallback:0},clipsUsed=[0,0,0,0,0,0,0],expressionsUsed=[0,0];let maps=null;
+function getMaps(){if(maps)return maps;const data=root.CINRosterData,s=data.textureSize;need((data.edition==='desktop'&&s===256)||(data.edition==='web'&&s===128),'Invalid texture dimensions');const raw=unpack(data.maps);need(raw.length===5*7*s*s,'Invalid texture bank');return maps={raw,s,plane:s*s};}
 function get(id,lod){const key=id+':'+lod;if(models.has(key))return models.get(key);if(failed.has(key))return null;try{const p=root.CINRosterData?.roster?.[id]?.[lod];const model=parse(unpack(p),p);getMaps();models.set(key,model);return model;}catch(e){failed.add(key);return null;}}
 function sample(bank,tex,u,v){const {raw,s,plane}=bank,x=Math.floor((u-Math.floor(u))*s)%s,y=Math.floor((v-Math.floor(v))*s)%s,i=tex*7*plane+y*s+x;return [raw[i],raw[i+plane],raw[i+2*plane],raw[i+3*plane],raw[i+4*plane],raw[i+5*plane],raw[i+6*plane]];}
-function motion(pose,step){if(Number.isInteger(pose.previewClip))return {clip:pose.previewClip,time:clamp(pose.previewTime||0),strength:1};if(pose.crouch>.001)return {clip:4,time:clamp(pose.crouch/.16),strength:1};if(Number.isFinite(pose.attackProgress))return {clip:1,time:clamp(pose.attackProgress),strength:Math.min(1,Math.sin(Math.PI*pose.attackProgress)*3)};if(Math.abs(pose.weapon)>1e-4)return {clip:1,time:clamp(.5+pose.weapon/2.2),strength:1};const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift));if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude};return {clip:-1,time:0,strength:1};}
+function motion(pose,step){
+  if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7)return {clip:pose.previewClip,time:clamp(pose.previewTime||0),strength:1};
+  const focus={clip:5,time:.4,strength:1};
+  if(pose.crouch>.001)return {clip:4,time:clamp(pose.crouch/.16),strength:1,expression:focus};
+  if(Number.isFinite(pose.attackProgress)){
+    const t=clamp(pose.attackProgress);return {clip:1,time:t,strength:Math.min(1,Math.sin(Math.PI*t)*3),expression:{clip:6,time:t,strength:1}};
+  }
+  if(Math.abs(pose.weapon)>1e-4){const t=clamp(.5+pose.weapon/2.2);return {clip:1,time:t,strength:1,expression:{clip:6,time:t,strength:1}};}
+  const lift=pose.footLift||0,amplitude=clamp(Math.hypot(step/81,lift)),expression=pose.expression==='focus'?focus:null;
+  if(amplitude>.001)return {clip:0,time:(Math.atan2(step/81,lift)/(2*Math.PI)+1)%1,strength:amplitude,expression};
+  return {clip:-1,time:0,strength:1,expression};
+}
 function lodFor(fine,size,enhanced=true){return !enhanced?null:fine||size>=150?'closeup':'tactical';}
 function prepareMaterial(p,bank){
   if(p.mappedNormal)return;
@@ -64,15 +83,15 @@ function prepareMaterial(p,bank){
   p.mappedNormal=mapped;p.gloss=gloss;
 }
 function render({unit,pose,step,fine,sizePx,project,shade}){
-  const lod=lodFor(fine,sizePx),id=unit?.id,key=id+':'+lod,model=get(id,lod);if(!model){counts.fallback++;return null;}
-  try{const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength),triangles=[],bank=getMaps();if(m.clip>=0)clipsUsed[m.clip]++;
-    for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
+  const id=modelKey(unit),requested=lodFor(fine,sizePx),lod=root.CINRosterData?.edition==='web'?'tactical':requested,key=id+':'+lod,model=id&&get(id,lod);if(!model){counts.fallback++;return null;}
+  try{const m=motion(pose,step),bones=root.CINRigged.localPose(model,m.clip,m.time,m.strength,m.expression),triangles=[],bank=getMaps();if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
+    for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i],p.tex));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
-      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex]]);}
+      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j],p.tex));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
     need(triangles.length>0,'Empty raster');counts[lod]++;return triangles;
   }catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
-const status=()=>({draws:{...counts},clips:[...clipsUsed],loaded:[...models.keys()],failed:[...failed]});
-const api={eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
+const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
