@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.84.0 · Graphics Modernization — Facial Realism and Cinematic Portraits
+
+- Portrait-only eyelid geometry deformation, binocular gaze, authored focus/resolve blending and finite cinematic playback.
+- Closer viewport-cropped portrait framing, material-aware skin/hair response and subtle dermal color variation.
+- Preserves exact original mesh/texture assets, engine, profiles, saves and gameplay.
+
 # Silver City 3D · Build 0.83.0 · Graphics Modernization — Character Animation Realism
 
 - Contact-aware gait, two-segment leg IK, torso counter-rotation and smooth layered skeletal motion.

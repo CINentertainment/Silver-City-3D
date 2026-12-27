@@ -1411,3 +1411,16 @@ for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
     game.change('scene-detail','performance');assert.equal(game.run('sceneDetail'),'performance');
   });
 }
+
+for(const file of ['Play-Silver-City.html','web/silver-city/play/index.html']){
+ test(file+' facial preview buttons select portrait and reset to full figure without save changes',()=>{
+  const game=openGame(file);game.run("menu='cosmetics';render()");
+  assert.match(game.panel.innerHTML,/Facial performance previews/);
+  const profile=game.run('JSON.stringify(profile)');
+  game.click('armory-motion','blink');assert.equal(game.run('armoryZoom'),4.2);
+  game.click('armory-frame','1.6');assert.equal(game.run('armoryZoom'),1.6);
+  game.click('armory-motion','cinematic');assert.equal(game.run('armoryZoom'),4.2);
+  game.click('armory-reset-view');assert.equal(game.run('armoryZoom'),1.6);
+  assert.equal(game.run('JSON.stringify(profile)'),profile);
+ });
+}

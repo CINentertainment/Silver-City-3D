@@ -1452,7 +1452,7 @@ const Scene = (() => {
   const environmentMeshCache={entries:new Map(),pixels:0,limit:1800000,count:64};
   // Per-vertex light interpolation keeps organic forms smooth while retaining
   // deliberately sharp hard-surface silhouettes. Flat panels still use one ink.
-  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces, pool=actorMeshCache, gpu=false) {
+  function drawFigure(triangles, scale, key, ctx, anchor, depth, opacity, faces, pool=actorMeshCache, gpu=false, viewport=false) {
     const figureCache=pool.entries;
     const buffer = globalThis.OffscreenCanvas;
     const canRaster = ctx.drawImage && (buffer || globalThis.document?.createElement);
@@ -1476,7 +1476,11 @@ const Scene = (() => {
       x1=Math.max(x1,p[0]); y1=Math.max(y1,p[1]);
     }
     x0=Math.floor(x0*scale)-1; y0=Math.floor(y0*scale)-1;
-    const w=Math.ceil(x1*scale)-x0+2,h=Math.ceil(y1*scale)-y0+2;
+    let right=Math.ceil(x1*scale)+1,bottom=Math.ceil(y1*scale)+1;
+    // Portrait captures crop the raster to the visible canvas before allocating.
+    // Gameplay and ordinary armory sprites retain their existing full bounds.
+    if(viewport){x0=Math.max(x0,Math.floor(-anchor[0]*scale)-1);y0=Math.max(y0,Math.floor(-anchor[1]*scale)-1);right=Math.min(right,Math.ceil((width-anchor[0])*scale)+1);bottom=Math.min(bottom,Math.ceil((height-anchor[1])*scale)+1);}
+    const w=right-x0+1,h=bottom-y0+1;if(w<=0||h<=0)return;
     const image=canRaster && (buffer ? new buffer(w,h) : document.createElement('canvas'));
     if(image && !buffer){image.width=w;image.height=h;}
     const out=image && image.getContext('2d');
@@ -1648,7 +1652,7 @@ const Scene = (() => {
       // Apply the same pose rotation as the surface, so falling and lunging
       // characters receive consistent light rather than sliding highlights.
       const [x,y,z]=unit3(rotate(n));
-      if(lighting&&!capture&&globalThis.CINLighting)return CINLighting.shade(rgb,[x,y,z],rough??Math.max(.24,1-(gloss||0)),metal??0,material===0?'skin':material===3?'hair':'surface',lighting);
+      if(lighting&&!capture&&globalThis.CINLighting)return CINLighting.shade(rgb,[x,y,z],rough??Math.max(.24,1-(gloss||0)),metal??0,lighting.portrait?(material===3?'skin':material===4?'hair':'surface'):(material===0?'skin':material===3?'hair':'surface'),lighting);
       const key=Math.max(0,-.55*x+.59*y+.59*z);
       const fill=Math.max(0,.62*x+.53*y+.37*z);
       const ambient=.39+.17*Math.max(0,z)+.075*Math.max(0,-y);
@@ -2317,7 +2321,7 @@ const Scene = (() => {
     const first = performance.now();
     const [horizon, darkness, accent] = scenery[environment?.site] ?? defaultScenery;
     const lighting=enhanced&&globalThis.CINLighting,lightAngle=(angles[index]+(view.orbit??0))*Math.PI/180,lightAccent=parseInt(accent.slice(1),16);
-    const baseLight=lighting&&lighting.profile(lightAccent,studio,lightAngle);
+    const baseLight=lighting&&{...lighting.profile(lightAccent,studio,lightAngle),...(studio&&view.portraitMode?{portrait:true}:{})};
     const frameDuration = view.previewDuration ?? ((environment?.departed ? 1400 : duration) * (view.pace ?? 1));
     const lastActors = new Map(previous.map(unit => [unit.id, unit]));
     const protectedUnits = view.fadeWalls ? tiles.filter(tile => tile.actor && (tile.active || tile.selected)) : [];
@@ -2471,15 +2475,16 @@ const Scene = (() => {
         const fine=studio || (enhanced&&sizePx>=150);
         const pulse=lighting&&lighting.pulse(x,y,attacks,time,lightAngle,tiles);
         const actorLight=baseLight&&{...baseLight,pulse};
-        const stationary=!pulse?.dynamic&&!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
+        const portrait=studio&&!!view.portraitMode;
+        const stationary=!portrait&&!pulse?.dynamic&&!step&&!motion.footLift&&!pose.lift&&!pose.fall&&!pose.crouch&&!pose.weapon&&pose.dx===undefined&&pose.previewClip===undefined;
         // Static figures retain their full supersampling. Moving rigged models
         // use a lighter raster target to bound per-frame CPU/pixel work.
         const rigMotion=globalThis.CINRoster?.eligible(unit,boss,enhanced)&&!stationary;
-        const scale=rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
+        const scale=portrait?(view.portraitMode==='neutral'?2:1.5):rigMotion?(studio?1.5:2):(studio?2.5:enhanced?3:2);
         const key=stationary?JSON.stringify([unit.id,unit.side,unit.civilian,unit.branch||unit.branches?.[0],
           unit.appearance,unit.spirit,unit.gear,unit.tier,unit.cosmetics,pose.expression,boss,angle,sizePx,pitch,fine,enhanced,gpu,lighting?lightAccent:0,pulse,globalThis.CINDetail?.status().revision??0]):null;
         drawFigure(()=>figureMesh(unit,pose,step,angle,pitch,sizePx,fine,enhanced,boss,null,actorLight),scale,key,ctx,
-          anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces,actorMeshCache,gpu);
+          anchor,anchor[2]+.41,1-(pose.fall??0)**2,faces,actorMeshCache,gpu,portrait);
       }
 
       // Static environment sprites use true mesh depth within each object;
@@ -2978,6 +2983,7 @@ const Scene = (() => {
         const pose = battlePose(unit, attacks, time);
         if(!studio&&tile.active&&unit.side==='ally')pose.expression='focus';
         if(studio&&Number.isInteger(view.previewClip)){pose.previewClip=view.previewClip;pose.previewTime=time;}
+        if(studio&&view.portraitMode){pose.portraitMode=view.portraitMode;pose.previewTime=time;}
         x += pose.x;
         y += pose.y;
         const team = unit.civilian ? '#78e4cb' : unit.side === 'ally' ? '#c5adff' : '#ffab95';
@@ -3341,6 +3347,16 @@ const Scene = (() => {
   function paintArmory(canvas, angle, recruit, playAttack, view = {}) {
     const actor = { ...recruit, x: 5, y: 4, side: 'ally' };
     const clips={walk:0,idle:2,ready:3,brace:4,focus:5,resolve:6};
+    const eligible=globalThis.CINRoster?.eligible(actor,false,true);
+    if(['blink','cinematic'].includes(playAttack)&&!eligible)playAttack='';
+    const facial=['blink','cinematic','focus','resolve'].includes(playAttack);
+    if((view.portrait&&(!playAttack||facial||playAttack==='idle'))||(['blink','cinematic'].includes(playAttack)&&eligible)){
+      const mode=eligible?(facial?playAttack:playAttack==='idle'?'cinematic':'neutral'):'neutral';
+      const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const animate=mode!=='neutral'&&!reduced;
+      return paint(canvas,angle,[{x:5,y:4,actor}],[],[],new Map(),animate,true,true,null,reduced&&mode==='blink'?0:reduced?.62:0,
+        {...view,center:5.5,zoom:9.1,focus:.87,portraitMode:mode,previewDuration:mode==='cinematic'?4200:mode==='blink'?1250:1600});
+    }
     if(Object.hasOwn(clips,playAttack)){
       const allowed=globalThis.CINRoster?.eligible(actor,false,true);
       const animate=allowed&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

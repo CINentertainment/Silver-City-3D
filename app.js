@@ -1,7 +1,7 @@
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.83.0';
+const buildNumber = '0.84.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -2486,8 +2486,8 @@ function cosmeticMenu() {
     (globalThis.CINRoster?.eligible({...unit,branch,tier:branch===loadout.branch?loadout.tier:1,gear:loadout.gear,cosmetics:{...equipped,...armoryLook}},false,true) ?
       '<div class="row" role="group" aria-label="Rigged animation previews">'+
       button('armory-motion','Walk','walk')+button('armory-motion','Idle','idle')+
-      button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+button('armory-motion','Focus','focus')+button('armory-motion','Resolve','resolve')+'</div>' : '') +
-    '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view. ' + (globalThis.CINRosterData?.edition==='web'?'Browser uses tactical meshes by default; load the detail pack for high-detail portraits.':'Desktop includes detailed portraits; the optional detail pack upgrades them.') + '</p></div>' +
+      button('armory-motion','Ready','ready')+button('armory-motion','Brace','brace')+button('armory-motion','Focus','focus')+button('armory-motion','Resolve','resolve')+'</div><div class="row" role="group" aria-label="Facial performance previews">'+button('armory-motion','Blink','blink')+button('armory-motion','Cinematic','cinematic')+'</div>' : '') +
+    '</div><p class="muted armory-hint">Drag to rotate or use the rotation buttons for a full 360° view. Portrait offers close facial framing; Blink and Cinematic play a short facial performance. ' + (globalThis.CINRosterData?.edition==='web'?'Browser uses tactical meshes by default; load the detail pack for high-detail portraits.':'Desktop includes detailed portraits; the optional detail pack upgrades them.') + '</p></div>' +
     '<div><label>Preview renderer ' + select('scene-detail',option('enhanced','Enhanced',sceneDetail)+option('gpu','WebGL2 (experimental)',sceneDetail)+option('performance','Performance (battle only)',sceneDetail),'Preview renderer')+'</label><div class="panel"><strong>High-detail roster</strong><p class="muted">'+(globalThis.CINDetail?.status().message||'Standard roster active.')+'</p><label>Choose detail pack <input type="file" accept="application/json,.json" data-change="detail-file"></label>'+button('detail-hosted','Load hosted pack')+button('detail-clear','Use standard roster')+'</div><label>Style recruit ' + selector + '</label><label>Preview branch ' +
     select('armory-branch', unit.branches.map(name => option(name, name, branch)).join(''), 'Preview branch') +
     '</label><p><strong>Preview</strong><br>' + (E.cosmetics[preview.outfit]?.name ?? 'Standard outfit') +
@@ -4314,7 +4314,7 @@ function paintArmoryPreview(canvas, attack = '') {
   const loadout = profile.units[recruit.id];
   stopAnimation = Scene.paintArmory(canvas, armoryAngle, {
     ...recruit, branch: armoryBranch || loadout.branch, tier: !armoryBranch || armoryBranch === loadout.branch ? loadout.tier : 1, gear: loadout.gear, cosmetics: { ...loadout.cosmetics, ...armoryLook }
-  }, attack, { detail:sceneDetail==='gpu'?'gpu':'enhanced', orbit: armoryOrbit, zoom: attack && !['walk','idle','ready','brace','focus','resolve'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
+  }, attack, { detail:sceneDetail==='gpu'?'gpu':'enhanced', orbit: armoryOrbit, portrait:armoryZoom===4.2, zoom: attack && !['walk','idle','ready','brace','focus','resolve','blink','cinematic'].includes(attack) ? Math.min(armoryZoom, 1.45) : armoryZoom });
 }
 
 game.addEventListener('pointerdown', event => {
@@ -5077,16 +5077,19 @@ game.addEventListener('click', event => {
     }
     if (action === 'armory-frame' && menu === 'cosmetics' && ['1.6','2.4','4.2'].includes(value)) {
       armoryZoom = Number(value);
+      if(armoryZoom!==4.2&&['blink','cinematic'].includes(armoryAttack))armoryAttack='';
     }
     if (action === 'armory-zoom' && menu === 'cosmetics') {
       armoryZoom = Math.max(0.8, Math.min(4.2, Math.round((armoryZoom + Number(value) * 0.2) * 10) / 10));
+      if(armoryZoom!==4.2&&['blink','cinematic'].includes(armoryAttack))armoryAttack='';
     }
     if (action === 'armory-reset-view' && menu === 'cosmetics') {
       armoryAngle = 1;
       armoryOrbit = 0;
       armoryZoom = 1.6;
+      if(['blink','cinematic'].includes(armoryAttack))armoryAttack='';
     }
-    if (action === 'armory-motion' && ['walk','idle','ready','brace','focus','resolve'].includes(value)) armoryAttack=value;
+    if (action === 'armory-motion' && ['walk','idle','ready','brace','focus','resolve','blink','cinematic'].includes(value)) {armoryAttack=value;if(['blink','cinematic'].includes(value))armoryZoom=4.2;}
     if (action === 'armory-attack' || action === 'armory-spirit') {
       const recruit = E.roster(profile).find(unit => unit.id === styleRecruit);
       armoryAttack = action === 'armory-spirit' ? 'spirit' : 'weapon';

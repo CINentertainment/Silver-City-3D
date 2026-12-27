@@ -71,6 +71,14 @@ function solveLeg(nodes,local,index,target,roll,weight){
 function mixedLocal(model,plan){
   const local=localTransforms(model,plan.layers,true),nodes=model.d.nodes;
   if(nodes.length!==22)return local;
+  if(plan.face){
+    const f=plan.face;
+    // Very small conjugate eye turns, head/chest breathing and authored
+    // brow/jaw expression layers. No translation of the root or feet.
+    for(const i of [7,8])local[i].q=qmul(local[i].q,axisQ([0,1,0],f.gaze));
+    local[3].q=qmul(local[3].q,axisQ([1,0,0],f.breath));
+    local[2].q=qmul(local[2].q,axisQ([1,0,0],f.breath*.3));
+  }
   const gait=clamp(plan.gait||0),brace=clamp(plan.brace||0),phase=plan.phase||0,turn=clamp(plan.turn||0,-1,1),step=Math.sin(phase*2*Math.PI);
   if(gait>0){
     // Pelvis transfer is internal to the rig; camera/world position stays on the

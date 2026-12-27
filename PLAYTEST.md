@@ -1,3 +1,8 @@
+# Enhancement 094 playtest — 0.84.0 review candidate
+
+- Export an important save; open candidate separately. Select Armory, Portrait and Blink/Cinematic. Load the optional exact 088 high-detail pack to compare standard and detail models; rotate and verify facial closure, reopening, gaze, focus and resolve.
+- Check static reduced-motion mode, Full figure/Armor/reset, normal combat previews, unsupported variants and Performance mode. Review native comparison images. Physical browser/hardware FPS and deployment remain pending. Generation 93 remains approved.
+
 # Enhancement 092 playtest — 0.83.0 review candidate
 
 - Export a save, open the candidate separately. In Armory select an eligible character and optional exact 088 high-detail pack; verify Walk, Ready, Brace, Focus and Resolve alongside weapon/spirit previews.

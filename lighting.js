@@ -14,8 +14,8 @@ function shade(rgb,n,r,m,kind,rig){
  // Normal and scalar maps have already been sampled and skinned. Roughness
  // controls the highlight width; metal controls colored specular response.
  r=Math.max(.16,sat(r));m=sat(m);const nv=sat(dot(n,eye)),nl=sat(dot(n,key)),nf=sat(dot(n,fill)),nh=sat(dot(n,half));
- const skin=kind==='skin',hair=kind==='hair',wrap=skin?sat((dot(n,key)+.24)/1.24):nl;
- const hemi=.26+.24*sat(n[2])+.070*sat(-n[2]),rim=sat(dot(n,edge))*(1-nv)**1.5;
+ const skin=kind==='skin',hair=kind==='hair',portrait=rig.portrait===true,wrap=skin?sat((dot(n,key)+(portrait?.42:.24))/(portrait?1.42:1.24)):nl;
+ const hemi=(portrait?.30:.26)+.24*sat(n[2])+.070*sat(-n[2]),rim=sat(dot(n,edge))*(1-nv)**1.5;
  const a=r*r,a2=a*a,d=nh*nh*(a2-1)+1;
  // Bounded GGX-inspired lobe and Schlick Fresnel. Broad strip reflection
  // approximates the bright industrial luminaires seen in glossy surfaces.
@@ -25,7 +25,7 @@ function shade(rgb,n,r,m,kind,rig){
  const lit=rig.pulse?Math.max(0,dot(n,rig.pulse.dir))*rig.pulse.power:0;
  const base=color(rgb),out=[0,0,0];
  for(let i=0;i<3;i++){
-  const diffuse=(hemi+(rig.studio?.84:.77)*wrap*[1.12,1.01,.88][i]+.38*nf*[.78,.94,1.17][i]+(skin?.065*rim*[1.4,.65,.43][i]:0))*(1-.16*m);
+  const diffuse=(hemi+(rig.studio?.84:.77)*wrap*[1.12,1.01,.88][i]+.38*nf*[.78,.94,1.17][i]+(skin?(portrait?.105:.065)*rim*[1.4,.65,.43][i]:0))*(1-.16*m);
   const f0=.04*(1-m)+base[i]*m,F=f0+(1-f0)*f;
   let v=base[i]*(diffuse+lit*(.25+.75*(rig.pulse?.tint[i]??0)))+F*(spec+strip*(.65+.35*rig.tint[i]))+rim*(.095+.14*rig.tint[i])*(hair?1.15:.85);
   // Soft highlight shoulder, mild accent-colored depth haze only on props.

@@ -64,9 +64,68 @@ function get(id,lod){const key=id+':'+lod;if(models.has(key))return models.get(k
 function sample(bank,tex,u,v){const {raw,s,plane}=bank,x=Math.floor((u-Math.floor(u))*s)%s,y=Math.floor((v-Math.floor(v))*s)%s,i=tex*7*plane+y*s+x;return [raw[i],raw[i+plane],raw[i+2*plane],raw[i+3*plane],raw[i+4*plane],raw[i+5*plane],raw[i+6*plane]];}
 // 092: deterministic, frame-independent crossfade on the shared 22-joint rig.
 const ease=t=>{t=clamp(t);return t*t*(3-2*t);};
+// 094: finite portrait-only facial performance. The original immutable rig
+// and texture packets remain the source of truth; additive facial layers do
+// not alter the tactical field, body positions or saved character identity.
+const portraitModes=new Set(['neutral','blink','cinematic','focus','resolve']);
+function facePerformance(mode,phase){
+  const t=clamp(Number.isFinite(phase)?phase:0),pulse=(center,width)=>ease(1-Math.abs(t-center)/width);
+  if(!portraitModes.has(mode))return null;
+  const film=mode==='cinematic',blink=mode==='blink'?pulse(.45,.17):film?Math.max(pulse(.22,.065),pulse(.77,.072)):0;
+  const focus=mode==='focus'?ease(t):film?pulse(.39,.30):0,resolve=mode==='resolve'?ease(t):film?pulse(.70,.28):0;
+  const gaze=film?(.05*Math.sin(t*2*Math.PI)-.025*Math.sin(t*4*Math.PI))*(1-blink):0;
+  return {blink,focus,resolve,gaze,breath:film?Math.sin(t*Math.PI*2)*.012:0};
+}
+const eyeSurface=new Set(['#cbbcb0','#ded3c4','#5b3f42','#a16c61']);
+function eyeCenters(model){
+  // Joint centers are bind-space positions for the pinned 22-joint rig.
+  const nodes=model.d.nodes,head=[0,0,0];for(const i of [0,1,2,3])for(let k=0;k<3;k++)head[k]+=nodes[i].translation[k];
+  return [7,8].map(j=>head.map((x,k)=>x+nodes[j].translation[k]));
+}
+function faceVertices(model,p,face){
+  if(!face||face.blink<=0)return p.pos;
+  const eyes=eyeCenters(model),n=p.pos.length/3,isLid=eyeSurface.has(p.color);let out=null;
+  for(let i=0;i<n;i++){
+    const j=i*3,k=i*4,x=p.pos[j],y=p.pos[j+1],z=p.pos[j+2],eye=eyes[x<0?0:1];
+    const rigid=(p.joint[k]===7||p.joint[k]===8)&&p.weight[k]>.9;
+    if(!(rigid||isLid)||Math.abs(x-eye[0])>.027||Math.abs(y-eye[1])>.021||Math.abs(z-eye[2])>.026)continue;
+    if(!out)out=new Float32Array(p.pos);
+    const seam=eye[1]-.0018;
+    // The original upper/lower lid ribbons travel toward the same crease.
+    // Eye whites and rigid iris/pupil/glint contract behind the lids.
+    const white=['#cbbcb0','#ded3c4'].includes(p.color),closed=rigid?.035:white?.018:.24;
+    out[j+1]=seam+(y-seam)*(1-face.blink*(1-closed));
+    if(rigid||white)out[j+2]=z+face.blink*.0035;else out[j+2]=z-face.blink*.0022;
+  }return out||p.pos;
+}
+// Gentle facial chromatic variation follows each rig's own eye landmarks.
+// Use only the original skin surface in portrait mode; material maps still
+// determine fine texture. Tints multiply the existing skin tone rather than
+// replacing it, preserving the different character complexions.
+function portraitTones(model,p){
+  if(p.tex!==3||p.pos.length<1800)return null;
+  if(p.portraitTones)return p.portraitTones;
+  const eyes=eyeCenters(model),cy=(eyes[0][1]+eyes[1][1])/2,base=parseInt(p.color.slice(1),16),rgb=[base>>16,(base>>8)&255,base&255],tones=[];
+  const bell=(x,y,cx,cz,wx,wz)=>Math.exp(-(((x-cx)/wx)**2+((y-cz)/wz)**2));
+  for(let i=0;i<p.pos.length/3;i++){
+    const x=p.pos[i*3],y=p.pos[i*3+1],z=p.pos[i*3+2];
+    if(z>-.035||y<cy-.17||y>cy+.10){tones.push(p.color);continue;}
+    const eye=eyes[x<0?0:1],front=ease((-z-.035)/.046),orbit=bell(x,y,eye[0],cy+.008,.025,.015),under=bell(x,y,eye[0],cy-.012,.023,.013);
+    const cheek=bell(Math.abs(x),y,Math.abs(eye[0])+.015,cy-.037,.036,.030);
+    const nose=bell(x,y,0,cy-.048,.025,.014),mouth=bell(x,y,0,cy-.084,.035,.012),shadow=front*(.105*orbit+.055*under+.10*nose+.065*mouth);
+    const warmth=front*cheek*.055;
+    const v=rgb.map((c,j)=>Math.round(clamp(c*(1-shadow+warmth*[1.2,-.30,-.65][j]),0,255)));
+    tones.push('#'+v.map(c=>c.toString(16).padStart(2,'0')).join(''));
+  }p.portraitTones=tones;return tones;
+}
 function motion(pose,step){
   const focus={clip:5,time:.4,strength:1},layers=[];
   const add=(clip,time,strength=1,facialOnly=false)=>{if(strength>0)layers.push({clip,time,strength,facialOnly});};
+  const face=facePerformance(pose.portraitMode,pose.previewTime);
+  if(face){
+    add(5,.6,face.focus,true);add(6,.7,face.resolve,true);
+    return {clip:-1,time:0,strength:1,layers,gait:0,phase:0,brace:0,turn:0,face};
+  }
   if(Number.isInteger(pose.previewClip)&&pose.previewClip>=0&&pose.previewClip<7){
     const clip=pose.previewClip,time=clamp(pose.previewTime||0),gait=clip===0?1:0,brace=clip===4?ease(time):0;
     add(clip,time);if(clip===3)layers[0].headLead=true;return {clip,time,strength:1,layers,gait,phase:time,brace,turn:0};
@@ -98,9 +157,9 @@ function prepareMaterial(p,bank){
 }
 function renderMesh(model,bank,lod,pose,step,project,shade){
     const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
-    for(const p of model.primitives){prepareMaterial(p,bank);const points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(p.pos,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
+    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=m.face?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
-      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
+      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
     need(triangles.length>0,'Empty raster');return triangles;
 
@@ -116,5 +175,5 @@ function render({unit,pose,step,fine,sizePx,project,shade}){
   catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
 const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
-const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
