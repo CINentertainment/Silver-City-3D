@@ -8063,8 +8063,12 @@ function portraitTones(model,p){
     const eye=eyes[x<0?0:1],front=ease((-z-.035)/.046),orbit=bell(x,y,eye[0],cy+.008,.025,.015),under=bell(x,y,eye[0],cy-.012,.023,.013);
     const cheek=bell(Math.abs(x),y,Math.abs(eye[0])+.015,cy-.037,.036,.030);
     const nose=bell(x,y,0,cy-.048,.025,.014),mouth=bell(x,y,0,cy-.084,.035,.012),shadow=front*(.105*orbit+.055*under+.10*nose+.065*mouth);
-    const warmth=front*cheek*.055;
-    const v=rgb.map((c,j)=>Math.round(clamp(c*(1-shadow+warmth*[1.2,-.30,-.65][j]),0,255)));
+    const warmth=front*cheek*.072;
+    const id=model.portraitIdentity,beard=id==='tarn'||id==='cairn';
+    const jawBand=gauss(Math.abs(x),y,.049,cy-.082,.055,.031),upperLip=gauss(x,y,0,cy-.062,.031,.009);
+    const stubble=beard?front*Math.max(jawBand*.43,upperLip*.33)*ease((cy-.048-y)/.024):0;
+    const freckle=id==='nera'||id==='sable'?front*.012*Math.sin(x*1100)*Math.sin(y*900)*cheek:0;
+    const v=rgb.map((c,j)=>Math.round(clamp(c*(1-shadow-stubble+freckle+warmth*[1.2,-.30,-.65][j]),0,255)));
     tones.push('#'+v.map(c=>c.toString(16).padStart(2,'0')).join(''));
   }p.portraitTones=tones;return tones;
 }
@@ -8105,11 +8109,132 @@ function prepareMaterial(p,bank){
   for(let i=0;i<n;i++){const j=i*3,N=Array.from(p.normal.subarray(j,j+3)),T0=Array.from(tangent.subarray(j,j+3)),q=dot(N,T0),T=norm(T0.map((v,k)=>v-N[k]*q)),B0=cross(N,T),B=B0.map(x=>x*(dot(B0,Array.from(bitangent.subarray(j,j+3)))<0?-1:1)),s=sample(bank,p.tex,p.uv[i*2],p.uv[i*2+1]),nx=(s[3]/127.5-1)*p.normalScale,ny=(s[4]/127.5-1)*p.normalScale,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny));mapped.set(norm(N.map((v,k)=>v*nz+T[k]*nx+B[k]*ny)),j);mr[i*2]=clamp(p.rough*s[5]/255);mr[i*2+1]=clamp(p.metal*s[6]/255);gloss[i]=p.emissive?2:clamp((1-mr[i*2])*.8+mr[i*2+1]*.2);}
   p.mappedNormal=mapped;p.gloss=gloss;p.mr=mr;
 }
-function renderMesh(model,bank,lod,pose,step,project,shade){
+// 096 original portrait sculpture and directional groom. Derived solely from
+// the existing CIN rig/materials. Source packets and field meshes stay intact.
+const sculptProfiles=Object.freeze({
+  // jaw, cheek, chin, nose projection, lip width, hair lift, sweep, style
+  rook:[.035,.015,-.001,.004,.05,.016,.95,'sweep'],
+  iven:[-.11,-.045,.005,.009,-.05,.020,-1.18,'sweep'],
+  nera:[-.04,.035,-.004,.001,.13,.008,.50,'long'],
+  tarn:[.14,.055,-.004,.006,.02,.005,.18,'crop'],
+  vey:[-.055,-.02,.005,.004,-.08,.012,-.62,'sweep'],
+  cairn:[.09,.08,.002,.002,.10,.004,-.16,'crop'],
+  lumen:[-.09,.025,-.005,-.001,.15,.007,-.42,'braid'],
+  sable:[-.01,-.045,.003,.005,.08,.025,1.45,'crest'],
+  'rook-field':[.035,.015,-.001,.004,.05,.004,.14,'crop']
+});
+const gauss=(x,y,a,b,w,h)=>Math.exp(-(((x-a)/w)**2+((y-b)/h)**2));
+function sculptPoint(p,profile,cy){
+  const [x,y,z]=p,front=ease((-z-.023)/.055),jaw=gauss(Math.abs(x),y,.053,cy-.089,.056,.039),cheek=gauss(Math.abs(x),y,.059,cy-.038,.030,.022);
+  const chin=gauss(x,y,0,cy-.104,.046,.025),nose=gauss(x,y,0,cy-.041,.020,.021),mouth=gauss(x,y,0,cy-.073,.035,.014);
+  const neck=ease((y-(cy-.155))/.039),lower=ease((cy+.008-y)/.04),f=front*neck*lower;
+  return [x*(1+f*(profile[0]*jaw+profile[1]*cheek+profile[4]*mouth)),y+f*profile[2]*chin,z-f*(profile[3]*nose+.003*cheek+profile[4]*.008*mouth)];
+}
+function sculptPart(p,profile,cy){
+  if(p.tex!==3)return p;
+  const pos=new Float32Array(p.pos),normal=new Float32Array(p.normal);
+  const lip=['#93625b','#744c49','#b07868'].includes(p.color);
+  function deform(a){
+    const b=sculptPoint(a,profile,cy);
+    if(lip){b[1]=1.5705+(b[1]-1.5705)*1.30;b[2]-=.0014;}
+    return b;
+  }
+  for(let i=0;i<pos.length;i+=3){
+    const a=Array.from(p.pos.subarray(i,i+3)),b=deform(a);
+    pos.set(b,i);
+    if(Math.hypot(...a.map((v,k)=>v-b[k]))<1e-7)continue;
+    const n=Array.from(p.normal.subarray(i,i+3)),u=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),v=cross(n,u),e=.001;
+    const tangent=a=>deform(a);const q=tangent(a.map((x,k)=>x+e*u[k])),r=tangent(a.map((x,k)=>x+e*v[k]));
+    normal.set(norm(cross(q.map((x,k)=>x-b[k]),r.map((x,k)=>x-b[k]))),i);
+  }
+  const copy={...p,pos,normal};delete copy.mappedNormal;delete copy.gloss;delete copy.mr;delete copy.portraitTones;
+  return copy;
+}
+// Smooth original scalp cap and sculpted directional ridges: hairline and
+// parting vary by identity. No floating spike strips or open polygon ends.
+function buildGroom(model,id,profile){
+  const hair=model.primitives.find(p=>p.tex===4&&p.joint[0]===3&&p.pos.length>300);
+  if(!hair)return null;
+  const base=parseInt(hair.color.slice(1),16),rgb=[base>>16,(base>>8)&255,base&255];
+  const style=profile[7],lift=profile[5],sweep=profile[6],cy=(eyeCenters(model)[0][1]+eyeCenters(model)[1][1])/2;
+  const width=({rook:52,iven:51,nera:49,tarn:55,vey:50,cairn:56,lumen:48,sable:50,'rook-field':52}[id]||52)*.0018;
+  const knots=[[1.575,width*.96,.098,.014],[1.625,width,.103,.009],[1.67,width,.110,.003],[1.715,width*.98,.112,0],[1.744,.084,.099,0],[1.769,.057,.074,0],[1.786,.018,.034,0],[1.794,0,0,0]];
+  function section(y){let i=0;while(i<knots.length-2&&y>knots[i+1][0])i++;const a=knots[i],b=knots[i+1],t=clamp((y-a[0])/(b[0]-a[0]));if(y>=1.744){const f=Math.sqrt(Math.max(0,1-((y-1.68)/.114)**2)/(1-((1.744-1.68)/.114)**2));return [.084*f,.099*f,0];}return [1,2,3].map(k=>{const prev=knots[Math.max(0,i-1)],next=knots[Math.min(knots.length-1,i+2)],span=b[0]-a[0],d=(b[k]-a[k])/span,sl=(u,v)=>u*v<=0?0:2*u*v/(u+v);const m0=i?sl((a[k]-prev[k])/(a[0]-prev[0]),d):d,m1=i<knots.length-2?sl(d,(next[k]-b[k])/(next[0]-b[0])):d;return (2*t*t*t-3*t*t+1)*a[k]+(t*t*t-2*t*t+t)*span*m0+(-2*t*t*t+3*t*t)*b[k]+(t*t*t-t*t)*span*m1;});}
+  const positions=[],normals=[],tones=[],indices=[],pi=Math.PI;
+  const tint=(tone)=>'#'+rgb.map(v=>Math.round(clamp(v*tone+3,0,255)).toString(16).padStart(2,'0')).join('');
+  function surface(t,theta){
+    const az=theta+sweep*Math.sin(t*pi*.5)*.72,front=Math.max(0,Math.cos(az)),side=Math.sin(az);
+    const part=style==='crop'?.001:style==='long'||style==='braid'?.004:.010;
+    const rootY=cy-.048+(.112+(style==='crop'?.013:0))*front**.64+part*Math.sin(az*2+.8)*front+(style==='crop'?.006:0);
+    const y=rootY+(1.794-rootY)*t, [w,d,off]=section(y);
+    // Ribbing is tangent to the swept lock direction with smooth height and
+    // intensity variation; taper to zero at the closed crown and at roots.
+    const taper=Math.sin(pi*t)**.8,flute=Math.cos(theta*(style==='crop'?48:26)+.6*Math.sin(theta*5))*0.5+Math.cos(theta*51)*.18;
+    const rootFade=ease(t/.10),bulk=.0025*rootFade*(1-t)+taper*(style==='crop'?.0011:.0042)*(1+flute);
+    const crest=lift*Math.sin(pi*t)*(.42+.58*front)*(.65+.35*Math.sin(az+.6));
+    return [(w+bulk)*Math.sin(az)+lift*.38*Math.sin(sweep)*Math.sin(pi*t),y+crest,-(d+bulk)*Math.cos(az)-off];
+  }
+  function grid(rows,cols,point,color,around=true){
+    const start=positions.length/3;
+    for(let y=0;y<=rows;y++)for(let x=0;x<=cols;x++){
+      const t=y/rows,a=x/cols*2*pi,p=point(t,a),dt=1e-4,da=1e-4;
+      const q=point(clamp(t+dt),a),r=point(clamp(t-dt),a),s=point(t,a+da),v=point(t,a-da);
+      let n=norm(cross(norm(q.map((k,i)=>k-r[i])),norm(s.map((k,i)=>k-v[i]))));
+      // Normals on the scalp point outward, even at the closed crown.
+      if(around&&dot(n,[p[0],p[1]-1.65,p[2]])<0)n=n.map(k=>-k);
+      positions.push(...p);normals.push(...n);tones.push(tint(color(t,a)));
+      if(x&&y){const j=start+y*(cols+1)+x;indices.push(j-cols-2,j-1,j,j-cols-2,j,j-cols-1);}
+    }
+  }
+  grid(model.triangles<15000?26:34,model.triangles<15000?80:112,surface,(t,a)=>{
+    const flow=Math.sin(a*(style==='crop'?48:26)+.6*Math.sin(a*5)),fine=Math.cos(a*54+.3*Math.sin(t*6)),shine=Math.sin(pi*t)*(.4+.6*Math.cos(a-.8)**2);
+    return .87+.13*shine+(style==='crop'?.035:.07)*flow+.035*fine;
+  });
+  // Long tresses and the three interwoven strands of Lumen's braid are
+  // closed swept elliptical meshes, not rectangular dangling blocks.
+  function lock(sign,phase,length,braid=false){
+    const point=(t,a)=>{
+      const wobble=braid?phase+t*12*pi:phase+t*4.5;
+      const taper=Math.max(.035,Math.sin(pi*(.08+.92*t))**.48);
+      const x=sign*(.078+.026*Math.sin(t*pi*.8))+(braid?.013*Math.sin(wobble):.004*Math.sin(wobble));
+      const y=1.716-length*t,z=.040+.076*Math.sin(pi*t*.85)+(braid?.012*Math.cos(wobble):.006*Math.cos(wobble));
+      const w=(braid?.013:.029)*taper,depth=(braid?.013:.026)*taper,ridge=1+.08*Math.cos(a*10+phase);
+      return [x+w*ridge*Math.cos(a),y,z+depth*ridge*Math.sin(a)];
+    };
+    grid(model.triangles<15000?20:28,model.triangles<15000?16:24,point,(t,a)=>.85+.12*Math.cos(a*6+phase)**2+.08*Math.sin(t*pi),false);
+  }
+  if(style==='long'){lock(-1,.6,.40);lock(1,2.3,.42);}
+  if(style==='braid')for(let i=0;i<3;i++)lock(1,i*2*pi/3,.43,true);
+  const count=positions.length/3,joint=new Uint8Array(count*4),weight=new Float32Array(count*4),gloss=new Float32Array(count).fill(.24),mr=new Float32Array(count*2);
+  for(let i=0;i<count;i++){joint[i*4]=3;weight[i*4]=1;mr[i*2]=.64;}
+  return {pos:new Float32Array(positions),normal:new Float32Array(normals),mappedNormal:new Float32Array(normals),ind:new Uint32Array(indices),joint,weight,uv:new Float32Array(count*2),gloss,mr,tex:4,color:hair.color,double:true,groom:true,groomTones:tones};
+}
+const portraits=new WeakMap();
+function portraitModel(model,id){
+  const profile=sculptProfiles[id];if(!profile)return model;
+  const prior=portraits.get(model);if(prior?.id===id)return prior.model;
+  const eyes=eyeCenters(model),cy=(eyes[0][1]+eyes[1][1])/2,groom=buildGroom(model,id,profile);
+  if(!groom)return model;
+  const primitives=[];
+  for(const p of model.primitives){
+    if(p.tex!==4){primitives.push(sculptPart(p,profile,cy));continue;}
+    const brows=[];for(let i=0;i<p.ind.length;i+=3){const tri=Array.from(p.ind.subarray(i,i+3));if(tri.every(j=>p.pos[j*3+1]>cy+.008&&p.pos[j*3+1]<cy+.035&&[5,6].includes(p.joint[j*4])))brows.push(...tri);}
+    if(brows.length)primitives.push({...p,ind:new Uint32Array(brows)});
+  }
+  // Always keep the small original weighted brow ribbons. Remove the old
+  // cap, beard volumes and tresses; stubble is shaded on the sculpted face.
+  primitives.push(groom);
+  const derived={...model,primitives,portraitIdentity:id,vertices:primitives.reduce((n,p)=>n+p.pos.length/3,0),triangles:primitives.reduce((n,p)=>n+p.ind.length/3,0)};
+  if(derived.triangles>43000||derived.vertices>39000)return model;
+  portraits.set(model,{id,model:derived});return derived;
+}
+
+function renderMesh(model,bank,lod,pose,step,project,shade,id){
+    if(pose.portraitMode)model=portraitModel(model,id);
     const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
-    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=m.face?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
+    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=p.groom?p.groomTones:m.face?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
-      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
+      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive||p.groom?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
     need(triangles.length>0,'Empty raster');return triangles;
 
@@ -8118,14 +8243,14 @@ function render({unit,pose,step,fine,sizePx,project,shade}){
   const id=modelKey(unit),requested=lodFor(fine,sizePx),lod=root.CINRosterData?.edition==='web'?'tactical':requested,key=id+':'+lod;
   if(id&&requested==='closeup'){
     const extra=root.CINDetail?.get(id);
-    if(extra)try{const tris=renderMesh(extra.model,extra.bank,'closeup',pose,step,project,shade);root.CINDetail.drawn();counts.closeup++;return tris;}catch(e){root.CINDetail.fail(id);}
+    if(extra)try{const tris=renderMesh(extra.model,extra.bank,'closeup',pose,step,project,shade,id);root.CINDetail.drawn();counts.closeup++;return tris;}catch(e){root.CINDetail.fail(id);}
   }
   const model=id&&get(id,lod);if(!model){counts.fallback++;return null;}
-  try{const tris=renderMesh(model,getMaps(),lod,pose,step,project,shade);counts[lod]++;return tris;}
+  try{const tris=renderMesh(model,getMaps(),lod,pose,step,project,shade,id);counts[lod]++;return tris;}
   catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
 const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
-const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones,portraitModel,sculptPoint};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
 
 // Exact CIN 085 static geometry and downsampled original materials. Generated; do not edit.
@@ -11944,7 +12069,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.84.0';
+const buildNumber = '0.85.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';

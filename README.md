@@ -1,3 +1,5 @@
+> **Enhancement 096 review candidate — 0.85.0:** Individualized Portrait Sculpture and Directional Hair. Original bind-space face meshes and smooth swept hair, crop, long tresses and braid; no tactical or source-pack changes. See [ENHANCEMENT_096.md](ENHANCEMENT_096.md).
+
 > **Enhancement 094 review candidate — 0.84.0:** Facial Realism and Cinematic Character Graphics. Original rigged roster with true eyelid deformation, bounded blinks, subtle gaze and expressive movement, closer portrait framing and complexion-preserving facial lighting. See [ENHANCEMENT_094.md](ENHANCEMENT_094.md).
 
 > **Enhancement 092 review candidate — 0.83.0:** Character Animation Realism. Contact-aware procedural gait and skeletal blending across original rigs, subtle pelvis/chest/head motion, smoother branch-timed combat and facial transitions. Exact meshes, gameplay and Performance retained. See [ENHANCEMENT_092.md](ENHANCEMENT_092.md).

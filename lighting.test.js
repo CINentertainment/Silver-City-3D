@@ -19,7 +19,7 @@ test('cast shadow receivers reject danger, interaction, selection, wall and elev
  for(const flag of ['wall','fire','water','cover','active','selected','path','aim','threat','site','stabilizationHazard','stabilizationNext','stabilizationSite','controlZone','gridControl','relay','vault','gate','extraction','pickup','lockedExit','highGround','routeMark','gridSurge','pulseMarked'])assert.ok(!L.receiver({...t,[flag]:true},3,2,0),flag);
 });
 test('room/field lighting code shares the same exact runtime in both editions within size budget',()=>{
- for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const s=src(f);assert.ok(s.includes(src('lighting.js'))&&s.includes(src('character-roster.js'))&&s.includes(src('scene.js'))&&s.includes(src('environment-models.js')));assert.ok(Buffer.byteLength(s)<(f.includes('web/')?3*1024*1024-4096:4*1024*1024));assert.match(s,/const buildNumber = '0.84.0'/);}
+ for(const f of ['Play-Silver-City.html','web/silver-city/play/index.html']){const s=src(f);assert.ok(s.includes(src('lighting.js'))&&s.includes(src('character-roster.js'))&&s.includes(src('scene.js'))&&s.includes(src('environment-models.js')));assert.ok(Buffer.byteLength(s)<(f.includes('web/')?3*1024*1024-4096:4*1024*1024));assert.match(s,/const buildNumber = '0.85.0'/);}
  assert.doesNotMatch(src('lighting.js'),/\bfetch\s*\(|XMLHttpRequest|https?:\/\/|\beval\(/);
 });
 test('real roster forwards independently sampled roughness and metal, emits same topology as existing renderer, all values finite',()=>{

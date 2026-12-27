@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.85.0 · Graphics Modernization — Individualized Portrait Sculpture and Hair
+
+- Nine original portrait variants receive bounded individualized facial geometry, lip shaping, recomputed surface normals, skin tone variation and original directional groom meshes.
+- Smooth scalp-conforming sweep/crop/crest, sculpted long tresses and braided silhouette; dark beard stubble replaces intersecting beard polygons in the portrait only.
+- Runtime derivation is cached by immutable model identity, preserves 22 joints, existing animation and source texture/mesh packets; field presentation unchanged.
+
 # Silver City 3D · Build 0.84.0 · Graphics Modernization — Facial Realism and Cinematic Portraits
 
 - Portrait-only eyelid geometry deformation, binocular gaze, authored focus/resolve blending and finite cinematic playback.

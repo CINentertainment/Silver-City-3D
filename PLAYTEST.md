@@ -1,3 +1,8 @@
+# Enhancement 096 playtest — 0.85.0 review candidate
+
+- Export a save and open the candidate separately. In Armory select Portrait, rotate, and compare all nine original looks, with and without the optional 088 detail pack. Check hairline, tresses, braid, nose, jaw, lip contours and skin at multiple angles.
+- Verify Blink, Cinematic, Focus and Resolve, Full figure, Armor, reduced motion and graphics fallbacks. Compare the supplied native-rendered 094/096 evidence; browser/device performance and owner acceptance remain pending. The 095 Studio fallback is still pinned to approved 0.84.0; generation 95 remains approved.
+
 # Enhancement 094 playtest — 0.84.0 review candidate
 
 - Export an important save; open candidate separately. Select Armory, Portrait and Blink/Cinematic. Load the optional exact 088 high-detail pack to compare standard and detail models; rotate and verify facial closure, reopening, gaze, focus and resolve.
