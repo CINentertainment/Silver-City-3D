@@ -569,3 +569,22 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .guest-save-warning .row{flex-wrap:wrap;gap:8px}
 .guest-save-warning button{min-height:44px;max-width:100%;white-space:normal}
 .guest-save-warning button:focus-visible{outline:2px solid #f8d8a1;outline-offset:3px}
+
+/* Enhancement 104: primary game destinations and native grouped navigation. */
+.hub-navigation{flex:1 1 100%;min-width:0;max-width:100%;display:grid;gap:10px}
+.hub-primary{gap:8px;flex-wrap:wrap}
+.hub-primary button,.hub-group-actions button,.hub-menu-group>summary,.mission-selection>summary{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.hub-primary button{flex:1 1 auto}
+.hub-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;align-items:start}
+.hub-menu-group{margin:0;min-width:0}
+.hub-menu-group>summary,.mission-selection>summary{cursor:pointer;padding:10px 12px;font-weight:650}
+.hub-menu-active>summary{border-color:#e5bf89}
+.hub-current{display:block;font-size:12px;font-weight:600;color:#ffdda1;margin:4px 0 0 16px}
+.hub-group-actions{display:grid;gap:6px;padding:8px;border:1px solid #51475e;border-top:0;border-radius:0 0 8px 8px;background:#171923}
+.hub-group-actions button{text-align:left;width:100%}
+.hub-bar .command-wallet{flex-wrap:wrap;max-width:100%}
+.mission-selection .episode-nav{flex-wrap:wrap;margin:10px 0}
+.mission-selection .episode-nav button{white-space:normal;max-width:100%;min-height:44px}
+.mission-selection>summary{margin:0}
+.first-mission-hint{max-width:70ch;color:#e1d8eb}
+@media(max-width:550px){.hub-primary button{flex:1 1 120px}.hub-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.hub-bar{padding:10px}}

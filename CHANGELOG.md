@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.89.0 · Command Hub and First Deployment
+
+- Keep six primary destinations visible; group all remaining hub destinations into native progressive disclosures with active-state and focus preservation.
+- Clarify Start Campaign, prioritize the selected operation/briefing/deployment, and retain optional missions in a native picker.
+- Preserve exact 102 game rules, graphics assets, save format and guest protection.
+
 # Silver City 3D · Build 0.88.0 · Guest Checkpoint Protection and Recovery
 
 - Preserve unreadable guest checkpoints and pause autosaving when the observed browser checkpoint changes.

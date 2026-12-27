@@ -836,6 +836,25 @@ button[aria-pressed="true"]:not(.cell):not(.tile-hit):not(.unit-hit):not(.camp-p
 .guest-save-warning button{min-height:44px;max-width:100%;white-space:normal}
 .guest-save-warning button:focus-visible{outline:2px solid #f8d8a1;outline-offset:3px}
 
+/* Enhancement 104: primary game destinations and native grouped navigation. */
+.hub-navigation{flex:1 1 100%;min-width:0;max-width:100%;display:grid;gap:10px}
+.hub-primary{gap:8px;flex-wrap:wrap}
+.hub-primary button,.hub-group-actions button,.hub-menu-group>summary,.mission-selection>summary{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.hub-primary button{flex:1 1 auto}
+.hub-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;align-items:start}
+.hub-menu-group{margin:0;min-width:0}
+.hub-menu-group>summary,.mission-selection>summary{cursor:pointer;padding:10px 12px;font-weight:650}
+.hub-menu-active>summary{border-color:#e5bf89}
+.hub-current{display:block;font-size:12px;font-weight:600;color:#ffdda1;margin:4px 0 0 16px}
+.hub-group-actions{display:grid;gap:6px;padding:8px;border:1px solid #51475e;border-top:0;border-radius:0 0 8px 8px;background:#171923}
+.hub-group-actions button{text-align:left;width:100%}
+.hub-bar .command-wallet{flex-wrap:wrap;max-width:100%}
+.mission-selection .episode-nav{flex-wrap:wrap;margin:10px 0}
+.mission-selection .episode-nav button{white-space:normal;max-width:100%;min-height:44px}
+.mission-selection>summary{margin:0}
+.first-mission-hint{max-width:70ch;color:#e1d8eb}
+@media(max-width:550px){.hub-primary button{flex:1 1 120px}.hub-groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.hub-bar{padding:10px}}
+
 </style>
 </head>
 <body>
@@ -12230,7 +12249,7 @@ const FieldAudio = (() => {
 'use strict';
 const E = globalThis.Silver;
 const game = document.querySelector('#game');
-const buildNumber = '0.88.0';
+const buildNumber = '0.89.0';
 const webEdition = document.documentElement?.dataset.edition === 'web';
 const tacticalKey = 'silver-city-tactical-controls-v1';
 const paceKey = 'silver-city-battle-pace';
@@ -12284,6 +12303,7 @@ let swapRecruit = '';
 let squadReturn = '';
 let importRequest = 0;
 let menu = campaignReturn ? 'operations' : 'home';
+let renderedHubMenu = null; // UI only: never persisted in a campaign or checkpoint.
 let commandRecruit = '';
 let commandAngle = 1;
 let squadView = 'all';
@@ -13390,6 +13410,33 @@ function objectiveAction(action,value){
 const hubMenus = { home: 'Home', objectives: 'Objectives', campaign: 'Campaign', squad: 'Squad', logistics: 'Logistics', equipment: 'Equipment', lab: 'Loadout Lab', quests: 'Side quests', operations: 'Field Operations', mastery: 'Mastery &amp; rewards', 'field-tours': 'Field Tours', gauntlets: 'Gauntlets', expeditions: 'Expeditions', camp: 'Base Camp', rooms: 'Rooms',
   summons: 'Summons', supplies: 'Supply shop', cosmetics: 'Armory', saves: 'Save backup', training: 'Training Grounds', academy: 'Tactical Academy', workshop: 'Challenge Workshop', challenges: 'Challenge Operations', journal: 'Journal', career: 'Service Records', archive: 'Archive', replay: 'Battle Replay' };
 
+// Six everyday destinations stay visible. Existing tools remain in a single
+// navigation landmark, grouped in native keyboard-operable disclosures.
+const hubPrimary = ['home', 'campaign', 'squad', 'academy', 'cosmetics', 'saves'];
+const hubGroups = [
+  { key: 'missions', label: 'Missions &amp; objectives', ids: ['objectives','quests','operations','mastery','field-tours','gauntlets','challenges'] },
+  { key: 'preparation', label: 'Equipment &amp; training', ids: ['logistics','equipment','lab','supplies','training','workshop'] },
+  { key: 'base', label: 'Base &amp; recruits', ids: ['camp','rooms','expeditions','summons'] },
+  { key: 'records', label: 'Records &amp; replay', ids: ['journal','career','archive','replay'] }
+];
+function hubGroupKey(destination) {
+  const group = hubGroups.find(group => group.ids.includes(destination));
+  return group ? 'hub-nav-' + group.key : null;
+}
+function hubNavigation(open = [], reveal = null) {
+  const destination = id => button('menu', hubMenus[id], id, 'aria-pressed="' + (id === menu) + '"');
+  const groups = hubGroups.map(group => {
+    const key = 'hub-nav-' + group.key;
+    const active = group.ids.includes(menu);
+    return '<details class="hub-menu-group'+(active?' hub-menu-active':'')+'" data-key="' + key + '"' +
+      (open.includes(key)||key===reveal?' open':'') + '><summary>' + group.label +
+      (active ? '<span class="hub-current">Current: '+hubMenus[menu]+'</span>' : '') + '</summary>' +
+      '<div class="hub-group-actions">' + group.ids.map(destination).join('') + '</div></details>';
+  }).join('');
+  return '<nav class="hub-navigation" aria-label="Main menu"><div class="row hub-primary">' +
+    hubPrimary.map(destination).join('') + '</div><div class="hub-groups">' + groups + '</div></nav>';
+}
+
 function audioControls() {
   return '<div class="row" role="group" aria-label="Audio settings">' +
     Object.entries(FieldAudio.settings).map(([channel, level]) => {
@@ -13769,11 +13816,9 @@ function suspendBattle() {
   resetControls();
 }
 
-function hub() {
+function hub(open = [], reveal = null) {
   if (suspendedBattle) return suspendedMenu();
-  const navigation = Object.entries(hubMenus).map(([id, label]) =>
-    button('menu', label, id, 'aria-pressed="' + (id === menu) + '"')).join('');
-  const top = '<div class="hub-bar"><nav class="row" aria-label="Main menu">' + navigation + '</nav>' +
+  const top = '<div class="hub-bar">' + hubNavigation(open, reveal) +
     '<div class="command-wallet row" aria-label="Currency balances"><span class="credit-balance"><strong>' +
     profile.credits + '</strong> Credits</span><span class="style-balance"><strong>' +
     profile.styleTokens + '</strong> Style Tokens</span>' + ((profile.alloy || E.deepworksUnlocked(profile)) ? '<span class="alloy-balance"><strong>'+profile.alloy+'</strong> Field Alloy</span>' : '') + '</div></div>' +
@@ -14200,8 +14245,10 @@ function commandRoom() {
     '<section class="panel command-mission"><h2>' + (arcComplete && !next ? 'Lower Section arc complete' : mission.title) + '</h2><p>' +
     (arcComplete && !next ? E.episodes[aftermath.episode].title + ' cleared. Replay Episodes or deploy to Field Operations.' :
       mission.location + ' · ' + E.difficulties[missionDifficulty].label) + '</p>' +
-    commandSaveStatus() + '<div class="row">' + button('continue-campaign',
-      next ? (webEdition && !cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
+    commandSaveStatus() + (!cleared && next==='rescue' && !briefing ?
+      '<p class="first-mission-hint">New to Silver City? Start with Lower Section Rescue and review your squad before deploying. Try Tactical Academy to practise without spending campaign supplies.</p>' : '') +
+    '<div class="row">' + button('continue-campaign',
+      next ? (!cleared && !briefing ? 'Start Campaign' : 'Continue Campaign') : 'Replay Campaign',
       '', 'class="primary"') + (webEdition ? button('menu', 'Import a save', 'saves') : '') + '</div></section>';
   return primary + objectivesHome() + fieldTourHome() + escalationPanel() + (arcComplete ? recoveryPanel() + deepworksPanel() + glasslinePanel() : '') + (cleared ? honorProgressPanel() + directiveProgressPanel() + gauntletProgressPanel() : '') + '<section class="command-home"><div class="command-stage panel">' +
     '<div class="command-title"><h2>Silver City Field Command</h2><p>' + cleared + ' / ' + episodes.length +
@@ -15281,9 +15328,11 @@ function prepare(squadOnly = false) {
     '<li>On your turn, choose a highlighted tile to move. Then choose an action and a target.</li>' +
     '<li>Review the forecast before confirming. Choose End activation when finished.</li></ol>' +
     '<p>Grid view gives you a flat map. Select an enemy in the timeline to inspect its attack range.</p></details>';
-  let html = '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' + recoveryPanel(true) + deepworksPanel(true) + glasslinePanel(true) + escalationPanel(true) + (unlocks ? '<details class="panel" data-key="episode-locks">' +
-    '<summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + help +
-    '<section class="panel briefing"><div class="tag">' + (mission.escalation ? 'Escalation Operations / ' : mission.glassline ? 'Glassline Circuit / ' : mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
+  const missionSelection = '<details class="panel mission-selection" data-key="mission-selection"><summary>Mission selection &amp; unlocks</summary>' +
+    '<nav class="row episode-nav" aria-label="Mission select">' + navigation + sideMissions + '</nav>' +
+    recoveryPanel(true) + deepworksPanel(true) + glasslinePanel(true) + escalationPanel(true) +
+    (unlocks ? '<details class="panel" data-key="episode-locks"><summary>How to unlock Episodes</summary><ul>' + unlocks + '</ul></details>' : '') + '</details>';
+  let html = '<section class="panel briefing"><div class="tag">' + (mission.escalation ? 'Escalation Operations / ' : mission.glassline ? 'Glassline Circuit / ' : mission.deepworks ? 'Deepworks Trials / ' : mission.recovery ? 'Recovery Circuit / ' : 'Lower Section / ') + mission.location + '</div>' +
     '<h2>' + mission.title + '</h2><div class="radio"><strong>' +
     (mission.recovery || mission.escalation ? 'Field Command · Simulation briefing' : mission.stationLog || mission.tracePanels ? 'Len · Maintenance' : 'Maintenance crew · Emergency channel') + '</strong>' +
     '<p>' + mission.briefing + '</p>' + (mission.escort?.caller ? secondSignalBriefing() : '') + '</div>' +
@@ -15296,7 +15345,7 @@ function prepare(squadOnly = false) {
       over.map(unit => unit.name).join(', ') + ' or reassign the extra slot before deploying.</p>' : '') + '</section>';
   if (!squadOnly && assigned.length<(mission.minSquad??1)) html += '<p class="notice">This mission requires at least '+mission.minSquad+' deployed recruits.</p>';
   if (!squadOnly&&mission.escalation) html+=escalationBrief(mission);
-  if (!squadOnly) html += campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + tacticalRecon(mission, 'campaign');
+  if (!squadOnly) html += help + campaignReadiness(mission, assigned, assigned.length >= (mission.minSquad??1) && assigned.length <= E.deploymentLimit && !over.length) + missionSelection + tacticalRecon(mission, 'campaign');
   if (squadOnly) html = '<h2>Squad</h2><p>' + assigned.length + ' / ' + E.deploymentLimit + ' deployed</p>' +
     button('menu', squadReturn === 'field-tours' ? 'Return to Field Tours' : squadReturn === 'gauntlets' ? 'Return to Gauntlets' : squadReturn ? 'Return to mission briefing' : 'Back to campaign', squadReturn || 'campaign') + button('menu', 'Open Loadout Lab', 'lab') + squadSupplyOverview(assigned) + squadPresets();
   html += '<section class="panel"><div class="row spread"><h2>Support &amp; supplies</h2>' +
@@ -16463,7 +16512,10 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
   const battleFocused = Boolean(focus?.closest?.('.battle, .battle-heading'));
   const gameFocused = Boolean(game.contains?.(focus));
   const focusedSummary = focus?.tagName==='SUMMARY' ? focus.closest?.('details[data-key]')?.dataset.key : null;
-  game.innerHTML = guestSaveWarning() + (!state ? hub() : state.phase === 'battle' ? battle() : results());
+  const nextHubMenu = !state && !suspendedBattle ? menu : null;
+  const revealHubGroup = nextHubMenu!==renderedHubMenu ? hubGroupKey(nextHubMenu) : null;
+  game.innerHTML = guestSaveWarning() + (!state ? hub(open, revealHubGroup) : state.phase === 'battle' ? battle() : results());
+  renderedHubMenu = nextHubMenu;
   stopAnimation?.();
   const canvas = game.querySelector?.('.scene canvas');
   if (state?.phase === 'battle' && canvas && !flatView) {
@@ -16545,7 +16597,7 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
   lastActors = state?.phase === 'battle' ? E.live(state).map(({ id, x, y }) => ({ id, x, y })) : [];
   attackFrames = [];
   moveFrames = new Map();
-  for (const details of game.querySelectorAll('details')) details.open = open.includes(details.dataset.key);
+  for (const details of game.querySelectorAll('details')) details.open = open.includes(details.dataset.key) || details.dataset.key===revealHubGroup;
   if (archiveReveal) {
     const target=game.querySelector('[data-key="'+archiveReveal+'"]');
     if(target){target.open=true;target.querySelector('summary')?.focus();}
@@ -16577,6 +16629,8 @@ function render(enemyPlayback = false, skipTacticalFocus = false) {
     game.querySelector('[data-action="end-cancel"]')?.focus({ preventScroll: true });
   } else if (!endConfirmation && key === 'end-cancel') {
     game.querySelector('[data-action="end"]')?.focus({ preventScroll: true });
+  } else if (key === 'continue-campaign' && !state && menu === 'campaign') {
+    const heading=game.querySelector('.briefing h2');heading?.setAttribute('tabindex','-1');heading?.focus();
   } else if (focusedSummary) {
     [...game.querySelectorAll('details[data-key]')].find(el=>el.dataset.key===focusedSummary)?.querySelector('summary')?.focus({preventScroll:true});
   } else if (mapFocused && state?.phase==='battle') {

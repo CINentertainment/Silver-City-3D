@@ -1,3 +1,5 @@
+> **Enhancement 104 review candidate — 0.89.0:** Command Hub and First Deployment. Six everyday destinations, four expandable groups, a briefing-first mission selection, visible keyboard focus, and unchanged gameplay, graphics and guest checkpoint protections. Approved generation 103 remains authoritative. See [ENHANCEMENT_104.md](ENHANCEMENT_104.md).
+
 > **Enhancement 102 review candidate — 0.88.0:** Guest Checkpoint Protection and Recovery. Truthful local save status, corrupt original preservation, best-effort competing-tab detection, and explicit backup recovery. All Enhancement 100 graphics retained; approved generation 101 remains authoritative. See [ENHANCEMENT_102.md](ENHANCEMENT_102.md).
 
 > **Enhancement 100 review candidate — 0.87.0:** Surface Realism and Material Response. Original UV-space fabric, leather and brushed-alloy relief, material-specific lighting and unchanged anatomy/rigs, source pack and gameplay. See [ENHANCEMENT_100.md](ENHANCEMENT_100.md). Generation 99 remains approved.

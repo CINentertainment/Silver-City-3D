@@ -1,3 +1,8 @@
+# Enhancement 104 playtest — 0.89.0 review candidate
+
+- Use disposable browser data. Check all 27 hub destinations, mobile wrapping and accessible summary/button focus; start the campaign, choose an unlocked mission, deploy, resume and verify the original save backup protections.
+- Inspect the 100 Armory/field art and optional pack; their bytes and runtime are unchanged. Studio 103 correctly identifies the mounted candidate as different from its exact 102 bundle. See [ENHANCEMENT_104.md](ENHANCEMENT_104.md). Real browser/device acceptance remains pending; generation 103 is still authoritative.
+
 # Enhancement 102 playtest — 0.88.0 review candidate
 
 - Export important progress before review. In a disposable browser profile test normal deployment/resume, blocked storage, malformed checkpoint preservation, two tabs, raw export, backup preview/cancel/confirm, mobile wrapping and keyboard focus. See ENHANCEMENT_102.md for details. Account sync and 100 graphics are unchanged. Physical browser/device checks and deployment remain pending.
