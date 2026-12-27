@@ -1645,14 +1645,14 @@ const Scene = (() => {
     // Warm key, cool sky fill and a narrow violet edge light. Material gloss
     // is deliberately stronger on enamel and steel than on skin and fabric.
     const colors = new Map();
-    function shade(color,n,gloss,material,rough,metal){
+    function shade(color,n,gloss,material,rough,metal,surfaceKind){
       let rgb=colors.get(color);
       if(rgb===undefined){rgb=parseInt(color.slice(1),16);colors.set(color,rgb);}
       if(gloss===2)return rgb;
       // Apply the same pose rotation as the surface, so falling and lunging
       // characters receive consistent light rather than sliding highlights.
       const [x,y,z]=unit3(rotate(n));
-      if(lighting&&!capture&&globalThis.CINLighting)return CINLighting.shade(rgb,[x,y,z],rough??Math.max(.24,1-(gloss||0)),metal??0,lighting.portrait?(material===3?'skin':material===4?'hair':'surface'):(material===0?'skin':material===3?'hair':'surface'),lighting);
+      if(lighting&&!capture&&globalThis.CINLighting)return CINLighting.shade(rgb,[x,y,z],rough??Math.max(.24,1-(gloss||0)),metal??0,surfaceKind??(lighting.portrait?(material===3?'skin':material===4?'hair':'surface'):(material===0?'skin':material===3?'hair':'surface')),lighting);
       const key=Math.max(0,-.55*x+.59*y+.59*z);
       const fill=Math.max(0,.62*x+.53*y+.37*z);
       const ambient=.39+.17*Math.max(0,z)+.075*Math.max(0,-y);

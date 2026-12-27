@@ -1,3 +1,8 @@
+# Enhancement 100 playtest — 0.87.0 review candidate
+
+- Export a save. In Armory Full figure, rotate zoomed views of fabric, leather and armor on nine original looks with and without the optional 088 detail pack. Compare 098 native reference views, Walk/Ready/Brace, and Enhanced vs Performance field. Dedicated Portrait remains unchanged.
+- Verify original colors, attachment of textures to moving surfaces, grip, reduced motion, unsupported variants and save compatibility. Real-device visual performance is pending. Approved generation 99 remains active.
+
 # Enhancement 098 playtest — 0.86.0 review candidate
 
 - Export an important save and open separately. Compare all nine original roster looks in Full figure, rotate, preview Walk/Ready/Brace, and compare field Enhanced to Performance. Try the exact optional 088 pack and ordinary standard fallback.

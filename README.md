@@ -1,3 +1,5 @@
+> **Enhancement 100 review candidate — 0.87.0:** Surface Realism and Material Response. Original UV-space fabric, leather and brushed-alloy relief, material-specific lighting and unchanged anatomy/rigs, source pack and gameplay. See [ENHANCEMENT_100.md](ENHANCEMENT_100.md). Generation 99 remains approved.
+
 > **Enhancement 098 review candidate — 0.86.0:** Full-body Anatomy and Fitted Armor. Nine identity-specific weighted body profiles, tapered armor silhouettes and the 096 sculpt/groom carried into full-figure Armory; original topology, clips, weapon grip and Performance retained. See [ENHANCEMENT_098.md](ENHANCEMENT_098.md).
 
 > **Enhancement 096 review candidate — 0.85.0:** Individualized Portrait Sculpture and Directional Hair. Original bind-space face meshes and smooth swept hair, crop, long tresses and braid; no tactical or source-pack changes. See [ENHANCEMENT_096.md](ENHANCEMENT_096.md).

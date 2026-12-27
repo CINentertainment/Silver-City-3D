@@ -1,3 +1,9 @@
+# Silver City 3D · Build 0.87.0 · Graphics Modernization — Surface Realism and Material Response
+
+- Original deterministic UV-space woven folds, twill, leather grain and brushed alloy abrasion; roughness and mapped normal relief derived from existing immutable texture banks.
+- Material-specific lighting for nine original looks in Enhanced and full-figure Armory; exact skin/hair bytes, rig, topology, gameplay and Performance retained. No asset download or pack change.
+- Dedicated Portrait untouched, CPU and opt-in GPU share the derived atlas.
+
 # Silver City 3D · Build 0.86.0 · Graphics Modernization — Full-body Anatomy and Fitted Armor
 
 - Nine individualized anatomical profiles shape torso, shoulders, armor, limbs and modest head proportions on the existing weighted mesh.

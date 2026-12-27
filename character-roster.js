@@ -366,13 +366,75 @@ function bodyModel(model,id){
   bodies.set(model,{id,model:derived});return derived;
 }
 
+// 100: derived original material tiles. Source packets remain immutable.
+// Each material has a periodic multiscale height field: broad folds, fine
+// twill; irregular leather pebble/crease; directional brushed alloy wear.
+// The same texture bank is used by CPU and GPU. Weak keys release optional
+// pack-derived art when the verified pack is cleared; no new asset download.
+const surfaceBanks=new WeakMap(),surfaceModels=new WeakMap();
+const surfaceKinds=['woven','hide','alloy','skin','hair'];
+function surfaceBank(source){
+  if(surfaceBanks.has(source))return surfaceBanks.get(source);
+  const {s,plane,raw}=source;
+  need([128,256,512].includes(s)&&plane===s*s&&raw.length===35*plane,'Surface bank budget');
+  const next=new Uint8Array(raw),tau=Math.PI*2,byte=x=>Math.round(clamp(x,0,255));
+  // Precompute periodic waves so material initialization is bounded and the
+  // same UV features survive at all three physical atlas resolutions.
+  const waves={};for(const f of [2,3,5,7,9,13,17,23,29,37])waves[f]=Float32Array.from({length:s},(_,i)=>Math.sin(tau*f*i/s));
+  const W=(f,i)=>waves[f][(i%s+s)%s];
+  for(let mat=0;mat<3;mat++){
+    const h=new Float32Array(plane),color=new Float32Array(plane),rough=new Float32Array(plane),base=mat*7*plane;
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+      const i=y*s+x,warp=W(5,x)+.40*W(3,y),weft=W(7,y)+.32*W(2,x);
+      const cloud=.54*W(3,x+y)*W(2,y)+.30*W(5,x-y)+.16*W(9,x+2*y);
+      if(mat===0){
+        const folds=.60*W(3,x+Math.round(s*.035*W(2,y)))+.34*W(5,y+Math.round(s*.028*W(3,x)));
+        const twill=W(29,x+y)*W(23,x-y),thread=W(37,x)*W(29,y);
+        h[i]=.37*folds+.075*twill+.035*thread;
+        color[i]=.93+.073*folds+.028*twill+.012*thread+.045*cloud;rough[i]=.96+.033*twill+.027*cloud;
+      }else if(mat===1){
+        const pebble=W(17,x+Math.round(s*.018*W(7,y)))*W(13,y+Math.round(s*.018*W(5,x)));
+        const crease=Math.pow(Math.abs(W(5,x+y)+.24*warp)/1.33,7);
+        h[i]=.17*pebble-.28*crease+.20*cloud;
+        color[i]=.91+.055*pebble-.14*crease+.07*cloud;rough[i]=.81+.11*crease+.045*pebble;
+      }else{
+        const brush=.64*W(37,y)+.36*W(23,y+Math.round(s*.008*W(3,x)));
+        // Scattered directional hairline abrasion; no painted outline or
+        // material damage to hit indicators or emissive blade trim.
+        const scratch=Math.pow(Math.max(0,W(17,y+Math.round(s*.012*W(2,x)))),16)*Math.max(0,W(5,x+y));
+        h[i]=.055*brush-.10*scratch+.09*cloud;
+        color[i]=.94+.038*brush+.085*cloud-.12*scratch;rough[i]=.60+.095*cloud+.12*scratch+.035*brush;
+      }
+    }
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+      const i=y*s+x,j=base+i,dx=(h[y*s+(x+s-1)%s]-h[y*s+(x+1)%s])*(s/128),dy=(h[((y+s-1)%s)*s+x]-h[((y+1)%s)*s+x])*(s/128);
+      const factor=color[i];for(let k=0;k<3;k++)next[j+k*plane]=byte(raw[j+k*plane]*factor);
+      // Combine the existing material micro-normal with the authored relief.
+      next[j+3*plane]=byte(127.5+clamp((raw[j+3*plane]-127.5)/127.5+dx,-.55,.55)*127.5);
+      next[j+4*plane]=byte(127.5+clamp((raw[j+4*plane]-127.5)/127.5+dy,-.55,.55)*127.5);
+      next[j+5*plane]=byte(rough[i]*255);
+    }
+  }
+  const bank={raw:next,s,plane};surfaceBanks.set(source,bank);return bank;
+}
+function surfaceModel(model){
+  if(surfaceModels.has(model))return surfaceModels.get(model);
+  // Keep cache ownership separate from the dedicated portrait and original
+  // anatomy meshes; no normal/material cache may bleed between those paths.
+  const primitives=model.primitives.map(p=>{
+    if(p.emissive||p.groom||p.tex>=3)return p;
+    const q={...p};delete q.mappedNormal;delete q.gloss;delete q.mr;return q;
+  });
+  const derived={...model,primitives};surfaceModels.set(model,derived);return derived;
+}
+
 function renderMesh(model,bank,lod,pose,step,project,shade,id){
     if(pose.portraitMode)model=portraitModel(model,id);
-    else model=bodyModel(pose.fullBodyArt?portraitModel(model,id):model,id);
+    else {model=surfaceModel(bodyModel(pose.fullBodyArt?portraitModel(model,id):model,id));bank=surfaceBank(bank);}
     const m=motion(pose,step),bones=root.CINRigged.mixedPose(model,m),triangles=[];if(m.clip>=0)clipsUsed[m.clip]++;if(m.expression)expressionsUsed[m.expression.clip-5]++;
-    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=p.groom?p.groomTones:(m.face||pose.fullBodyArt)?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
+    for(const p of model.primitives){prepareMaterial(p,bank);const positions=faceVertices(model,p,m.face),tones=p.groom?p.groomTones:(m.face||pose.fullBodyArt)?portraitTones(model,p):null,points=[],normals=[],colors=[],texels=[];for(let i=0;i<p.pos.length/3;i++){const [point,n]=root.CINRigged.skinVertex(positions,p.mappedNormal,p.joint,p.weight,i,bones),v=project(point);need(v.every(Number.isFinite),'Invalid projection');points.push(v);normals.push(n);colors.push(shade(tones?.[i]??p.color,n,p.gloss[i],p.tex,p.mr[i*2],p.mr[i*2+1],pose.portraitMode?undefined:surfaceKinds[p.tex]));texels.push([p.uv[i*2],p.uv[i*2+1]]);}
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|(Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|Math.round(((a&255)+(b&255)+(c&255))/3));
-      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive||p.groom?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
+      for(let i=0;i<p.ind.length;i+=3){const a=p.ind[i],b=p.ind[i+1],c=p.ind[i+2],u=points[a],v=points[b],w=points[c],area=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0]);if(Math.abs(area)<1e-8||(!p.double&&area<0))continue;let ink=[colors[a],colors[b],colors[c]];if(area<0)ink=[a,b,c].map(j=>shade(tones?.[j]??p.color,normals[j].map(x=>-x),p.gloss[j],p.tex,p.mr[j*2],p.mr[j*2+1],pose.portraitMode?undefined:surfaceKinds[p.tex]));triangles.push([u,v,w,mean(...ink),ink,null,p.emissive||p.groom?null:[texels[a],texels[b],texels[c],bank,p.tex,lod==='closeup'&&m.clip===-1]]);}
     }
     need(triangles.length>0,'Empty raster');return triangles;
 
@@ -388,5 +450,5 @@ function render({unit,pose,step,fine,sizePx,project,shade}){
   catch(e){models.delete(key);failed.add(key);counts.fallback++;return null;}
 }
 const status=()=>({draws:{...counts},clips:[...clipsUsed],expressions:[...expressionsUsed],edition:root.CINRosterData?.edition,loaded:[...models.keys()],failed:[...failed]});
-const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones,portraitModel,sculptPoint,bodyModel,bindCenters,bodyTransform};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={modelKey,eligible,render,parse,unpack,inflate,decode85,crc32,get,status,motion,lodFor,sample,getMaps,facePerformance,faceVertices,eyeCenters,portraitTones,portraitModel,sculptPoint,bodyModel,bindCenters,bodyTransform,surfaceBank,surfaceModel};root.CINRoster=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(globalThis);
