@@ -1,3 +1,14 @@
+# Build 0.76.0 acceptance checklist — Human-Form Graphics IV
+
+- [ ] Export/save backup and open review HTML separately; verify game 0.76.0 paired with Studio 1.37.0, approved channel still generation 79.
+- [ ] Select default tier-one Sword Rook in Armory, Enhanced detail, no cosmetics/gear; inspect all four angles, close-up seams and natural human-form anatomy.
+- [ ] Test movement, Sword attack wind-up/strike/recovery, reaction/brace, fall and reduced motion. Inspect head/weapon clearance and glove/armor/coat deformation. Check device performance at tactical and close-up zooms.
+- [ ] Change Rook to alternate branch, promotion, gear or outfit; verify previous procedural visuals and appearance remain correct. Performance and all other characters remain procedural.
+- [ ] Import the two original GLBs in a disposable Studio project; check metrics, actual WebGL2 model preview and clips, explicit owner approval and matching handoff bytes.
+- [ ] Verify gameplay, tile selection, saves, objectives, audio and hosted entry. Production install requires separate approval; manual browser/device acceptance remains outstanding.
+
+---
+
 # Build 0.75.0 acceptance checklist — Human-Form Graphics III
 
 - [ ] Export a save and use the review HTML separately; verify build 0.75.0 and paired Studio 1.36.0.

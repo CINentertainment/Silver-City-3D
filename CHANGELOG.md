@@ -1,3 +1,10 @@
+# Silver City 3D · Build 0.76.0 · Human-Form Graphics IV — Rigged Rook Pilot
+
+- Two original, self-contained indexed GLB models for default tier-one Sword Rook; 17-joint armature and Walk/Sword/Brace clips. Muted purple garment, seam/zipper detail and rigid armor/weapon mounts.
+- Original GLB bytes rendered by native software skinning and existing scene depth buffer; both Enhanced LODs work offline using bounded lossless packing.
+- Performance, other variants and missing/invalid asset data retain previous procedural renderer. All tactical engine, save, cloud, audio and server source unchanged.
+- Both HTML editions rebuilt; unchanged paired Studio 1.37.0 supports exact original asset intake and reviewed handoff. Candidate awaits owner approval.
+
 # Silver City 3D · Build 0.75.0 · Human-Form Graphics III — Anatomy, Tailoring & Natural Stance
 
 - Individual head profiles for eight established recruits; continuous anatomical relief, curved eye surfaces, integrated lips/nose details and fitted beard, revised hairline and close-up density.

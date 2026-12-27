@@ -5,6 +5,8 @@ const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
 const game = read('shell.html')
   .replace('/*VISUAL_FINISH*/', () => read('visual-finish.css'))
   .replace('/*ENGINE*/', () => read('engine.js'))
+  .replace('/*ROOK_MODELS*/', () => read('rook-model-data.js'))
+  .replace('/*RIGGED_MODEL*/', () => read('rigged-model.js'))
   .replace('/*SCENE*/', () => read('scene.js'))
   .replace('/*AUDIO*/', () => read('audio.js'))
   .replace('/*APP*/', () => read('app.js'));

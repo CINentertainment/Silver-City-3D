@@ -1588,11 +1588,14 @@ const Scene = (() => {
     return {eyeX,eyeZ,noseWidth,cheek,jaw,section,front,sculpt};
   }
 
-  function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss) {
+  function figureMesh(unit, pose, step, angle, pitch, sizePx, fine, enhanced, boss, capture=null) {
     const tris=[], sine=Math.sin(angle), cosine=Math.cos(angle);
     // Close-up models use denser sculpted ring geometry; the tactical and
     // performance levels preserve the same silhouette, bone sockets and materials.
-    const sides=[-1,1], rings=fine?24:enhanced?14:8;
+    const sides=[-1,1], rings=fine?(capture?20:24):enhanced?14:8;
+    let group="body";
+    const jointSite=(name,p)=>{if(capture)capture.joints[name]=p.slice();};
+    const emit=(points,normals,color,gloss,double=false)=>{if(capture)capture.triangles.push({group,points,normals,color,gloss,double});};
     const localScale=sizePx/1000;
     const fall=(pose.fall||0)*1.47, roll=Math.sin(fall), rise=Math.cos(fall);
     function rotate([x,y,z]){
@@ -1641,6 +1644,7 @@ const Scene = (() => {
     }
     function panel(points,color,gloss=.08){
       const n=unit3(cross3(sub3(points[1],points[0]),sub3(points[2],points[0])));
+      if(capture){for(let j=2;j<points.length;j++)emit([points[0],points[j-1],points[j]],[n,n,n],color,gloss,true);return;}
       const tint=shade(color,n[0]*sine+n[1]*cosine+n[2]*pitch<0?n.map(t=>-t):n,gloss);
       const v=points.map(projectVertex);
       for(let j=2;j<v.length;j++)tris.push([v[0],v[j-1],v[j],tint]);
@@ -1655,16 +1659,29 @@ const Scene = (() => {
       const loop=circle(n);
       const rowPoints=rows.map(([center,w,d=w])=>loop.map(([x,y])=>
         {const point=add3(add3(center,lateral,x*w),front,y*d);return deform?deform(point):point;}));
-      const projected=rowPoints.map(row=>row.map(projectVertex));
-      const vertexInks=rowPoints.map((row,j)=>row.map((point,i)=>{
+      const normals=rowPoints.map((row,j)=>row.map((point,i)=>{
         const prev=(i+n-1)%n,next=(i+1)%n;
         const ringTangent=sub3(row[next],row[prev]);
         const axialTangent=sub3(rowPoints[Math.min(j+1,rows.length-1)][i],
           rowPoints[Math.max(0,j-1)][i]);
         let normal=unit3(cross3(ringTangent,axialTangent));
         if(!Math.hypot(...normal))normal=unit3(sub3(point,rows[j][0]));
-        return shade(color,normal,gloss);
+        return normal;
       }));
+      if(capture){
+        for(let j=0;j<rows.length;j++){
+          const r=rowPoints[j], rn=normals[j];
+          if(j===0||j===rows.length-1){const cap=j===0?along.map(v=>-v):along;
+            for(let i=2;i<n;i++){const a=j===0?i:i-1,b=j===0?i-1:i;emit([r[0],r[a],r[b]],[cap,cap,cap],color,gloss);}}
+          if(!j)continue;
+          const p=rowPoints[j-1],pn=normals[j-1];
+          for(let i=0;i<n;i++){const k=(i+1)%n;
+            emit([p[i],p[k],r[k]],[pn[i],pn[k],rn[k]],color,gloss);
+            emit([p[i],r[k],r[i]],[pn[i],rn[k],rn[i]],color,gloss);}
+        }return;
+      }
+      const projected=rowPoints.map(row=>row.map(projectVertex));
+      const vertexInks=normals.map(row=>row.map(normal=>shade(color,normal,gloss)));
       const mean=(a,b,c)=>((Math.round(((a>>16)+(b>>16)+(c>>16))/3)<<16)|
         (Math.round((((a>>8)&255)+((b>>8)&255)+((c>>8)&255))/3)<<8)|
         Math.round(((a&255)+(b&255)+(c&255))/3));
@@ -1703,6 +1720,12 @@ const Scene = (() => {
       shell(x,y,[[z-h,w*.45,d*.45],[z-h*.52,w*.91,d*.91],[z+h*.24,w,d],[z+h*.79,w*.69,d*.69],[z+h,w*.26,d*.26]],color,gloss,n);
     }
     const id=unit.id, branch=unit.branch||unit.branches?.[0];
+    // Release-pinned original rig; unsupported variants and missing/invalid
+    // model bytes intentionally take the established procedural route.
+    if(!capture&&globalThis.CINRigged?.eligible(unit,boss,enhanced)){
+      const baked=globalThis.CINRigged.render({unit,pose,step,fine,project:projectVertex,shade});
+      if(baked?.length)return baked;
+    }
     const civilian=!!unit.civilian, enemy=unit.side==='enemy'&&!civilian;
     const sentinel=id==='iron-sentinel';
     const heavy=sentinel||boss||['iven','tarn','cairn'].includes(id)||['Hammer','Shield','Axe','Greatsword'].includes(branch);
@@ -1713,7 +1736,7 @@ const Scene = (() => {
     const uniform=styles[outfit]?.colors;
     const color=uniform?.[2]||unit.appearance?.uniform||(
       civilian?'#a6794d':enemy?(sentinel?'#664896':'#873c42'):
-      ({rook:'#553b79',iven:'#3d6486',nera:'#71345d',tarn:'#69616b',vey:'#81714b',cairn:'#976e44',lumen:'#766198',sable:'#733952'})[id]||'#515974');
+      ({rook:capture?'#514367':'#553b79',iven:'#3d6486',nera:'#71345d',tarn:'#69616b',vey:'#81714b',cairn:'#976e44',lumen:'#766198',sable:'#733952'})[id]||'#515974');
     const blend=(a,b,t)=>{
       const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);
       const rgb=[16,8,0].map(shift=>Math.round(((x>>shift)&255)*(1-t)+((y>>shift)&255)*t));
@@ -1733,6 +1756,7 @@ const Scene = (() => {
     const hipWidth=slim?94:heavy?105:96;
     const bend=pose.crouch*670+Math.abs(step)*.13+Math.abs(pose.gaitTurn||0)*5;
     const hipZ=495-bend;
+    jointSite("pelvis",[0,0,hipZ]);jointSite("spine",[0,0,598-bend]);jointSite("chest",[0,0,735-bend]);jointSite("head",[0,0,845-bend]);
     const swing=pose.weapon;
     const attack=pose.dx!==undefined;
     const idle=!attack&&!step&&!pose.fall&&!pose.crouch&&!swing;
@@ -1743,6 +1767,7 @@ const Scene = (() => {
     // thighs along the solved links. The trailing ankle lifts during a step.
     const knees=[];
     for(const s of sides){
+      const suffix=s<0?"L":"R";group="leg"+suffix;
       const heel=-s*step-s*43+(idle?s*stanceBias*19:0);
       const lift=pose.footLift===undefined?Math.max(0,s*step*.41):Math.max(0,s*pose.footLift)*38;
       const footX=s*stance+(idle&&s===stanceBias?10*s:0);
@@ -1751,6 +1776,7 @@ const Scene = (() => {
       const knee=add3(mid3(hip,ankle),unit3(cross3(span,[-1,0,0])),
         Math.sqrt(Math.max(0,217**2-reach**2/4)));
       knees.push(knee);
+      jointSite("thigh"+suffix,hip);jointSite("calf"+suffix,knee);jointSite("foot"+suffix,ankle);
       const thigh=heavy?58:slim?46:51;
       const thighAxis=sub3(knee,hip);
       loft([[hip,thigh*.94,55],[mid3(hip,knee,.14),thigh+2,62],
@@ -1758,11 +1784,13 @@ const Scene = (() => {
         [mid3(hip,knee,.83),thigh*.68,37],[knee,32,34]],cloth,.035,rings,thighAxis);
       loft([[ankle,26,30],[mid3(ankle,knee,.18),27,32],[mid3(ankle,knee,.42),36,42],
         [mid3(ankle,knee,.65),39,43],[mid3(ankle,knee,.84),35,38],[knee,31,34]],boot,.12,rings,sub3(knee,ankle));
+      group="rigid:foot"+suffix;
       const sole=[[0,35,76,5*s,28],[9,37,78,5*s,28],[15,37,77,5*s,28]];
       shell(footX,heel,sole.map(([z,...row])=>[z+lift,...row]),ink);
       shell(footX,heel,[[lift+15,36,77,5*s,28],[lift+26,36,76,5*s,28],
         [lift+39,35,68,4*s,24],[lift+52,31,52,2*s,11],[lift+73,28,39],
         [lift+101,29,34]],boot,.20);
+      group="leg"+suffix;
       const k=add3(knee,[0,27,0]), guard=heavy||enemy?steel:'#495571';
       joint(k,29,14,35,guard,.26, fine?24:12);
       if(enhanced){
@@ -1793,6 +1821,7 @@ const Scene = (() => {
         tube(add3(socket,[0,15,0]),add3(knee,[s*40,17,-40]),6,6,tint,2);
       }
     }
+    group="body";
     function body(sections,material,gloss,n,deform=null){
       loft(sections.map(([z,w,d,dx=0,dy=0])=>[[dx,dy,height(z)],w,d]),
         material,gloss,n,[0,0,1],deform);
@@ -1881,6 +1910,26 @@ const Scene = (() => {
           joint(at(0,76,z),4,4,4,clasp,.50,8);
         }
       }
+      if(capture){
+        // Tailored garment details specific to the baked Rook uniform. The
+        // raised edging follows the existing curved vest, not planar decals.
+        // This retains the recognizable purple silhouette but reduces toy-like
+        // uniform saturation and adds layered construction.
+        for(const side of sides){
+          const trim=[at(side*16,92,717),at(side*42,86,731),at(side*67,74,746),at(side*91,47,763)];
+          for(let k=1;k<trim.length;k++)tube(trim[k-1],trim[k],2.8,2.0,'#756887',.045,fine?10:6);
+          const outer=[at(side*65,56,570),at(side*72,52,600),at(side*78,56,631),at(side*88,57,667)];
+          for(let k=1;k<outer.length;k++)tube(outer[k-1],outer[k],2.8,2.2,'#3b344f',.06,fine?10:6);
+          if(fine){
+            for(let k=0;k<8;k++){const t=k/8,a=mid3(trim[1],trim[2],t);tube(add3(a,[-1.0,1.2,-1.2]),add3(a,[1.0,1.2,1.2]),.8,.8,'#a294ac',.035,6);}
+            const pocket=[at(side*22,80,615),at(side*44,73,619),at(side*65,59,632)];
+            for(let k=1;k<pocket.length;k++)tube(pocket[k-1],pocket[k],2.3,1.6,'#b5a7bc',.06,8);
+            tube(at(side*24,81,612),at(side*24,82,620),2.1,1.9,'#aca1b5',.28,8);
+          }
+        }
+        tube(at(0,79,562),at(0,82,637),3.5,3.0,'#312c40',.08,fine?10:6);
+        if(fine){for(let k=0;k<9;k++){const z=565+k*8;tube(at(-3,82,z),at(3,82,z),.8,.8,'#8c8596',.27,6);}joint(at(0,85,637),3,2,5,'#aaa4b4',.30,8);}
+      }
       joint(at(0,101,742),13,6,18,clasp,.48,8);
       joint(at(0,106,742),7,4,11,tint,.34,8);
       if(id==='vey'||id==='lumen'||gear.armor==='scout-harness')
@@ -1913,6 +1962,7 @@ const Scene = (() => {
     const other=twoHand?add3(add3(muzzle,barrel,218),[0,0,-33]):
       at(-chest-(idle?35:49),(branch==='Daggers'?136:45)-step*.48,(branch==='Daggers'?549:456));
     for(const s of sides){
+      const suffix=s<0?"L":"R";group="arm"+suffix;
       const shoulder=at(s*(chest+7),0,772+(idle?s*stanceBias*5:0));
       const hand=s===1?palm:other;
       const span=sub3(hand,shoulder);
@@ -1920,11 +1970,14 @@ const Scene = (() => {
       const fold=unit3(cross3(span,cross3(pole,span)));
       const elbow=add3(mid3(shoulder,hand,.49),fold,Math.sqrt(Math.max(0,181**2-Math.hypot(...span)**2/4)));
       const wrist=mid3(elbow,hand,.82);
+      jointSite("upper"+suffix,shoulder);jointSite("fore"+suffix,elbow);jointSite("hand"+suffix,wrist);
+      if(s===1)jointSite("weapon",palm);
       const radius=heavy?41:slim?29:34;
       loft([[shoulder,radius*.88],[mid3(shoulder,elbow,.15),radius+4],
         [mid3(shoulder,elbow,.33),radius+5],[mid3(shoulder,elbow,.55),radius],
         [mid3(shoulder,elbow,.78),radius*.84],[elbow,radius*.69]],color,.045,rings,sub3(elbow,shoulder));
       joint(elbow,radius*.79,radius*.79,radius*.82,cloth);
+      group="rigid:upper"+suffix;
       const pad=heavy||outfit==='pumpjacket'||enemy?49:31;
       const shoulderPlate=s<0&&outfit==='nightwatch'?clasp:armored?steel:color;
       const cap=add3(shoulder,[s*7,0,3]);
@@ -1935,10 +1988,12 @@ const Scene = (() => {
         shell(cap[0],0,[[cap[2]-37,pad*.85,pad*.96],[cap[2]-32,pad*.90,pad]],outfit==='cinder'?tint:clasp,.43);
         tube(add3(cap,[s*pad*.82,8,11]),add3(cap,[s*pad*.10,pad*1.12,-4]),2.5,3.4,tint,2);
       }
+      group="arm"+suffix;
       const armAxis=sub3(hand,elbow);
       loft([[elbow,radius*.73],[mid3(elbow,hand,.18),radius*.91],
         [mid3(elbow,hand,.38),radius*.94],[mid3(elbow,hand,.68),radius*.73],
         [wrist,18],[hand,18]],boot,.10,rings,armAxis);
+      group="rigid:fore"+suffix;
       const guard=mid3(elbow,wrist,.19);
       if(!civilian)loft([[guard,radius*1.01,radius*1.08],[mid3(guard,wrist,.12),radius*1.11,radius*1.13],
         [mid3(guard,wrist,.48),radius*1.02,radius*1.05],[mid3(guard,wrist,.88),25,24],
@@ -1954,15 +2009,18 @@ const Scene = (() => {
           }
           const cuff=mid3(wrist,hand,.22);
           for(const side of sides)joint(add3(cuff,[side*24,7,0]),3.4,3.8,4.1,clasp,.61,8);
+          group="arm"+suffix;
           const sleeveFrom=add3(mid3(shoulder,elbow,.35),[s*(radius+2),6,0]);
           const sleeveTo=add3(mid3(shoulder,elbow,.94),[s*(radius*.62),8,0]);
           tube(sleeveFrom,sleeveTo,2.1,1.5,cloth,.03,8);
         }
       }
+      group="rigid:fore"+suffix;
       if(gear.module==='guard-matrix'&&s===-1){
         joint(mid3(a,b),20,33,45,steel,.8);
         tube(add3(a,[s*14,18,0]),add3(b,[s*14,18,0]),9,7,tint,2);
       }
+      group="rigid:hand"+suffix;
       const free=civilian||(!twoHand&&s===-1&&branch!=='Daggers'&&branch!=='Shield');
       if(free){
         const along=unit3(sub3(hand,wrist)),right=unit3(cross3([0,1,0],along));
@@ -1986,6 +2044,7 @@ const Scene = (() => {
         tube(add3(hand,[-s*14,1,22]),add3(hand,[-s*22,23,3]),10,8,civilian?skin:'#5a5b70');
       }
     }
+    group="weapon";
     if(!civilian){
       const effect=styles[unit.cosmetics?.effect]?.colors;
       const metal=effect?.[0]||'#c6d6e6', accent=effect?.[2]||tint;
@@ -2077,6 +2136,7 @@ const Scene = (() => {
         if(branch==='Daggers')implement(other,-1);
       }
     }
+    group="head";
     body([[791,42,40],[874,34,36]],skin);
     body([[781,70,62],[807,68,63],[833,56,54]],enemy?steel:id==='sable'?'#9a3653':color,.25);
     body([[809,68,64],[814,66,60]],civilian?lining:blend(tint,color,.35),.14);
@@ -3200,5 +3260,14 @@ const Scene = (() => {
     return paint(canvas, angle, tiles, [], [], new Map(), false, false, !reveal);
   }
 
-  return { width, height, angles, camera, hitRegion, obscuresUnit, routePose, faceSculpt, paint, paintCommand, paintArmory, paintComparison, paintEstate, palette };
+  // Build-time only extraction of CIN's original sculpt in an unprojected
+  // neutral pose. All triangles (including hidden faces) retain material and
+  // bone-region metadata; the game does not regenerate the baked pilot mesh.
+  function captureRook(fine=true){
+    const capture={triangles:[],joints:{}};
+    figureMesh({id:"rook",side:"ally",branch:"Sword",spirit:"Fire",tier:1},
+      {x:0,y:0,lift:0,crouch:0,tilt:0,weapon:0},0,0,0,1000,fine,true,false,capture);
+    return capture;
+  }
+  return { width, height, angles, camera, hitRegion, obscuresUnit, routePose, faceSculpt, paint, paintCommand, paintArmory, paintComparison, paintEstate, palette, captureRook };
 })();

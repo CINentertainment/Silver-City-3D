@@ -1,4 +1,6 @@
-> **Current build 0.75.0 — Enhancement 078 review candidate.** Export a save backup before updating. Story, roster, gameplay engine and save key are unchanged; no new runtime dependencies.
+> **Current build 0.76.0 — Enhancement 080 review candidate.** First original portable rigged character pilot for default Sword Rook, with two embedded GLB LODs, skinned clip playback, tailored uniform, verified procedural fallback, unchanged gameplay and saves. Paired with approved CIN Studios 1.37.0. See [ENHANCEMENT_080.md](ENHANCEMENT_080.md). Export a save before review; install through the Update Manager only after owner approval.
+
+> **Previous build 0.75.0 — approved Enhancement 078.** Export a save backup before updating. Story, roster, gameplay engine and save key are unchanged; no new runtime dependencies.
 
 # Silver City · Lower Section Rescue 3D
 
